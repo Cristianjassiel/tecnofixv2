@@ -1,0 +1,66 @@
+# ============================================================
+# TecnoFix Dolores — .gitignore (raíz del monorepo)
+# ============================================================
+
+# ---------- Secretos y variables de entorno ----------
+# Nunca se suben. Solo se versionan los .env.example.
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+
+# ---------- Python / Django (backend/) ----------
+__pycache__/
+*.py[cod]
+*.egg-info/
+venv/
+.venv/
+env/
+
+# Base SQLite del plan B y de pruebas rápidas
+*.sqlite3
+*.sqlite3-journal
+
+# Archivos que genera Django en ejecución
+backend/media/
+backend/staticfiles/
+
+# Pruebas, cobertura y linters
+.coverage
+.coverage.*
+htmlcov/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# ---------- Node / Vite (frontend/) ----------
+node_modules/
+dist/
+.vite/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# ---------- OpenCode ----------
+# Los agentes (.opencode/agents/) SÍ se suben.
+# Solo se ignoran dependencias locales de plugins.
+.opencode/node_modules/
+
+# ---------- Editores ----------
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.swp
+*~
+
+# ---------- Sistema operativo ----------
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ---------- Logs ----------
+*.log
+logs/

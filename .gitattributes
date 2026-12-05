@@ -1,0 +1,26 @@
+# ============================================================
+# TecnoFix Dolores — .gitattributes
+# El equipo trabaja en Fedora y en Windows. Todo se guarda con
+# saltos de línea LF para que los scripts funcionen dentro de
+# los contenedores (Linux). Solo los scripts de Windows van en CRLF.
+# ============================================================
+
+* text=auto eol=lf
+
+# Scripts de Windows
+*.ps1 text eol=crlf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binarios: Git no los toca
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.webp binary
+*.pdf binary
+*.xlsx binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
