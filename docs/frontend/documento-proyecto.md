@@ -2,7 +2,7 @@
 
 **Stack:** Vite + React + Tailwind v4 + React Router (definido por los agentes del profe)
 **Para quién:** los integrantes que van a escribir y ejecutar los agentes de OpenCode del frontend.
-**Versión del documento:** 1.1 — 5 de diciembre de 2026
+**Versión del documento:** 1.2 — 6 de diciembre de 2026 (cambia la sección 8.1: destinos de `cobradoHoy` y `recibidasHoy`)
 **Va junto con:** `docs/backend/documento-tecnico.md` (versión 1.3), que define la API.
 **Ubicación en el repositorio:** `docs/frontend/documento-proyecto.md`.
 
@@ -622,18 +622,19 @@ Solo lectura, sin acciones. Orden: más reciente primero.
 
 ### 8.1 Inicio (D1)
 
-La API devuelve los indicadores de cada rol (documento del backend, 11.1). El front los pinta en ese orden y cada tarjeta lleva a un listado filtrado:
+La API devuelve los indicadores de cada rol (documento del backend, 11.1). El front los pinta en ese orden y cada tarjeta lleva a un listado filtrado, salvo las marcadas con «sin enlace». Una tarjeta solo lleva enlace si el rol que la ve tiene permiso de abrir el destino (matriz del backend, 7.2):
 
 | Indicador | Al hacer clic va a | Subir es bueno |
 |---|---|---|
 | `ordenesAbiertas` | `/ordenes` sin filtro de cerradas | — (neutral) |
-| `ingresos`, `cobradoHoy` | `/reportes` (ingresos) | sí |
+| `ingresos` (administrador) | `/reportes` (ingresos) | sí |
+| `cobradoHoy` (recepción) | Sin enlace: recepción no tiene `reportes:ver` y el listado de órdenes filtra por fecha de recepción, no de entrega | sí |
 | `tiempoPromedio` | `/reportes` (tiempo promedio) | **no** (bajar es verde) |
-| `calificacionPromedio` | — | sí |
+| `calificacionPromedio` | Sin enlace | sí |
 | `cotizacionesPendientes` | `/ordenes?estado=revision` | **no** |
 | `listasParaEntregar` | `/ordenes?estado=terminado&estado=rechazado` | — |
 | `fechaVencida` | `/ordenes?vencidas=1` | **no** |
-| `recibidasHoy` | `/ordenes?desde=hoy` | — |
+| `recibidasHoy` | `/ordenes?desde=<fecha de hoy>&hasta=<fecha de hoy>`. El dashboard calcula la fecha de hoy en hora de México (America/Mexico_City) y la manda con formato `AAAA-MM-DD` (ISO 8601, como todas las fechas de la API) | — |
 | `misAbiertas`, `misUrgentes`, `porDiagnosticar`, `enReparacion`, `terminadasEnPeriodo` | `/tecnico` | — |
 
 Visualizaciones del administrador:
