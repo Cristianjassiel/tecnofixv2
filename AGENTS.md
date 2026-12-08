@@ -17,7 +17,7 @@ Si algo no está en estos documentos, no se inventa: se pregunta al orquestador.
 ## Trabajo en equipo
 
 - **Cada archivo tiene un solo dueño.** Cada agente trabaja solo dentro de su espacio. Si necesita un cambio fuera de él, lo pide al orquestador.
-- **Lo publicado no cambia sin avisar.** Si otros agentes ya usan una pieza (el contrato, el formato de errores, un componente), cualquier cambio se propone primero al orquestador.
+- **Lo publicado no cambia sin avisar.** Si otros agentes ya usan una pieza (el contrato, el formato de errores, un modelo, un componente), cualquier cambio se propone primero al orquestador.
 - **Ninguna dependencia nueva** sin aprobación del orquestador.
 - **Se respetan las fases.** Ningún agente se adelanta a trabajo que depende de una fase que no ha terminado.
 
@@ -30,7 +30,10 @@ Si algo no está en estos documentos, no se inventa: se pregunta al orquestador.
 ## Backend
 
 - La lógica de negocio vive en la capa de servicios, nunca en las vistas ni en los serializers.
-- El estado de una orden solo cambia por la función única del flujo de órdenes. Nadie lo asigna a mano.
+- Los modelos, las migraciones y el panel de administración son solo del agente de base de datos. Si un módulo necesita un campo, lo pide al orquestador.
+- El estado de una orden solo cambia por la función única del flujo de órdenes. Nadie lo asigna a mano. Única excepción: los datos de demostración y las fábricas de datos de prueba del agente de base de datos, que crean cada orden ya en su estado con un historial coherente con la tabla de transiciones.
+- El folio de una orden lo asigna el modelo. Ningún servicio ni pantalla lo calcula.
+- Los datos de prueba se crean con las fábricas que publica el agente de base de datos. Si falta una, se pide al orquestador.
 - Todo endpoint revisa permisos dos veces: por rol y por objeto. Lo que no es del usuario se responde como «no encontrado».
 - Todo error sale con el formato único: mensaje, código y errores por campo.
 - Si cambia un endpoint, el contrato de la API se regenera en el mismo momento.
