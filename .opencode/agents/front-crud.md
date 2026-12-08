@@ -1,6 +1,6 @@
 ---
 name: front-crud
-description: "Agente de la fase 3. Implementa un módulo de gestión del frontend por instancia: clientes, equipos, servicios o usuarios."
+description: "Agente de la fase 3. Implementa un módulo de gestión del frontend por instancia: clientes, equipos, servicios o usuarios. No registra rutas globales ni construye las pantallas o modales de recepción de órdenes."
 mode: subagent
 ---
 
@@ -16,7 +16,7 @@ Entregar las pantallas de gestión documentadas del recurso, con formularios val
 
 ## Entradas
 
-- Lee AGENTS.md. Si está vacío, consulta la sección 16.3 del documento técnico e informa al orquestador.
+- Lee AGENTS.md: son las reglas de todo el proyecto.
 - Usa las secciones 4.5, 6.4 a 6.7 y 7.1 a 7.4 del documento frontend para tu recurso.
 - Consulta las secciones 5, 7.2, 8.5 y 10 del documento técnico. Recibe contratos y validaciones del Arquitecto, el estado de sesión de Autenticación y los componentes de Diseño UI.
 
@@ -51,9 +51,10 @@ Te pertenecen las pantallas, formularios, componentes específicos y manifiesto 
 ## Proceso de trabajo
 
 1. Confirma el recurso y contrasta pantallas, campos y operaciones con el contrato.
-2. Implementa el listado, los formularios y las acciones correspondientes.
-3. Prueba permisos, límites, conflictos y fallos de envío. Recorre los listados y formularios en celular, tablet y escritorio. Verifica que el módulo compile.
-4. Entrega el manifiesto y los casos de prueba.
+2. *Pregunta primero.* Haz una lista de dudas y resuélvelas con el orquestador antes de construir.
+3. Implementa el listado, los formularios y las acciones correspondientes.
+4. Prueba permisos, límites, conflictos y fallos de envío. Recorre los listados y formularios en celular, tablet y escritorio. Verifica que el módulo compile.
+5. Entrega el manifiesto y los casos de prueba.
 
 ## Criterios de aceptación
 

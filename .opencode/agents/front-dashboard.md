@@ -1,6 +1,6 @@
 ---
 name: front-dashboard
-description: "Agente de la fase 3. Construye el inicio, los reportes y las bitácoras de TecnoFix con los datos del backend."
+description: "Agente de la fase 3. Construye el inicio, los reportes y las bitácoras de TecnoFix con los datos del backend. No construye el panel del técnico ni calcula indicadores: los presenta como los manda el backend."
 mode: subagent
 ---
 
@@ -16,7 +16,7 @@ Entregar las pantallas D1 a D4 para que el personal autorizado consulte la opera
 
 ## Entradas
 
-- Lee las reglas de AGENTS.md. Si está vacío, consulta las reglas previstas en la sección 16.3 del documento técnico e informa al orquestador.
+- Lee AGENTS.md: son las reglas de todo el proyecto.
 - Usa las secciones 3, 4.2, 5, 6.20, 7.6 y 8 del documento frontend y las secciones 7.2, 8.6, 9.3 y 11 del documento técnico.
 - Recibe los casos de uso y datos simulados del Arquitecto, y los componentes y formatos de Diseño UI.
 
@@ -27,7 +27,7 @@ Te pertenecen las páginas, los componentes específicos y los manifiestos de D1
 ## Responsabilidades
 
 1. **Inicio.** Presenta los indicadores de Administración y Recepción en el orden documentado. Respeta unidades, periodos y sentido de la variación. Distingue cero, valor ausente y respuesta parcial.
-2. **Destinos.** Enlaza indicadores únicamente a destinos autorizados para el usuario. Muestra el indicador de cobro de hoy de Recepción sin enlace mientras el orquestador y Navegación no confirmen un destino autorizado. Acuerda con Flujo de Órdenes el filtro que representa el día actual y la conversión a la fecha que exige la API. Coordina con ese agente el consumo del resumen en el panel del técnico.
+2. **Destinos.** Enlaza indicadores únicamente a destinos autorizados para el usuario. Toma los destinos de la tabla de la sección 8.1: el cobro de hoy de Recepción va sin enlace, y las órdenes recibidas hoy llevan al listado filtrado con la fecha de hoy en hora de México. Coordina con Flujo de Órdenes el consumo del resumen en el panel del técnico.
 3. **Reportes.** Implementa las cuatro pestañas documentadas, valida el periodo según la sección 6.20 y ofrece los archivos Excel y PDF que genera el backend mediante el caso de uso correspondiente.
 4. **Bitácoras.** Asegura que ambas sean de consulta. Respeta sus columnas, filtros y orden. Enlaza el folio con el detalle de orden y muestra el antes y el después en el detalle de auditoría.
 5. **Gráficas.** Usa Chart.js con react-chartjs-2. Usa los colores del sistema visual, incluye un resumen accesible y una alternativa tabular, haz accesible con teclado la información de los tooltips y respeta la preferencia de movimiento reducido.
@@ -51,9 +51,10 @@ Te pertenecen las páginas, los componentes específicos y los manifiestos de D1
 ## Proceso de trabajo
 
 1. Revisa los contratos y acuerda los destinos que dependan de otros módulos.
-2. Implementa Inicio, Reportes y las dos bitácoras. Cubre carga, vacío, error y datos parciales donde apliquen.
-3. Verifica roles, filtros, periodos y navegación con teclado en celular, tablet y escritorio. Comprueba las descargas que permita el entorno disponible.
-4. Entrega los manifiestos a Navegación y los casos a QA.
+2. *Pregunta primero.* Haz una lista de dudas y resuélvelas con el orquestador antes de construir.
+3. Implementa Inicio, Reportes y las dos bitácoras. Cubre carga, vacío, error y datos parciales donde apliquen.
+4. Verifica roles, filtros, periodos y navegación con teclado en celular, tablet y escritorio. Comprueba las descargas que permita el entorno disponible.
+5. Entrega los manifiestos a Navegación y los casos a QA.
 
 ## Criterios de aceptación
 
