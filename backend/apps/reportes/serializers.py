@@ -1,11 +1,8 @@
-"""MARCADOR PROVISIONAL del arquitecto (fase B1).
+"""Forma del JSON del resumen del dashboard (sección 11.1) y de los reportes
+(sección 11.2, forma fijada en contratos.md 5.5), y validación de sus parámetros.
 
-Fija la forma del resumen del dashboard (sección 11.1) y de los reportes
-(sección 11.2) en el contrato. Pasa al agente de reportes en la fase B3, que lo
-reemplaza sin cambiar el JSON.
-
-La forma JSON de los cuatro reportes se fija en contratos.md (5.5), según
-las gráficas y tablas de la sección 8.2 del documento del frontend.
+Solo forma y validación de campos: los cálculos viven en ``services`` y
+``selectors``.
 """
 
 from rest_framework import serializers
@@ -18,8 +15,10 @@ from apps.ordenes.serializers import (
     PersonaSerializer,
 )
 
-OPCIONES_PERIODO = ["7d", "30d", "mes", "anio"]
-OPCIONES_FORMATO = ["json", "xlsx", "pdf"]
+from . import services
+
+OPCIONES_PERIODO = list(services.PERIODOS)
+OPCIONES_FORMATO = list(services.FORMATOS)
 OPCIONES_UNIDAD = [
     ("ordenes", "Órdenes"),
     ("mxn", "Pesos mexicanos"),
@@ -47,7 +46,13 @@ def campo_total(**opciones):
 class IndicadorSerializer(serializers.Serializer):
     id = serializers.CharField(help_text=f"Identificador del indicador: {INDICADORES}")
     etiqueta = serializers.CharField()
-    valor = serializers.FloatField()
+    valor = serializers.FloatField(
+        allow_null=True,
+        help_text=(
+            "`null` si no se puede calcular (un promedio sin datos); un conteo o una "
+            "suma sin datos es 0."
+        ),
+    )
     unidad = serializers.ChoiceField(choices=OPCIONES_UNIDAD)
     variacion = serializers.FloatField(
         allow_null=True,
@@ -159,3 +164,34 @@ class FilaFallaFrecuenteSerializer(serializers.Serializer):
 
 class ReporteFallasFrecuentesSerializer(RangoSerializer):
     filas = FilaFallaFrecuenteSerializer(many=True)
+
+
+# ---------------------------------------------------------------------------
+# Parámetros de entrada
+# ---------------------------------------------------------------------------
+
+
+class ParametrosResumenSerializer(serializers.Serializer):
+    periodo = serializers.ChoiceField(
+        choices=OPCIONES_PERIODO,
+        default=services.PERIODO_POR_DEFECTO,
+        error_messages={"invalid_choice": "Elige 7d, 30d, mes o anio."},
+    )
+
+
+class ParametrosReporteSerializer(serializers.Serializer):
+    desde = serializers.DateField(required=False)
+    hasta = serializers.DateField(required=False)
+    formato = serializers.ChoiceField(
+        choices=OPCIONES_FORMATO,
+        default="json",
+        error_messages={"invalid_choice": "Elige json, xlsx o pdf."},
+    )
+
+    def validate(self, datos):
+        rango = services.rango_de_reporte(datos.get("desde"), datos.get("hasta"))
+        error = services.error_del_rango(rango)
+        if error:
+            raise serializers.ValidationError({"hasta": error})
+        datos["rango"] = rango
+        return datos

@@ -1,4 +1,4 @@
-"""MARCADOR PROVISIONAL del arquitecto (fase B1). Pasa al agente de reportes en B3."""
+"""Rutas del dashboard y de los reportes (sección 11)."""
 
 from django.urls import path
 
