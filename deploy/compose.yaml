@@ -1,0 +1,45 @@
+# TecnoFix Dolores: base de datos y buzón de correo de desarrollo.
+# Se levanta desde la raíz del repositorio (guía en deploy/README.md):
+#   podman compose -f deploy/compose.yaml up -d db mailpit
+#   docker compose -f deploy/compose.yaml up -d db mailpit
+# Los valores salen de deploy/.env, que se copia de deploy/.env.example.
+
+name: tecnofix
+
+services:
+  db:
+    image: docker.io/library/postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_NAME:?Falta DB_NAME. Copia deploy/.env.example como deploy/.env}
+      POSTGRES_USER: ${DB_USER:?Falta DB_USER. Copia deploy/.env.example como deploy/.env}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Falta DB_PASSWORD. Copia deploy/.env.example como deploy/.env}
+    ports:
+      # Solo en la propia computadora. Sin 127.0.0.1 quedaría abierta a la red.
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - datos_db:/var/lib/postgresql/data
+    healthcheck:
+      # Se pregunta por TCP porque, al crear la base, la imagen levanta un
+      # servidor provisional que solo atiende por el socket interno.
+      test: ["CMD-SHELL", 'pg_isready -h 127.0.0.1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  mailpit:
+    image: docker.io/axllent/mailpit
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:1025:1025" # SMTP: aquí manda Django los correos
+      - "127.0.0.1:8025:8025" # Bandeja web
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+volumes:
+  datos_db:
