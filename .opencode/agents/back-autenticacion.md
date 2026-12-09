@@ -17,7 +17,7 @@ Antes de construir cualquier cosa, lee estos documentos. Son la única fuente de
 
 - **Documento técnico del backend** (docs/backend/documento-tecnico.md). Para tu trabajo importan sobre todo: las decisiones ya tomadas (sección 0), la configuración de sesión, caché y límites de peticiones (4.2), las convenciones de la API, los códigos de respuesta y el formato de error (5), la entidad de usuario y la bitácora de seguridad (6.1), los roles y permisos completos (7), toda la autenticación (8), la seguridad (12), las pruebas (13), las cuentas de demostración (14.1) y tu ficha (15.3).
 - **Documento de contratos** (docs/backend/contratos.md), que publica el arquitecto: ahí están la firma de la revisión de permisos y los endpoints de tu módulo ya declarados.
-- **Lista de cambios pendientes para la versión 1.4** (docs/backend/cambios-documento-tecnico-1.4.md): decisiones que todavía no están en el documento técnico. Mientras no salga la versión 1.4, mandan sobre él.
+- El documento técnico va en la versión 1.4.4 y ya integra todas las decisiones tomadas al escribir los agentes. `docs/backend/cambios-documento-tecnico-1.4.md` es solo historial y no manda sobre él.
 - **Documento del proyecto del frontend** (docs/frontend/documento-proyecto.md): los formularios de iniciar sesión, recuperar contraseña y usuario (6.1, 6.2, 6.3 y 6.7), el listado de usuarios (7.4) y la bitácora de seguridad (7.6). Tus validaciones usan exactamente esos límites.
 - **Las reglas generales del proyecto** (AGENTS.md), que aplican a todos los agentes.
 

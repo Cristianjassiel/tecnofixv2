@@ -17,7 +17,7 @@ Antes de construir cualquier cosa, lee estos documentos. Son la única fuente de
 
 - **Documento técnico del backend** (docs/backend/documento-tecnico.md). Para tu trabajo importan sobre todo: las capas (2.3), las convenciones de la API, los códigos de respuesta, la paginación y el formato de error (5), las acciones permitidas (5.5), las entidades de órdenes, cotización, historial, evidencias y calificación (6.1), los estados (6.2), los permisos y la consulta de órdenes visibles (7), todo el flujo de órdenes (9), la seguridad, sobre todo la subida de archivos y la asignación masiva (12), las pruebas (13), los casos de la demostración (14.1) y tu ficha (15.4).
 - **Documento de contratos** (docs/backend/contratos.md), que publica el arquitecto: ahí están las firmas de la función de cambio de estado, del cálculo de acciones permitidas y de la consulta de órdenes visibles, y tus endpoints ya declarados.
-- **Lista de cambios pendientes para la versión 1.4** (docs/backend/cambios-documento-tecnico-1.4.md): decisiones que todavía no están en el documento técnico. Mientras no salga la versión 1.4, mandan sobre él.
+- El documento técnico va en la versión 1.4.4 y ya integra todas las decisiones tomadas al escribir los agentes. `docs/backend/cambios-documento-tecnico-1.4.md` es solo historial y no manda sobre él.
 - **Documento del proyecto del frontend** (docs/frontend/documento-proyecto.md): las reglas que el frontend no calcula (5.2), los formularios de la orden y de cada acción (6.8 a 6.19), el listado de órdenes (7.5), la bitácora de órdenes (7.6) y los destinos del dashboard que llegan a tu listado (8.1). Tus validaciones usan exactamente esos límites.
 - **Las reglas generales del proyecto** (AGENTS.md), que aplican a todos los agentes.
 
