@@ -1,18 +1,24 @@
-"""MARCADOR PROVISIONAL del arquitecto (fase B1).
+"""Endpoints del catálogo: servicios y accesorios (documento técnico, sección 10).
 
-Cada endpoint de servicios y accesorios (sección 10) responde 501. Pasa al
-agente CRUD de catálogo en la fase B3.
+Las vistas reciben, llaman al servicio y responden. Primer nivel de permisos con
+``TienePermiso``; el segundo, con los querysets de ``selectors.py`` (un técnico
+solo ve los servicios activos). Los servicios no tienen ``DELETE``: se desactivan.
 """
+
+from typing import ClassVar
 
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
-from rest_framework import viewsets
+from rest_framework import mixins, viewsets
 from rest_framework.decorators import action
+from rest_framework.response import Response
 
-from apps.core.errores import NoImplementado
 from apps.core.esquema import descripcion_con_permiso, errores_con_sesion
+from apps.cuentas.permisos import TienePermiso
 
+from . import selectors, services
 from . import serializers as s
+from .filtros import ServicioFilterSet
 
 PARAMETRO_ID = OpenApiParameter("id", OpenApiTypes.INT, OpenApiParameter.PATH)
 
@@ -54,7 +60,12 @@ def _parametro(nombre, tipo, descripcion, **opciones):
                 ],
             ),
         ],
-        responses={200: s.ServicioSerializer(many=True), **errores_con_sesion()},
+        responses={
+            200: s.ServicioSerializer(many=True),
+            **errores_con_sesion(
+                400, e400="Si la búsqueda, un filtro o el orden no son válidos."
+            ),
+        },
         extensions={"x-permiso": "catalogo:ver"},
     ),
     create=extend_schema(
@@ -116,32 +127,56 @@ def _parametro(nombre, tipo, descripcion, **opciones):
         extensions={"x-permiso": "catalogo:editar"},
     ),
 )
-class ServicioViewSet(viewsets.GenericViewSet):
-    filter_backends = ()
+class ServicioViewSet(
+    mixins.ListModelMixin,
+    mixins.RetrieveModelMixin,
+    mixins.CreateModelMixin,
+    mixins.UpdateModelMixin,
+    viewsets.GenericViewSet,
+):
+    serializer_class = s.ServicioSerializer
+    permission_classes = (TienePermiso,)
+    permisos: ClassVar[dict[str, str]] = {
+        "list": "catalogo:ver",
+        "retrieve": "catalogo:ver",
+        "create": "catalogo:crear",
+        "update": "catalogo:editar",
+        "partial_update": "catalogo:editar",
+        "activar": "catalogo:editar",
+        "desactivar": "catalogo:editar",
+    }
+    filterset_class = ServicioFilterSet
     lookup_value_converter = "int"
 
-    def list(self, request):
-        raise NoImplementado()
+    def get_queryset(self):
+        return selectors.servicios_visibles(self.request.user)
 
-    def create(self, request):
-        raise NoImplementado()
+    def perform_create(self, serializer):
+        serializer.instance = services.crear_servicio(
+            serializer.validated_data, self.request.user, request=self.request
+        )
 
-    def retrieve(self, request, pk=None):
-        raise NoImplementado()
-
-    def update(self, request, pk=None):
-        raise NoImplementado()
-
-    def partial_update(self, request, pk=None):
-        raise NoImplementado()
+    def perform_update(self, serializer):
+        serializer.instance = services.actualizar_servicio(
+            serializer.instance,
+            serializer.validated_data,
+            self.request.user,
+            request=self.request,
+        )
 
     @action(detail=True, methods=["post"])
     def activar(self, request, pk=None):
-        raise NoImplementado()
+        servicio = services.activar_servicio(
+            self.get_object(), request.user, request=request
+        )
+        return Response(s.ServicioSerializer(servicio).data)
 
     @action(detail=True, methods=["post"])
     def desactivar(self, request, pk=None):
-        raise NoImplementado()
+        servicio = services.desactivar_servicio(
+            self.get_object(), request.user, request=request
+        )
+        return Response(s.ServicioSerializer(servicio).data)
 
 
 @extend_schema_view(
@@ -154,9 +189,12 @@ class ServicioViewSet(viewsets.GenericViewSet):
         extensions={"x-permiso": "catalogo:ver"},
     ),
 )
-class AccesorioViewSet(viewsets.GenericViewSet):
+class AccesorioViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
+    serializer_class = s.AccesorioSerializer
+    permission_classes = (TienePermiso,)
+    permisos: ClassVar[dict[str, str]] = {"list": "catalogo:ver"}
     filter_backends = ()
     pagination_class = None
 
-    def list(self, request):
-        raise NoImplementado()
+    def get_queryset(self):
+        return selectors.accesorios()
