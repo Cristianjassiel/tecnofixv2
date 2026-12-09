@@ -15,8 +15,8 @@ Entregar un proyecto React que arranca sin errores y que ya trae lo que los dem�
 ## Entradas
 Lee estos documentos antes de construir. Son la única fuente de verdad: si algo no está en ellos, no lo inventes.
 
-- **Documento del proyecto del frontend** (docs/frontend/documento-proyecto.md). Importan sobre todo la sección 5 (entidades, formatos y reglas que el frontend no calcula), la 6 (tablas de formularios y sus límites), la 9 (ajustes a los agentes) y la 13 (límites compartidos con el backend).
-- **Documento técnico del backend** (docs/backend/documento-tecnico.md). Importan la sección 2.1 y 2.2 (un solo origen y proxy), la 5 (convenciones, paginación y formato de error), la 8.2 (sesión), la 9.1 (máquina de estados de la orden) y la 9.4 (forma de una orden).
+- **Documento del proyecto del frontend** (docs/frontend/documento-proyecto.md). Importan sobre todo la sección 5 (entidades, formatos y reglas que el frontend no calcula), la 6 (tablas de formularios y sus límites), la 9 (ajustes a los agentes), la 11 (datos simulados) y la 13 (límites compartidos con el backend).
+- **Documento técnico del backend** (docs/backend/documento-tecnico.md). Importan la sección 2.1 y 2.2 (un solo origen y proxy), la 5 (convenciones, paginación y formato de error), la 8.2 (sesión), la 8.3 y 8.4 (bloqueo de acceso y recuperar contraseña), la 9.1 (máquina de estados de la orden), la 9.4 (forma de una orden) y la 14.1 (datos de demostración).
 - **El contrato de la API** (docs/api/openapi.yaml) y **la matriz de permisos del backend** (docs/backend/permisos.md).
 - **Las reglas generales del proyecto** (AGENTS.md), que aplican a todos los agentes.
 
@@ -52,15 +52,17 @@ Si necesitas un cambio fuera de tu espacio, lo pides al orquestador.
 
 6. **Casos de uso.** Define una operación por cada acción que el usuario puede hacer. Las pantallas solo conocen los casos de uso: nunca saben si detrás hay datos simulados o la API real.
 
-7. **Datos simulados.** Construye repositorios simulados que se comportan como el backend: los mismos usuarios de demostración, los mismos errores y, sobre todo, la misma tabla de transiciones de la orden y el mismo cálculo de acciones permitidas. Si difieren, las pantallas funcionarán con datos simulados y fallarán con la API real.
+7. **Datos simulados.** Construye repositorios simulados que se comportan como el backend: los mismos usuarios de demostración, los mismos errores y, sobre todo, la misma tabla de transiciones de la orden y el mismo cálculo de acciones permitidas. Si difieren, las pantallas funcionarán con datos simulados y fallarán con la API real. Cada entidad trae al menos 25 registros verosímiles de Dolores Hidalgo y sus alrededores, iguales en volumen y estilo a los datos de demostración del backend, y están los mismos casos del guion que prepara el backend (documento técnico, sección 14.1) para poder ensayar el recorrido sin backend. La latencia y las fallas son configurables, para poder ver los estados de carga y de error de cada pantalla.
 
-8. **Cliente HTTP.** Construye un cliente único para la API real: mismo origen, sin credenciales cruzadas, rutas con barra final y errores normalizados al formato del contrato. Antes de la primera escritura pide la cookie CSRF y, en cada escritura, lee el valor vigente en ese momento, porque Django lo cambia al iniciar sesión. Si una escritura falla por CSRF, reintenta una sola vez; un código de falta de permisos por sí solo nunca autoriza el reintento.
+8. **Acceso simulado.** Los datos simulados reproducen también el acceso, porque Autenticación lo prueba con ellos y no puede editar tus repositorios: el bloqueo tras cinco intentos fallidos, que responde con el tiempo de espera en segundos (documento técnico, secciones 8.3 y 5.4); la recuperación de contraseña, que responde igual exista o no el correo y rechaza un enlace inválido o vencido (sección 8.4); y la sesión vencida.
 
-9. **Composición.** Deja un solo punto donde se decide entre datos simulados y API real, para que el Integrador API cambie de uno a otro sin tocar las pantallas.
+9. **Cliente HTTP.** Construye un cliente único para la API real: mismo origen, sin credenciales cruzadas, rutas con barra final y errores normalizados al formato del contrato. Antes de la primera escritura pide la cookie CSRF y, en cada escritura, lee el valor vigente en ese momento, porque Django lo cambia al iniciar sesión. Si una escritura falla por CSRF, reintenta una sola vez; un código de falta de permisos por sí solo nunca autoriza el reintento.
 
-10. **Contrato en el frontend.** Reduce el documento de endpoints del frontend a un enlace al contrato de la API, que es la única fuente.
+10. **Composición.** Deja un solo punto donde se decide entre datos simulados y API real, para que el Integrador API cambie de uno a otro sin tocar las pantallas.
 
-11. **Pruebas de lo tuyo.** Comprueba que los datos simulados respetan las transiciones y los permisos, que las reglas de validación coinciden con los límites del documento y que el cliente maneja bien los errores y el reintento por CSRF.
+11. **Contrato en el frontend.** Reduce el documento de endpoints del frontend a un enlace al contrato de la API, que es la única fuente.
+
+12. **Pruebas de lo tuyo.** Comprueba que los datos simulados respetan las transiciones y los permisos, que las reglas de validación coinciden con los límites del documento y que el cliente maneja bien los errores y el reintento por CSRF.
 
 ## Lo que publicas para los demás
 | Quién | Qué recibe de ti |
@@ -97,6 +99,8 @@ Nada de esto cambia sin avisar: si una pieza publicada tiene que cambiar, lo pro
 - [ ] Las reglas de validación coinciden con los límites de la sección 6, incluido el control de archivo.
 - [ ] La matriz de permisos es idéntica a la del backend.
 - [ ] Los datos simulados usan los mismos usuarios y la misma tabla de transiciones, y calculan las mismas acciones permitidas.
+- [ ] Cada entidad tiene al menos 25 registros, están los casos del guion y se pueden configurar la latencia y las fallas.
+- [ ] Los datos simulados reproducen el bloqueo de acceso, la recuperación de contraseña y la sesión vencida.
 - [ ] El cliente lee la cookie CSRF vigente en cada escritura y reintenta una sola vez ante un fallo de CSRF.
 - [ ] Se puede alternar entre datos simulados y API real desde un solo punto, sin editar pantallas.
 - [ ] El documento de endpoints del frontend es solo un enlace al contrato.
