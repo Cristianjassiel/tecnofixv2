@@ -1,8 +1,8 @@
-# Cambios pendientes para la versión 1.4 del documento técnico del backend
+# Cambios para la versión 1.4 del documento técnico del backend
 
-Decisiones tomadas al escribir los agentes de Cristian que todavía no están en el documento técnico (versión 1.3). Hasta que se haga la revisión 1.4, el documento y los agentes no coinciden en estos puntos; en caso de duda, mandan estas decisiones.
+**Estado: integrados.** Todos estos cambios ya están en la versión 1.4 del documento técnico (`docs/backend/documento-tecnico.md`, 8 de diciembre de 2026), y desde ahí mandan. Este archivo queda solo como historial de dónde salió cada decisión.
 
-Última actualización: 8 de diciembre de 2026 (agrega despliegue).
+Última actualización: 8 de diciembre de 2026 (integrado en la 1.4).
 
 ## Del agente `back-base-datos` (8 de diciembre)
 
