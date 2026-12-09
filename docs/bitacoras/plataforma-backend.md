@@ -126,3 +126,118 @@ Cristian dice que las incluye en el documento técnico 1.4.3, que sube él. Al a
 
 ### Cierre (actualizado)
 Paso 1 cerrado otra vez por el orquestador, después de la segunda vuelta. Quedan resueltas todas las dudas del arquitecto. Falta que Cristian revise, haga el commit en `backend-plataforma`, junto con el documento técnico 1.4.3, y lo fusione en main. El paso 2 no se abrió en esta sesión. Al fusionar hay que avisar a Daniel (se abre el paso 2 del frontend) y a Bryan (las vistas 501 pasan a sus agentes en el paso 3, y tiene pendiente la prueba con Docker en Windows).
+
+## Sesión del 9 de diciembre de 2026
+
+**Paso:** 2 (base de datos, fase B2). **Estado:** en curso.
+
+### Puerta
+Abierta. El paso 1 y el documento técnico 1.4.3 están en main (4cc094e, igual a origin/main y a `backend-plataforma`). B2 pide que el proyecto compile y que `contratos.md` esté publicado (15.0). Lo comprobé: `manage.py check` con dev no da problemas (`backend/.venv`, Python 3.13.18), y `contratos.md` y `openapi.yaml` están en main. El archivo del agente existe. La lista de cambios de la 1.4 ya está integrada en el documento. Las bitácoras de funcionalidades del backend y del frontend todavía no existen en main ni en sus ramas.
+
+### Estado del entorno al empezar
+- Cristian trabaja en `backend-plataforma`.
+- `tecnofix-db-1` y `tecnofix-mailpit-1` arriba y sanos, solo en 127.0.0.1.
+
+### Indicaciones a back-base-datos, además de su ficha (15.2)
+- El entorno virtual es `backend/.venv`, con `python3.13`. PostgreSQL y Mailpit ya están arriba y no se tocan los contenedores.
+- La `0001_initial` de cuentas no se edita: el usuario se completa con migraciones nuevas. Los eventos de ejemplo de `seed_demo` se crean con `registrar_auditoria()`.
+- **Pidió Cristian que se le recuerde lo que agregó la 1.4:** el folio lo asigna el modelo y no se repite con creaciones simultáneas (6.1). Las fábricas son suyas y crean órdenes en cualquier estado con un historial coherente (3.1, 9.2 y 13.2). En el panel son de solo lectura el estado, el historial y la bitácora de seguridad, y ninguna cuenta de demostración entra al panel (6.3).
+- Primero entrega su lista de dudas, antes de escribir nada.
+
+### Primera vuelta de back-base-datos: dudas
+| Agente | Tarea | Resultado | Revisión del orquestador |
+| --- | --- | --- | --- |
+| back-base-datos | Leer las entradas y entregar su lista de dudas, sin escribir nada | Entregó 14 dudas que el documento no resuelve (A1 a A14) y 15 puntos para confirmar (B1 a B15). No escribió ningún archivo | Revisé las citas en el documento. A1 coincide con 7.2 y 9.1: solo el cliente dueño aprueba o rechaza, y la demostración solo tiene 3 clientes con cuenta. A6 coincide con 9.4 (total 1400 y `costoFinal` 1250) y con 6.13 del frontend (se precarga con el total). A12: `MEDIA_ROOT` solo está en `base.py`. B14: la prueba saltada es `RegistrarAuditoriaEnLaBaseTests` de `test_auditoria.py`. B11 no coincide: los ejemplos del documento usan correos `@tecnofix.mx` y el agente proponía `@tecnofix.local` |
+
+Todas las dudas de la sección A tocan modelos, la demostración que copia el frontend o archivos de otros agentes. Las decide **Cristian**. Las decisiones se anotan abajo cuando lleguen.
+
+### Decisiones de Cristian sobre las dudas de back-base-datos
+| Duda | Decisión de **Cristian** |
+| --- | --- |
+| A1. Solo el cliente dueño aprueba o rechaza | Se mantiene la regla: si el cliente no tiene cuenta, el administrador se la crea (8.5). En la demostración tienen cuenta todos los clientes con órdenes que pasaron por aprobación, aunque sean más de tres. `maria`, `joseluis` y `anakaren` siguen siendo las cuentas del guion |
+| B11. Correos de demostración | El personal usa `@tecnofix.mx`, como los documentos; los clientes, `@example.com` |
+| A6. `costo_final` de las entregadas | Igual al total de la cotización, salvo unas pocas con ajuste explicado en las notas. El ejemplo de 9.4 lo corrige Cristian en el documento |
+| A12. `MEDIA_ROOT` en las pruebas | En esta misma sesión, después de back-base-datos, se lanza a back-arquitecto solo para aislar `MEDIA_ROOT` en `test.py` con una carpeta temporal. Mientras, la fábrica genera la imagen en memoria |
+| B1. Registro inicial del historial (sin estado → `recibido`) | Sí. En el sistema lo crea el código del flujo de órdenes. Las fábricas y la demostración lo crean como parte de su excepción |
+| A2, A4, A7, A8, A9, A10, A13, A14 y B2 a B15 | Aceptadas las recomendaciones del agente |
+| A3 (reinicio de `seed_demo` y `preparar_demo`), A5 (`seed_demo` usa las fábricas) y A11 (fecha de los eventos de auditoría de ejemplo) | No vienen en la lista de aceptadas: pendientes de confirmar con Cristian. El agente se detiene antes de los comandos de demostración |
+| A3, A5 y A11, confirmadas después | **Decidió Cristian:** aceptadas las recomendaciones del agente. Además, para A3: en la revisión `preparar_demo` corre dentro del contenedor, así que debe funcionar con `--no-input`, y eso queda documentado en la ayuda del comando |
+
+Avisos para otras áreas, que Cristian debe pasar a Bryan:
+- A1: no hay aprobación desde recepción.
+- B1: back-flujo-ordenes crea el registro inicial del historial al crear la orden.
+- A6: los reportes de ingresos cuentan el costo final con el diagnóstico.
+
+### Segunda vuelta de back-base-datos: construcción
+| Agente | Tarea | Resultado | Revisión del orquestador |
+| --- | --- | --- | --- |
+| back-base-datos | Las seis capas de 15.2 con las decisiones de Cristian | Entregó: modelos y listas de opciones de las cinco apps; `rol_de()`; contador de folio (A2); tabla intermedia de accesorios con `PROTECT` (A9); migraciones nuevas encima de la `0001` de cuentas, con la de grupos y la del contador; panel; fábricas en `apps/*/tests/fabricas.py`; `seed_demo` y `preparar_demo` con `--no-input` documentado. Reporta 162 pruebas en verde contra PostgreSQL, con `RegistrarAuditoriaEnLaBaseTests` ya corriendo y pasando | **Devuelta (vuelta 1 de 2).** Lo que comprobé por mi cuenta pasa: todos los archivos están en su espacio (15.2 y A14); `check` en dev y test; `makemigrations --check`; `ruff` en reglas y formato; el contrato se regenera sin advertencias e idéntico; el grep de 15.4 no encuentra nada; 162 pruebas en PostgreSQL y en SQLite 161 con 1 saltada (concurrencia); `migrate` y `preparar_demo --no-input` desde cero en SQLite; `seed_demo` dos veces en desarrollo (13 cuentas, 26 clientes, 36 equipos, 44 órdenes en los 8 estados, folios de 1001 a 1044); 4 grupos; ninguna cuenta con `is_staff` ni superusuario; casos del guion de 1001 a 1006 con sus dueños; panel de solo lectura en orden, cotización, historial, evidencia, calificación, contador y auditoría. **Se devuelve:** `save()` acepta un folio dado al crear, sin avanzar el contador, y eso contradice 6.1. Se pide asignarlo siempre al crear, con su prueba, y corregir un comentario |
+
+Cuentas de demostración que publica el agente (el frontend las copia). La contraseña es `demo1234` y ninguna entra al panel:
+- **Personal:** `roberto` (Administrador), `ana` (Recepcionista), `luis` (Técnico, celulares) y `jorge` (Técnico, laptops y tablets), con correo `@tecnofix.mx`.
+- **Clientes del guion:** `maria`, `joseluis` y `anakaren`, con correo `@example.com`.
+- **Clientes extra (A1):** `carlos.mendoza`, `fernanda.ruiz`, `miguel.ortega`, `guadalupe.vega`, `ricardo.campos` y `veronica.salas`, con correo `@example.com`.
+
+Folios del guion:
+- 1001: `maria`, en revisión con cotización pendiente.
+- 1002: recibida y asignada a `luis`.
+- 1003: terminada.
+- 1004: rechazada, con cargo de diagnóstico de $150.
+- 1005: entregada hace 5 días, sin calificar.
+- 1006: entregada hace 45 días.
+
+Avisos del agente para Cristian:
+- `preparar_demo --no-input` usa `flush` y borra también los superusuarios. Hay que crearlo después de preparar la base (despliegue, B5).
+- Cambiar el precio de un servicio desde el panel no deja el evento `precio_cambiado`. ¿Precios de solo lectura en el panel?
+- Para back-flujo-ordenes, por las restricciones de coherencia: los campos de cobro y de entrega se asignan antes del `save()` de `cambiar_estado`.
+
+### Tercera vuelta de back-base-datos: corrección del folio
+| Agente | Tarea | Resultado | Revisión del orquestador |
+| --- | --- | --- | --- |
+| back-base-datos | Asignar siempre el folio al crear y corregir el comentario | Al crear, `save()` toma siempre el folio del contador. Al guardar una orden existente, el folio se quita de los campos que se escriben. Renombró la prueba y agregó otra para la orden existente | **Aceptada.** Leí el nuevo `save()`. Comprobé por mi cuenta: 163 pruebas en verde contra PostgreSQL; `makemigrations --check` sin cambios; `ruff` limpio; el contrato idéntico y sin advertencias; el grep de 15.4 sin resultados. Solo cambió `ordenes/models.py` y sus pruebas |
+
+### back-arquitecto: `MEDIA_ROOT` en las pruebas (A12, decidió Cristian)
+| Agente | Tarea | Resultado | Revisión del orquestador |
+| --- | --- | --- | --- |
+| back-arquitecto | Aislar `MEDIA_ROOT` en `test.py` | `MEDIA_ROOT` de las pruebas apunta a un `TemporaryDirectory` del sistema (`/tmp/tecnofix-pruebas-*`), que se borra solo al terminar el proceso. Agregó `core/tests/test_archivos_de_pruebas.py`, con 2 pruebas. Sin dependencias nuevas | **Aceptada.** Leí el diff de `test.py`. Comprobé por mi cuenta: `check` con test; 165 pruebas en verde contra PostgreSQL; `ruff` limpio; no quedan carpetas `/tmp/tecnofix-pruebas-*`; la suite no agregó archivos a `backend/media/`. Solo tocó `test.py` y su prueba nueva |
+
+Aviso del arquitecto: `backend/media/evidencias/` ya tenía 10 PNG de hoy, de las 00:51 a las 01:00, de corridas anteriores de pruebas. La carpeta está en `.gitignore` y no llega al repositorio. Nadie la borró: lo decide Cristian. `ENUM_NAME_OVERRIDES` no se tocó; queda para cuando haga falta regenerar el contrato.
+
+### Defectos
+Ninguno recibido ni enviado a otras áreas.
+
+### Pendientes
+- **Cristian avisa a Bryan:**
+  - A1: solo el dueño aprueba.
+  - B1: el registro inicial del historial lo crea el flujo.
+  - A6: el costo final incluye el diagnóstico.
+  - Los campos de cobro y de entrega se asignan antes del `save()` de `cambiar_estado`, por las restricciones de coherencia.
+  - Sigue pendiente su prueba con Docker en Windows, antes del paso 3.
+- **Cristian avisa a Daniel:** son 13 cuentas de demostración (lista arriba).
+- **Para el paso 7 (despliegue):** `preparar_demo --no-input` borra los superusuarios; hay que crearlo después.
+- Siguen abiertos: la versión de Node, la versión de Mailpit y el puerto en la revisión automática.
+
+### Cierre
+Paso 2 cerrado por el orquestador (ver el cierre actualizado al final). Falta que Cristian revise, haga el commit en `backend-plataforma` y lo fusione en main. El paso 3 no se abrió en esta sesión. Al fusionar se abre el paso 3 del backend, que es de Bryan.
+
+### Decisiones de Cristian al cerrar
+| Duda | Decisión de **Cristian** |
+| --- | --- |
+| Precios del servicio en el panel | Los precios (`precio_refaccion` y `precio_mano_obra`) y `activo` del servicio quedan de solo lectura en el panel: cambiar el precio y activar o desactivar se registran en la bitácora de seguridad (8.6) y el panel no deja ese rastro. Se devuelve a back-base-datos con su prueba |
+| Imágenes viejas de `backend/media/evidencias/` | Las borra Cristian |
+| Ejemplo de 9.4 (A6) | Cristian lo corrigió en el documento técnico 1.4.4, que sube junto con este paso. Al anotarlo, la copia de trabajo seguía en la 1.4.3 |
+
+### Cuarta vuelta de back-base-datos: precios de solo lectura en el panel
+| Agente | Tarea | Resultado | Revisión del orquestador |
+| --- | --- | --- | --- |
+| back-base-datos | Precios y `activo` del servicio de solo lectura en el panel, con su prueba | `ServicioAdmin.get_readonly_fields` los marca de solo lectura al editar; al dar de alta se siguen capturando. Dos pruebas nuevas en `catalogo/tests/test_modelos.py`. Sin cambios en los modelos | **Aceptada.** Leí el cambio. Comprobé por mi cuenta: 167 pruebas en verde contra PostgreSQL; `makemigrations --check` sin cambios; `ruff` limpio; el contrato idéntico y sin advertencias. No tocó archivos fuera de su espacio |
+
+### Cierre (actualizado)
+Paso 2 cerrado por el orquestador, sin decisiones pendientes. Se cumplen los criterios de 15.2. Los agentes entregaron y quedaron revisados: back-base-datos en cuatro vueltas (dudas, construcción, folio y panel), con una devolución, y back-arquitecto en una (`MEDIA_ROOT`).
+
+Falta que Cristian:
+- borre las imágenes viejas de `backend/media/evidencias/`;
+- revise y haga el commit en `backend-plataforma`, junto con el documento técnico 1.4.4;
+- lo fusione en main.
+
+El paso 3 no se abrió en esta sesión. Al fusionar, Cristian avisa a Bryan y a Daniel según la lista de pendientes.
