@@ -2,8 +2,10 @@
 
 **Stack:** Django 5.2 LTS + Django REST Framework
 **Para quién:** los integrantes del equipo que van a escribir los agentes de OpenCode del backend (y los agentes del frontend que consumen la API).
-**Versión del documento:** 1.3 — 5 de diciembre de 2026
+**Versión del documento:** 1.4 — 8 de diciembre de 2026
 **Va junto con:** `docs/frontend/documento-proyecto.md`, que define pantallas y tablas de formularios.
+
+**Cambios en la 1.4:** integra las decisiones tomadas al escribir los agentes (antes en `cambios-documento-tecnico-1.4.md`): fábricas de datos de prueba del agente de base de datos; folio asignado por el modelo; excepción del estado para datos de demostración y fábricas; panel de administración de solo lectura en lo histórico; código de error `TOKEN_SEGURIDAD_INVALIDO`; bloqueo por IP a los 20 fallos; respuestas a las dudas de los agentes de funcionalidades; escala de gravedad de QA; despliegue en dos tiempos y paso 0; revisión en la computadora de Cristian; orquestador, áreas y bitácoras de ejecución (15.0 y 15.9).
 
 **Cambios en la 1.3:** el arquitecto deja marcadores provisionales (modelo de usuario mínimo y endpoints «no implementado») que pasan a su dueño; su criterio de arranque ya no incluye producción; encabezado de los agentes con `name`, `description` y `mode`; los agentes no llevan código ni estructura de carpetas; plantilla de agente de 10 piezas.
 
@@ -176,6 +178,7 @@ tecnofix/
 │   ├── api/openapi.yaml              → arquitecto backend (generado, se versiona)
 │   ├── backend/contratos.md          → arquitecto backend
 │   ├── backend/permisos.md           → autenticación backend
+│   ├── bitacoras/                    → orquestador (una bitácora por área, 15.0)
 │   └── qa/backend/                   → QA y seguridad
 ├── backend/                          (ver 3.1)
 ├── frontend/                         (proyecto Vite del profe)
@@ -229,10 +232,14 @@ backend/
     │   ├── exportar.py          (Excel y PDF)
     │   ├── serializers.py, views.py, urls.py
     └── <app>/tests/         → el agente dueño de la app
+        ├── fabricas.py          → base de datos (fábricas de datos de prueba)
+        └── test_modelos.py      → base de datos (pruebas de modelos y restricciones)
 backend/tests/               → QA y seguridad (pruebas transversales)
 ```
 
 **Todos los `models.py`, `migrations/` y `admin.py` son del agente de base de datos.** Ningún otro agente los edita: si necesita un campo, lo pide al orquestador.
+
+**Fábricas de datos de prueba.** Las `fabricas.py` y `test_modelos.py` de cada app también son del agente de base de datos. Los demás agentes y QA crean los datos de sus pruebas con esas fábricas, no con funciones propias; si falta una, la piden al orquestador.
 
 **Única excepción: los marcadores del arquitecto.** En la fase B1 el arquitecto deja un modelo de usuario mínimo (Django exige el usuario personalizado desde la primera migración) y una vista por endpoint que responde «no implementado» (501), para que el contrato salga completo desde el inicio. Esos marcadores no son suyos: el modelo de usuario pasa al agente de base de datos en B2 y las vistas pasan a su agente dueño en B3. Después de entregarlos, el arquitecto no vuelve a tocarlos.
 
@@ -475,7 +482,8 @@ orden = django_filters.OrderingFilter(
 | `VALIDACION` | 400 | Uno o más campos inválidos |
 | `CREDENCIALES_INVALIDAS` | 401 | Usuario o contraseña incorrectos |
 | `SESION_EXPIRADA` | 401 | No hay sesión o ya venció |
-| `SIN_PERMISO` | 403 | El rol no tiene el permiso, o falló el CSRF |
+| `SIN_PERMISO` | 403 | El rol no tiene el permiso |
+| `TOKEN_SEGURIDAD_INVALIDO` | 403 | Falló el CSRF: falta el token de seguridad o ya caducó. El front recarga la página |
 | `NO_ENCONTRADO` | 404 | El recurso no existe o no es del usuario |
 | `CONFLICTO` | 409 | Transición inválida, duplicado, borrado con dependencias |
 | `DEMASIADAS_SOLICITUDES` | 429 | Bloqueo de login o throttling. Lleva `reintentarEn` (segundos) |
@@ -518,7 +526,7 @@ El `manejador_de_errores` traduce **todo** al formato de arriba:
 | `ValidationError` de Django (por ejemplo, de `full_clean`) | Se convierte a la de DRF y sigue igual |
 | `NotAuthenticated` | **401** `SESION_EXPIRADA` (DRF con sesión devuelve 403 por defecto; aquí se corrige) |
 | `AuthenticationFailed` | 401 `CREDENCIALES_INVALIDAS` |
-| `PermissionDenied` | 403 `SIN_PERMISO`. Si es por CSRF: mensaje «Tu sesión de seguridad caducó. Recarga la página.» |
+| `PermissionDenied` | 403 `SIN_PERMISO`. Si es por CSRF: 403 `TOKEN_SEGURIDAD_INVALIDO` con el mensaje «Tu sesión de seguridad caducó. Recarga la página.» |
 | `NotFound` / `Http404` | 404 `NO_ENCONTRADO` |
 | `Throttled` | 429 `DEMASIADAS_SOLICITUDES` con `reintentarEn` |
 | Cualquier otra | 500 `DESCONOCIDO`, se registra en el log con traza |
@@ -585,7 +593,7 @@ Lo escribe el agente de base de datos. Se conserva lo que ya funcionaba en la ve
 - `nombre` (único). Ejemplos de seed: Cargador, Funda, Memoria SD, Chip SIM, Lápiz óptico.
 
 **`ordenes.OrdenServicio`**
-- `folio` (entero único, desde 1001; es el identificador público).
+- `folio` (entero único, desde 1001; es el identificador público). Lo asigna el modelo al crear la orden, sin repetirse aunque se registren dos órdenes al mismo tiempo y funcionando igual en PostgreSQL y SQLite. Ningún servicio ni pantalla lo calcula.
 - `equipo` (FK), `tecnico` (FK a Usuario, opcional hasta que se asigna), `recibida_por` (FK a Usuario).
 - `falla_reportada` (10–500), `categoria_falla` (`pantalla`, `bateria`, `carga`, `software`, `teclado`, `humedad`, `audio`, `camara`, `otro`).
 - `diagnostico_tecnico`, `notas_reparacion` (opcionales, máx. 1000).
@@ -614,7 +622,7 @@ Lo escribe el agente de base de datos. Se conserva lo que ya funcionaba en la ve
 
 **`core.RegistroAuditoria`** (bitácora de seguridad, separada de la de estados)
 - `fecha`, `usuario` (FK opcional: un login fallido puede no tener usuario), `usuario_texto` (lo que se tecleó, para logins fallidos), `accion` (ver 8.6), `objeto_tipo`, `objeto_id`, `detalle` (JSON con antes y después cuando aplica), `ip`.
-- Solo se escribe con `registrar_auditoria()`. No tiene endpoints de escritura, ni edición ni borrado desde el admin de Django.
+- Solo se escribe con `registrar_auditoria()`. No tiene endpoints de escritura, ni edición ni borrado desde el admin de Django. (Única excepción: los eventos de ejemplo de `seed_demo`, que también se crean con `registrar_auditoria()`.)
 
 ### 6.2 Estados de la orden
 
@@ -635,7 +643,10 @@ Lo escribe el agente de base de datos. Se conserva lo que ya funcionaba en la ve
 - Índices en lo que se filtra seguido: `OrdenServicio(estado)`, `OrdenServicio(tecnico, estado)`, `OrdenServicio(fecha_recepcion)`, `HistorialEstado(orden, fecha)`, `RegistroAuditoria(fecha)`, `RegistroAuditoria(accion, fecha)`.
 - `on_delete=PROTECT` en todo lo que cuelga de una orden o un cliente: nada de borrados en cascada de información histórica.
 - Los grupos de roles se crean con una **migración de datos** en `cuentas`, no con un comando aparte.
-- Cada migración se revisa antes de aplicarse (`python manage.py sqlmigrate`) y nunca se editan migraciones ya subidas a GitHub.
+- Cada migración se revisa antes de aplicarse (`python manage.py sqlmigrate`) y nunca se editan migraciones ya subidas a GitHub. La migración del usuario mínimo que deja el arquitecto también se respeta: el usuario se completa con migraciones nuevas encima.
+- **Panel de administración:** todos los modelos aparecen con búsqueda y filtros útiles. Son de solo lectura (ni edición ni borrado) el `estado` de `OrdenServicio`, `HistorialEstado` y `RegistroAuditoria`, para que nadie se salte la máquina de estados ni borre el rastro. Ninguna cuenta de demostración tiene acceso al panel: quien lo necesite crea su superusuario con `createsuperuser`.
+- **Lo que no va en la base:** las reglas que dependen del rol o del día actual no se pueden proteger con restricciones. La especialidad obligatoria para técnicos y el «un solo grupo por usuario» los valida autenticación; la fecha estimada no anterior a hoy, el flujo de órdenes (los datos de demostración tienen órdenes de hace 90 días).
+- **Fábricas y datos de demostración:** ver 3.1 y 14.1. Las fábricas y los comandos de demostración son la única excepción a la regla del estado (9.2).
 
 ---
 
@@ -768,7 +779,8 @@ Forma de la sesión (igual que el contrato del frontend, más `permisos`):
 ### 8.3 Bloqueo tras 5 intentos
 
 - Contador por **nombre de usuario normalizado** (minúsculas, sin espacios) y otro por IP, en la caché de base de datos.
-- 5 fallos seguidos → bloqueo de 15 minutos → `429` `DEMASIADAS_SOLICITUDES` con `reintentarEn`.
+- Por usuario: 5 fallos seguidos → bloqueo de 15 minutos → `429` `DEMASIADAS_SOLICITUDES` con `reintentarEn`.
+- Por IP: 20 fallos seguidos → mismo bloqueo. Es más alto porque en la revisión todos los usuarios entran desde una sola computadora y comparten la IP: con 5, una persona que se equivoca bloquearía a todos.
 - El mensaje es el mismo exista o no el usuario: «Usuario o contraseña incorrectos.» No se revela qué parte falló.
 - Un login correcto reinicia el contador.
 - Además, throttle `login` de 10 por minuto por IP.
@@ -790,7 +802,7 @@ Forma de la sesión (igual que el contrato del frontend, más `permisos`):
 | `PATCH /api/usuarios/{id}/` (`nombre`, `apellidos`, `correo`, `telefono`, `rol`, `especialidad`, `cliente`; nunca `usuario` ni `contrasena`) | `usuarios:editar` |
 | `POST /api/usuarios/{id}/activar/` | `usuarios:editar` |
 | `POST /api/usuarios/{id}/desactivar/` | `usuarios:editar` · 409 si es él mismo |
-| `GET /api/tecnicos/` (solo activos; `id`, `nombre`, `especialidad`, órdenes abiertas) | `tecnicos:ver` |
+| `GET /api/tecnicos/` (solo activos; `id`, `nombre`, `especialidad`, órdenes abiertas: las que no están entregadas ni devueltas, contadas con una sola consulta agregada) | `tecnicos:ver` |
 
 La contraseña nunca viaja en las respuestas. Al crear un usuario, el admin define una contraseña inicial que pasa por los validadores de Django.
 
@@ -895,7 +907,7 @@ def cambiar_estado(orden, nuevo_estado, usuario, comentario=""):
 
 Reglas:
 
-- **Nadie escribe `orden.estado = ...` fuera de `flujo.py`.** QA lo busca con `grep`.
+- **Nadie escribe `orden.estado = ...` fuera de `flujo.py`.** QA lo busca con `grep`. Única excepción: los comandos de datos de demostración y las fábricas de datos de prueba del agente de base de datos, porque se ejecutan antes de que exista `cambiar_estado`. Crean cada orden ya en su estado, con un historial coherente con la tabla 9.1 (fechas en orden, cotización si pasó por revisión, `costo_final` y `metodo_pago` donde corresponde), y nunca cambian el estado de una orden que ya existe.
 - Cada servicio abre `transaction.atomic()`, bloquea la orden con `select_for_update()`, revisa propiedad (dueño o técnico asignado), asigna campos extra y llama a `cambiar_estado`. Si algo falla, no se guarda nada.
 - `acciones_permitidas(orden, usuario)` vive también en `flujo.py` y se calcula con la misma tabla `TRANSICIONES`, más las acciones que no cambian estado.
 
@@ -936,7 +948,7 @@ Nombres válidos en `accionesPermitidas` y su endpoint:
 | `POST /api/ordenes/{folio}/garantia/` | `ordenes:garantia` | `fallaReportada`, `categoriaFalla`. Solo si está `entregado` y `enGarantia`; crea una orden nueva con `ordenOriginal`. Si después se cotiza, su `cargoDiagnostico` es 0 |
 | `GET /api/ordenes/{folio}/historial/` | `ordenes:ver` | Bitácora de esa orden |
 | `GET /api/ordenes/{folio}/evidencias/` | `ordenes:ver` | — |
-| `POST /api/ordenes/{folio}/evidencias/` | `evidencias:subir` | `multipart/form-data`: `imagen`, `momento` |
+| `POST /api/ordenes/{folio}/evidencias/` | `evidencias:subir` | `multipart/form-data`: `imagen`, `momento`. El archivo se guarda con un nombre aleatorio, imposible de adivinar (nunca consecutivo ni basado en el folio) |
 | `GET /api/bitacora/` | `bitacora:ver` | Filtros: `folio`, `usuario`, `estado`, `desde`, `hasta` |
 
 No hay `DELETE` de órdenes: una orden nunca se borra.
@@ -1012,7 +1024,7 @@ Dueño: agente CRUD (una instancia por recurso). Todos siguen el mismo patrón: 
 
 | Recurso | Rutas | Búsqueda `q` en | Filtros | Reglas especiales |
 |---|---|---|---|---|
-| Clientes | `/api/clientes/`, `/api/clientes/{id}/`, `/api/clientes/{id}/ordenes/` (historial) | nombre, teléfono, correo | — | `DELETE` → 409 si tiene equipos con órdenes |
+| Clientes | `/api/clientes/`, `/api/clientes/{id}/`, `/api/clientes/{id}/ordenes/` (historial) | nombre, teléfono, correo | — | `DELETE` → 409 si tiene equipos registrados, aunque no tengan órdenes; el mensaje pide eliminar primero sus equipos |
 | Equipos | `/api/equipos/`, `/api/equipos/{id}/`, `/api/equipos/{id}/ordenes/` (historial) | marca, modelo, número de serie | `cliente`, `tipo` | `numeroSerie` único (400 con mensaje claro); `DELETE` → 409 si tiene órdenes |
 | Servicios (catálogo) | `/api/servicios/`, `/api/servicios/{id}/`, `/api/servicios/{id}/activar/`, `/desactivar/` | nombre | `tipoEquipo`, `activo` | Sin `DELETE`: se desactiva. Los técnicos solo ven los activos |
 | Accesorios | `/api/accesorios/` (solo lectura) | — | — | Lista corta, sin paginación |
@@ -1060,7 +1072,7 @@ Ejemplo de la respuesta del administrador:
 
 `variacion` compara con el periodo anterior de la misma duración (0.12 = +12 %). Es `null` cuando no aplica o no hay datos previos.
 
-Reglas de cálculo: `ingresos` y `cobradoHoy` suman `costoFinal` de órdenes entregadas **y devueltas** (el diagnóstico cobrado es ingreso); `tiempoPromedio` usa solo órdenes entregadas (una devuelta no se reparó).
+Reglas de cálculo: `ingresos` y `cobradoHoy` suman `costoFinal` de órdenes entregadas **y devueltas** (el diagnóstico cobrado es ingreso); `tiempoPromedio` usa solo órdenes entregadas (una devuelta no se reparó). `mes` y `anio` son el mes y el año calendario en curso. Los indicadores «de hoy» de recepción (`recibidasHoy`, `cobradoHoy`) no dependen del periodo elegido. Los días se cuentan en hora de México.
 
 ### 11.2 Reportes del documento del caso de estudio
 
@@ -1070,7 +1082,7 @@ Todos aceptan `?desde=&hasta=` (por defecto, el mes actual; `hasta` no anterior 
 |---|---|
 | `GET /api/reportes/ordenes-por-tecnico/` | Por técnico: órdenes recibidas, terminadas, entregadas, abiertas |
 | `GET /api/reportes/tiempo-promedio/` | Días promedio de recepción a entrega de órdenes **entregadas**, por tipo de equipo y por técnico |
-| `GET /api/reportes/ingresos/` | Suma de `costoFinal` de órdenes entregadas y devueltas, por día, por método de pago y separando reparaciones de diagnósticos |
+| `GET /api/reportes/ingresos/` | Suma de `costoFinal` de órdenes entregadas y devueltas, por día, por método de pago y separando reparaciones (órdenes entregadas) de diagnósticos (órdenes devueltas) |
 | `GET /api/reportes/fallas-frecuentes/` | Conteo por `categoriaFalla` y tipo de equipo |
 
 Exportación:
@@ -1094,7 +1106,7 @@ Responsables: cada agente en su módulo; el agente de QA y seguridad lo verifica
 | Fuerza bruta | Bloqueo tras 5 intentos + throttling |
 | Enumeración de usuarios | Mismo mensaje en login fallido; recuperar contraseña siempre responde 204 |
 | Sesión robada por XSS | Cookie de sesión `httpOnly`; el front no guarda nada sensible en `localStorage` |
-| Subida de archivos | Solo JPG/PNG validados con Pillow, máximo 5 MB, nombre de archivo generado por el servidor |
+| Subida de archivos | Solo JPG/PNG validados con Pillow, máximo 5 MB, nombre de archivo aleatorio generado por el servidor. Nginx sirve `/media` sin listado de archivos |
 | Inyección en exportaciones | Escape en Excel y PDF (sección 11.2) |
 | Fuga de información en errores | `DEBUG=False` en producción; el 500 devuelve mensaje genérico |
 | Secretos | Solo en variables de entorno; `.env` fuera de git |
@@ -1119,7 +1131,7 @@ Responsables: cada agente en su módulo; el agente de QA y seguridad lo verifica
 
 - `django.test` + `rest_framework.test.APITestCase` y `APIClient`. Sin pytest (una dependencia menos).
 - Para probar CSRF: `APIClient(enforce_csrf_checks=True)`.
-- Datos de prueba con funciones de apoyo en `apps/<app>/tests/fabricas.py` (sin factory_boy).
+- Datos de prueba con las fábricas de `apps/<app>/tests/fabricas.py` (sin factory_boy), que escribe el agente de base de datos y usan todos los demás (3.1).
 - Contraseña de usuarios de prueba: `prueba1234`.
 - Los tests usan `config.settings.test` (hasher MD5). Con eso, la suite que antes tardaba 90-120 s baja a segundos.
 - En local se pueden correr contra SQLite en memoria (`DB_ENGINE=sqlite`) para ir rápido, pero **la CI y la aprobación de fase siempre son contra PostgreSQL**: `select_for_update`, las restricciones y las agregaciones con fechas se comportan distinto en SQLite.
@@ -1180,6 +1192,8 @@ Para programar, la base de datos y Mailpit corren en contenedores y Django corre
 podman compose -f deploy/compose.yaml up -d db mailpit     # o: docker compose ...
 ```
 
+Estos dos servicios los deja el agente de despliegue en su **primer tiempo**, antes de B1 (paso 0, sección 15.0), y deben funcionar con Podman en Fedora y con Docker en Windows.
+
 **Fedora / Linux** (en la carpeta `backend/`):
 
 ```bash
@@ -1212,7 +1226,7 @@ En desarrollo, `db` publica el puerto 5432 solo en `127.0.0.1`. En el modo de re
 
 ### 14.3 Despliegue con contenedores
 
-Dueño: agente de despliegue. La revisión es en **una sola computadora con internet**: todo se levanta ahí con un comando. Funciona igual con Podman (`podman compose`) y con Docker (`docker compose`).
+Dueño: agente de despliegue, en su **segundo tiempo** (B5). La revisión es en **una sola computadora con internet, la de Cristian (Fedora con Podman)**: todo se levanta ahí con un comando. Funciona igual con Podman (`podman compose`) y con Docker (`docker compose`).
 
 ```bash
 podman compose -f deploy/compose.yaml up -d --build
@@ -1237,21 +1251,24 @@ Reglas del `compose.yaml`:
 
 - **Volúmenes con nombre** (`datos_db`, `media`, `static`), no carpetas montadas del host. Así no hay problemas de permisos con SELinux en Fedora ni de rutas en Windows.
 - El código entra a las imágenes con `COPY` al construir, no montado.
-- Todas las variables salen de `deploy/.env` (se versiona `deploy/.env.example`).
+- Todas las variables salen de `deploy/.env` (se versiona solo `deploy/.env.example`). La clave secreta de Django y la contraseña de la base reales se generan aleatorias en la computadora de la revisión al prepararla, y nunca se suben.
 - `restart: unless-stopped` en todos los servicios.
 
 Reglas del `nginx.conf`:
 
 - `try_files $uri /index.html;` para que las rutas de React Router funcionen al recargar.
 - `client_max_body_size 6m;` (fotos de 5 MB más margen).
+- `/media` sin listado de archivos (`autoindex` apagado).
 - Cabeceras de seguridad y una CSP para la SPA (las fuentes de Google Fonts deben estar permitidas porque el front carga Montserrat y Material Symbols).
 - `proxy_set_header Host $host;` y `X-Forwarded-Proto` para que Django vea el origen correcto.
 
-Plan B sin contenedores (`deploy/iniciar.sh` y `deploy/iniciar.ps1`), por si en la computadora de la revisión fallan Podman o Docker: crea el entorno virtual, instala dependencias, usa SQLite y correo a consola, corre `preparar_demo` y levanta `runserver` y `npm run dev`. Se prueba al menos una vez antes de la revisión.
+Plan B sin contenedores (`deploy/iniciar.sh` y `deploy/iniciar.ps1`), por si en la computadora de la revisión fallan Podman o Docker: crea el entorno virtual, instala dependencias, usa SQLite y correo a consola, corre `preparar_demo` y levanta `runserver` y `npm run dev`. Como la revisión es en Fedora, el obligatorio es `iniciar.sh`, probado al menos una vez antes de la revisión; `iniciar.ps1` se prueba si hay tiempo.
+
+**Ensayo general:** un día antes de la revisión, en la computadora de Cristian, desde un clon nuevo del repositorio y sin volúmenes previos: levantar todo, correr `preparar_demo` y recorrer el guion completo. Las imágenes quedan descargadas desde ese día para no depender de internet en la revisión.
 
 Guion de la demo en `deploy/README.md`: qué usuario entra, en qué orden y qué se muestra, para recorrer el flujo completo (recepción → técnico → cliente → entrega → calificación → reportes → auditoría) en unos 5 minutos.
 
-CI en `.github/workflows/ci.yml` en cada push y pull request:
+CI en `.github/workflows/ci.yml` en cada push y pull request. La deja el agente de despliegue en su primer tiempo; cada parte (backend, frontend) se revisa en cuanto existe, sin fallar por lo que todavía no existe:
 
 1. Backend: instalar → `ruff` → pruebas con cobertura contra un servicio PostgreSQL 16 → regenerar `openapi.yaml` y fallar si cambió (`git diff --exit-code`) → `pip-audit`.
 2. Frontend: `npm ci` → `npm run build`.
@@ -1262,17 +1279,34 @@ CI en `.github/workflows/ci.yml` en cada push y pull request:
 
 Cada ficha es lo que necesitas para escribir el archivo del agente. El orquestador es uno solo para front y back.
 
-### 15.0 Fases del backend
+### 15.0 Fases, áreas y orquestador
 
 | Fase | Agente(s) | Empieza cuando |
 |---|---|---|
-| B1 | Arquitecto | Existe este documento |
-| B2 | Base de datos | El proyecto compila y `contratos.md` está publicado |
-| B3 | Autenticación, flujo de órdenes, CRUD, reportes **en paralelo** | Existen modelos, migraciones y `seed_demo` |
-| B4 | QA y seguridad | Todos los endpoints de B3 aparecen en `openapi.yaml` |
-| B5 | Despliegue | QA aprobó |
+| Paso 0 | Despliegue, primer tiempo: PostgreSQL y Mailpit de desarrollo y la CI | Existe este documento |
+| B1 | Arquitecto | El paso 0 está en `main` |
+| B2 | Base de datos | El proyecto compila y `contratos.md` está publicado, en `main` |
+| B3 | Autenticación, flujo de órdenes, CRUD, reportes **en paralelo** | Existen modelos, migraciones, fábricas y `seed_demo`, en `main` |
+| B4 | QA y seguridad | Todos los endpoints de B3 aparecen en `openapi.yaml`, en `main` |
+| B5 | Despliegue, segundo tiempo, y pasada final de QA | QA aprobó y el paso 6 del frontend está en `main` |
 
-Relación con el frontend: el arquitecto del front empieza cuando exista `openapi.yaml` de B1 (aunque sea con los endpoints declarados y todavía sin lógica). El integrador API del front empieza después de B4.
+Relación con el frontend: el arquitecto del front empieza cuando exista `openapi.yaml` de B1 (aunque sea con los endpoints declarados y todavía sin lógica). El integrador API del front empieza después de B4. La tabla completa de pasos conjuntos está en la sección 10.3 del documento del frontend y en el agente `orquestador`.
+
+**Un paso está terminado solo cuando su trabajo está fusionado en `main`.** Quien fusiona es Cristian, después de revisarlo.
+
+**Áreas.** Cada integrante ejecuta los agentes de su área en su computadora, con la herramienta que prefiera, usando el mismo `orquestador`:
+
+| Área | Responsable | Agentes |
+|---|---|---|
+| Plataforma del backend | Cristian (encargado del proyecto) | `back-despliegue`, `back-arquitecto`, `back-base-datos`, `back-qa-seguridad` |
+| Funcionalidades del backend | Bryan | `back-autenticacion`, `back-flujo-ordenes`, `back-crud` (2 instancias), `back-reportes` |
+| Frontend | Daniel y su compañero | Los `front-*` de la sección 10.1 del documento del frontend |
+
+**Bitácoras.** Una bitácora de ejecución por área en `docs/bitacoras/`. Solo la escribe el orquestador de esa área; los demás la leen. Sirve para retomar el trabajo en una sesión nueva y como registro de qué hizo cada agente.
+
+**Dudas.** Las dudas del área las decide quien la ejecuta. Las que cambian una regla común o una pieza publicada (contrato, formato de errores, modelos, matriz de permisos) las decide Cristian, y se anotan en la bitácora.
+
+**Agentes faltantes.** Si el archivo de un agente no existe, esa parte del paso no avanza. El orquestador nunca hace el trabajo de otro agente.
 
 ---
 
@@ -1310,13 +1344,13 @@ Relación con el frontend: el arquitecto del front empieza cuando exista `openap
 
 | Puede editar | No puede editar |
 |---|---|
-| `apps/*/models.py`, `apps/*/migrations/`, `apps/*/admin.py`, `apps/core/management/commands/seed_demo.py` y `preparar_demo.py` | Todo lo demás |
+| `apps/*/models.py`, `apps/*/migrations/`, `apps/*/admin.py`, `apps/*/tests/fabricas.py`, `apps/*/tests/test_modelos.py`, `apps/core/management/commands/seed_demo.py` y `preparar_demo.py` | Todo lo demás |
 
-**Consume:** sección 6, `contratos.md`.
+**Consume:** sección 6, `contratos.md`, y además 3.1 (qué es de quién), 8.6 (acciones de auditoría), 9.1 (para que los datos de demostración respeten las transiciones), 13, 14.1 y la sección 6 del documento del frontend (límites de campos).
 
 **Recibe del arquitecto:** el modelo de usuario mínimo, para completarlo con los campos de la sección 6.1.
 
-**Publica:** modelos con sus `TextChoices` (`Estado`, `Prioridad`, `CategoriaFalla`, `MetodoPago`, `TipoEquipo`, `Rol`, `AccionAuditoria`), `RegistroAuditoria`, migración de datos con los 4 grupos, `seed_demo`, `preparar_demo`, función `rol_de(usuario)` en `cuentas/models.py`.
+**Publica:** modelos con sus `TextChoices` (`Estado`, `Prioridad`, `CategoriaFalla`, `MetodoPago`, `TipoEquipo`, `Rol`, `AccionAuditoria`), `RegistroAuditoria`, migración de datos con los 4 grupos, `seed_demo`, `preparar_demo`, función `rol_de(usuario)` en `cuentas/models.py`, folio automático y las fábricas de datos de prueba de cada app.
 
 **Criterios de aceptación:**
 - [ ] `migrate` desde cero funciona en SQLite y en PostgreSQL.
@@ -1324,8 +1358,13 @@ Relación con el frontend: el arquitecto del front empieza cuando exista `openap
 - [ ] Las restricciones de la base rechazan datos inválidos aunque se salten los serializers (con pruebas).
 - [ ] `seed_demo` se puede correr dos veces seguidas sin errores y deja los volúmenes de 14.1.
 - [ ] `preparar_demo` deja exactamente los casos del guion (tabla de 14.1).
-- [ ] `RegistroAuditoria` no se puede editar ni borrar desde `/django-admin/`.
+- [ ] El estado de una orden, `HistorialEstado` y `RegistroAuditoria` no se pueden editar ni borrar desde `/django-admin/`.
 - [ ] Todos los modelos aparecen en `/django-admin/` con búsqueda y filtros útiles.
+- [ ] Cada orden nueva recibe un folio único desde 1001, también con creaciones simultáneas (con pruebas).
+- [ ] Los cuatro grupos existen en cuanto se migra, sin correr ningún comando aparte.
+- [ ] Todas las órdenes de los datos de demostración tienen un historial que respeta la tabla 9.1.
+- [ ] Las fábricas crean datos válidos de cada modelo y órdenes en cualquier estado.
+- [ ] Ninguna cuenta de demostración tiene acceso al panel de administración.
 
 ---
 
@@ -1367,7 +1406,7 @@ Relación con el frontend: el arquitecto del front empieza cuando exista `openap
 **Criterios de aceptación:**
 - [ ] Cada transición de la tabla 9.1 tiene prueba de éxito, de rol equivocado (403), de usuario equivocado del mismo rol (404) y de estado equivocado (409).
 - [ ] Cada cambio de estado deja exactamente un registro en la bitácora con usuario y comentario.
-- [ ] `grep -rn "\.estado *=" apps/ | grep -v flujo.py` no encuentra nada.
+- [ ] `grep -rn "\.estado *=" apps/ | grep -v -e flujo.py -e fabricas.py -e management/commands` no encuentra nada (los datos de demostración y las fábricas son la excepción de 9.2).
 - [ ] `accionesPermitidas` coincide con lo que la API realmente deja hacer (prueba por estado y por rol).
 - [ ] Una orden no se puede calificar dos veces ni antes de entregarse o devolverse.
 - [ ] La garantía solo se crea dentro de los 30 días, solo para órdenes entregadas, y queda ligada a la orden original.
@@ -1435,14 +1474,26 @@ Relación con el frontend: el arquitecto del front empieza cuando exista `openap
 **Revisa como mínimo:**
 - Matriz de permisos completa: cada permiso × cada rol contra un endpoint real.
 - IDOR: cliente A contra órdenes del cliente B; técnico contra órdenes no asignadas.
-- Anónimo → 401 en todo, salvo `csrf`, `login` y `recuperar`.
-- CSRF obligatorio en todas las escrituras.
+- Anónimo → 401 en todo, salvo `csrf`, `login`, `recuperar` y `/api/salud/` (público, 5.7).
+- CSRF obligatorio en todas las escrituras; su falta responde 403 `TOKEN_SEGURIDAD_INVALIDO`, distinto de `SIN_PERMISO`.
 - Bloqueo de login y throttling.
 - Asignación masiva: mandar `estado`, `folio` o `costoFinal` donde no corresponde no cambia nada.
 - Todas las respuestas de error tienen la forma de 5.4.
 - Todas las respuestas reales coinciden con `openapi.yaml`.
 - La bitácora de seguridad registra los eventos de 8.6 y no se puede modificar por ningún endpoint ni desde el admin.
-- `check --deploy`, `pip-audit` y `bandit` sin hallazgos altos.
+- El estado solo cambia por `cambiar_estado` (salvo datos de demostración y fábricas), el folio no se repite y lo histórico no se modifica desde el admin.
+- `pip-audit` y `bandit` sin hallazgos altos. `check --deploy` no se revisa en B4 porque `prod.py` se escribe en B5: queda en los criterios de despliegue y QA lo confirma en una pasada final en B5.
+
+**Gravedad de los defectos:**
+
+| Gravedad | Cuándo |
+|---|---|
+| Crítico | Alguien ve o cambia datos ajenos, o entra sin cuenta |
+| Alto | Alguien se salta una regla de negocio o de seguridad (cambiar un precio sin permiso, evitar el bloqueo) |
+| Medio | Algo falla sin exponer datos ni saltarse reglas (un error con la forma equivocada) |
+| Bajo | Detalles que no afectan el funcionamiento (un texto mal escrito) |
+
+Después de cada corrección, QA comprueba el defecto y vuelve a correr toda la suite.
 
 **Criterios de aceptación:**
 - [ ] Reporte en `docs/qa/backend/` con matriz de cobertura y veredicto.
@@ -1452,26 +1503,53 @@ Relación con el frontend: el arquitecto del front empieza cuando exista `openap
 
 ### 15.8 `back-despliegue`
 
-**Misión:** que cualquiera del equipo levante el sistema completo con un comando y que la CI vigile cada push.
+**Misión:** que cualquiera del equipo levante el sistema completo con un comando y que la CI vigile cada push. Trabaja en **dos tiempos**: el primero en el paso 0, antes de B1 (PostgreSQL y Mailpit de desarrollo, y la CI); el segundo en B5 (API, Nginx, `prod.py`, secretos, plan B, guía y ensayo general). Al terminar `prod.py` avisa al orquestador para la pasada final de QA.
 
 | Puede editar | No puede editar |
 |---|---|
 | `deploy/`, `.github/workflows/`, `backend/config/settings/prod.py` | El código de las apps y del frontend |
 
-**Consume:** este documento, `.env.example` del backend y del front, reporte aprobado de QA.
+**Consume:** este documento, `.env.example` del backend y del front y, para el segundo tiempo, el reporte aprobado de QA.
 
 **Publica:** `compose.yaml`, Containerfiles, `nginx.conf`, CI y una guía corta en `deploy/README.md`.
 
-**Criterios de aceptación:**
-- [ ] `podman compose up -d --build` (o `docker compose`) en una computadora limpia deja la app en `http://localhost:8080` y Mailpit en `http://localhost:8025`.
+**Criterios de aceptación (primer tiempo):**
+- [ ] PostgreSQL y Mailpit se levantan con un comando con Podman en Fedora y con Docker en Windows; la base solo es alcanzable desde la propia computadora.
+- [ ] La CI corre en cada push y no falla por partes que todavía no existen.
+
+**Criterios de aceptación (segundo tiempo):**
+- [ ] `podman compose up -d --build` (o `docker compose`) desde un clon nuevo y sin volúmenes previos deja la app en `http://localhost:8080` y Mailpit en `http://localhost:8025`.
 - [ ] Recuperar contraseña de punta a punta funciona usando la bandeja de Mailpit.
 - [ ] `api` y `web` esperan a que su dependencia esté sana (healthchecks).
-- [ ] El plan B (`iniciar.sh` / `iniciar.ps1`) se probó y está documentado.
-- [ ] `deploy/README.md` trae el guion de la demo.
+- [ ] El plan B de Linux (`iniciar.sh`) se probó y está documentado.
+- [ ] `deploy/README.md` trae el guion de la demo y el ensayo general se hizo en la computadora de Cristian.
+- [ ] `/media` no muestra su lista de archivos y ningún secreto real está en el repositorio.
 - [ ] Recargar el navegador en una ruta interna de React no da 404.
 - [ ] El contenedor de la API corre sin root y sin `DEBUG`.
-- [ ] `check --deploy` pasa con `prod.py`.
+- [ ] `check --deploy` pasa con `prod.py`, salvo las advertencias de HTTPS documentadas.
 - [ ] La CI corre en un pull request y falla si se rompe una prueba o el contrato.
+
+---
+
+### 15.9 `orquestador`
+
+**Misión:** coordinar a todos los agentes del backend y del frontend. Es el único con `mode: primary`. Cada integrante lo ejecuta en su computadora para su área (15.0).
+
+| Puede editar | No puede editar |
+|---|---|
+| La bitácora de su área en `docs/bitacoras/` | Todo lo demás: código, pruebas, documentos, archivos de agentes y bitácoras de otras áreas |
+
+**Consume:** este documento (15.0 y las fichas), el documento del frontend (10.1 y 10.3), `AGENTS.md`, las tres bitácoras y los reportes de QA.
+
+**Publica:** la bitácora de su área: paso, agentes lanzados, resultado y revisión de cada entrega, dudas con su respuesta y quién decidió, defectos recibidos o enviados y pendientes.
+
+**Lo esencial:**
+- Revisa en `main` que el paso esté abierto antes de lanzar un agente; nunca adelanta trabajo.
+- Lanza solo los agentes de su área y del paso abierto, en paralelo si son varios.
+- Contesta las dudas que los documentos resuelven, citando la sección; las demás las pregunta a la persona, y las que cambian reglas comunes o piezas publicadas van a Cristian.
+- Compara cada entrega con los criterios de su ficha y comprueba por su cuenta que las pruebas, el estilo y el contrato pasan.
+- Al cerrar un paso se detiene y pide la revisión, los commits y la fusión en `main`.
+- No construye nada, no hace commits y nunca hace el trabajo de otro agente.
 
 ---
 
@@ -1534,26 +1612,7 @@ Si necesitas un cambio fuera de tu espacio, lo pides al orquestador.
 
 ### 16.3 `AGENTS.md` (reglas para todos)
 
-OpenCode carga `AGENTS.md` de la raíz como instrucciones del proyecto. Ahí van las reglas que aplican a todos los agentes, para no copiarlas en cada archivo:
-
-```markdown
-# Reglas del proyecto TecnoFix
-
-- Idioma del código y de los textos: español, sin abreviaturas. Python en snake_case; JSON en camelCase.
-- La fuente de verdad técnica del backend es docs/backend/documento-tecnico.md.
-- Las pantallas, los formularios y sus límites están en docs/frontend/documento-proyecto.md.
-- Un archivo tiene un solo dueño. Si necesitas tocar algo fuera de tu espacio, pídelo al orquestador.
-- Ninguna dependencia nueva sin aprobación del orquestador.
-- La lógica de negocio va en services.py / flujo.py / selectors.py, nunca en vistas ni serializers.
-- Nadie cambia el estado de una orden fuera de apps/ordenes/flujo.py.
-- Todo endpoint revisa permiso por rol (TienePermiso) y por objeto (selectors).
-- Todo error sale con el formato { mensaje, codigo, errores }.
-- Cada cambio de un endpoint regenera docs/api/openapi.yaml.
-- No se hacen commits ni push: el integrante revisa y hace el commit a mano.
-  Los commits llevan solo al autor humano, sin líneas Co-Authored-By.
-- No se reescribe la historia de git: los arreglos van en un commit nuevo.
-- Nunca se suben secretos ni el archivo .env.
-```
+OpenCode carga `AGENTS.md` de la raíz como instrucciones del proyecto. Ahí van las reglas que aplican a todos los agentes, del backend y del frontend, para no copiarlas en cada archivo. **La fuente es el propio `AGENTS.md` de la raíz del repositorio**: este documento ya no repite su contenido, para que no haya dos versiones. Si una regla común cambia, se cambia ahí, con aprobación de Cristian.
 
 ---
 
@@ -1580,3 +1639,22 @@ Igual que en el documento del caso de estudio. No se programa:
 | Extras | Bitácora de seguridad, `/api/salud/`, Mailpit, `preparar_demo`, plan B y guion de la demo | 5.7, 8.6, 14 |
 
 No quedan preguntas abiertas en el backend.
+
+---
+
+## 19. Decisiones del 8 de diciembre de 2026
+
+Tomadas al escribir los agentes de la plataforma, el orquestador y al revisar los agentes de funcionalidades.
+
+| Tema | Decisión | Dónde está |
+|---|---|---|
+| Fábricas de datos de prueba | Son del agente de base de datos; todos las usan | 3.1, 13.2, 15.2 |
+| Folio | Lo asigna el modelo, sin repetirse con creaciones simultáneas | 6.1 |
+| Excepción del estado | Los datos de demostración y las fábricas crean órdenes ya en su estado, con historial coherente | 6.3, 9.2, 15.4 |
+| Panel de administración | Estado de la orden, historial y bitácora de seguridad de solo lectura; ninguna cuenta de demostración entra | 6.3, 15.2 |
+| Fallo de CSRF | Código propio `TOKEN_SEGURIDAD_INVALIDO` (403) | 5.4 |
+| Bloqueo de login | 5 fallos por usuario, 20 por IP | 8.3 |
+| Dudas de los agentes de funcionalidades | Órdenes abiertas, cliente con equipos, periodos del dashboard, ingresos por tipo, nombres aleatorios de fotos | 8.5, 9.3, 10, 11, 12 |
+| QA | Escala de gravedad, regresión completa tras cada corrección, `check --deploy` en la pasada final | 15.7 |
+| Despliegue | Dos tiempos (paso 0 y B5), revisión en la computadora de Cristian, secretos generados en la revisión, ensayo general | 14.2, 14.3, 15.8 |
+| Coordinación | Orquestador único, tres áreas, una bitácora por área, `main` como puerta entre pasos | 15.0, 15.9 |
