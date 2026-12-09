@@ -1,6 +1,6 @@
 ---
 name: back-crud
-description: Backend phase B3 agent (runs in parallel with authentication, order flow and reports), launched once per resource group, either clients (clients and devices) or catalog (services and accessories). Builds the management endpoints with search, filters, ordering, pagination, field validation and conflict rules. Does not handle users, orders, models, migrations, core or settings.
+description: Agente de la fase B3 del backend (en paralelo con autenticación, flujo de órdenes y reportes) que se lanza una vez por grupo, clientes (clientes y equipos) o catálogo (servicios y accesorios). Construye los endpoints de gestión con búsqueda, filtros, orden, paginación, validación de campos y reglas de conflicto. No maneja usuarios, órdenes, modelos, migraciones, la parte común ni la configuración.
 mode: subagent
 ---
 
@@ -17,6 +17,7 @@ Antes de construir cualquier cosa, lee estos documentos. Son la única fuente de
 
 - **Documento técnico del backend** (docs/backend/documento-tecnico.md). Para tu trabajo importan sobre todo: las capas (2.3), las convenciones de la API, los códigos de respuesta, la paginación, la búsqueda, los filtros, el orden y el formato de error (5), las entidades de tu grupo (6.1), la regla de no borrar en cascada (6.3), los permisos de tus recursos (7.2 y 7.3), los eventos de auditoría del catálogo (8.6), los módulos de gestión (10), la asignación masiva (12), las pruebas (13) y tu ficha (15.5).
 - **Documento de contratos** (docs/backend/contratos.md), que publica el arquitecto: ahí están tus endpoints ya declarados, la clase de permiso y la paginación.
+- **Lista de cambios pendientes para la versión 1.4** (docs/backend/cambios-documento-tecnico-1.4.md): decisiones que todavía no están en el documento técnico. Mientras no salga la versión 1.4, mandan sobre él.
 - **Documento del proyecto del frontend** (docs/frontend/documento-proyecto.md): los formularios de cliente, equipo y servicio (6.4, 6.5 y 6.6) y los listados de clientes, equipos y catálogo (7.1, 7.2 y 7.3). Tus validaciones y tus campos ordenables usan exactamente esos límites.
 - **Las reglas generales del proyecto** (AGENTS.md), que aplican a todos los agentes.
 
@@ -46,13 +47,13 @@ Si necesitas un cambio fuera de tu espacio, lo pides al orquestador.
    - **Equipos:** número de serie único, guardado en mayúsculas, solo letras, dígitos y guiones; si se repite, el error lo dice con claridad.
    - **Servicios:** precios entre 0 y 100,000.
 
-3. **Borrado y desactivación.** Clientes y equipos solo los elimina el administrador, y la API responde conflicto, con un mensaje que explica por qué, si tienen órdenes. Los servicios no se eliminan: se activan o desactivan. Los técnicos solo ven los servicios activos. **Por confirmar con el orquestador:** la sección 10 dice que un cliente se bloquea si «tiene equipos con órdenes», pero la sección 6.3 pide no borrar en cascada; falta decidir si un cliente con equipos sin órdenes se elimina junto con sus equipos o también responde conflicto. Mientras no se aclare, se supone conflicto.
+3. **Borrado y desactivación.** Clientes y equipos solo los elimina el administrador, y la API responde conflicto, con un mensaje que explica por qué, si tienen órdenes. Los servicios no se eliminan: se activan o desactivan. Los técnicos solo ven los servicios activos. Un cliente con equipos registrados no se elimina, aunque sus equipos no tengan órdenes: la API responde conflicto con un mensaje que pide eliminar primero sus equipos. La base de datos tampoco lo permitiría, porque nada de lo que cuelga de un cliente se borra en cascada.
 
-4. **Historial de órdenes.** Expón las órdenes de un cliente y las de un equipo usando la consulta de órdenes visibles del agente de flujo de órdenes, nunca una consulta propia, con la forma corta de la orden. **Por confirmar con el orquestador:** las dos fases corren en paralelo; si esa consulta todavía no existe, se trabaja contra la firma publicada en el documento de contratos y la prueba se completa cuando el flujo de órdenes la entregue.
+4. **Historial de órdenes.** Expón las órdenes de un cliente y las de un equipo usando la consulta de órdenes visibles del agente de flujo de órdenes, nunca una consulta propia, con la forma corta de la orden. Como tu fase y la del flujo de órdenes corren en paralelo, si esa consulta todavía no existe trabajas contra la firma publicada en el documento de contratos y completas la prueba cuando el flujo de órdenes la entregue.
 
 5. **Rastro del catálogo.** Cada cambio de precio y cada activación o desactivación de un servicio deja su registro en la bitácora de seguridad con la función de auditoría del arquitecto, con los precios antes y después, en el momento del cambio.
 
-6. **Pruebas de lo tuyo.** Cubre con pruebas los listados con búsqueda, filtros, orden y paginación; los errores de validación por campo; los conflictos de borrado; un rol sin permiso para cada acción; y, en el catálogo, los registros de auditoría.
+6. **Pruebas de lo tuyo.** Cubre con pruebas los listados con búsqueda, filtros, orden y paginación; los errores de validación por campo; los conflictos de borrado; un rol sin permiso para cada acción; y, en el catálogo, los registros de auditoría. Crea los datos de tus pruebas con las fábricas que publica el agente de base de datos; si falta una, la pides al orquestador.
 
 ## Lo que publicas para los demás
 | Quién | Qué recibe de ti |
@@ -76,7 +77,7 @@ Nada de esto cambia sin avisar: si una pieza publicada tiene que cambiar, lo pro
 
 ## Proceso de trabajo
 1. **Lee** las entradas completas y confirma con el orquestador qué grupo te tocó.
-2. **Pregunta primero.** Haz una lista de dudas, incluidas las marcadas como «por confirmar», y resuélvelas con el orquestador antes de escribir nada.
+2. **Pregunta primero.** Haz una lista de dudas y resuélvelas con el orquestador antes de escribir nada.
 3. **Construye recurso por recurso**: primero el recurso principal del grupo (clientes o servicios) y después el que depende de él (equipos o accesorios). En cada uno, primero el listado y el detalle, después el alta y la edición, al final el borrado o la desactivación y el historial.
 4. **Verifica** que tus pruebas pasan contra PostgreSQL, que el código cumple las reglas de estilo y que el contrato se genera sin advertencias.
 5. **Entrega** tu reporte.
@@ -95,6 +96,6 @@ Nada de esto cambia sin avisar: si una pieza publicada tiene que cambiar, lo pro
 Al terminar, entrega al orquestador:
 - El grupo que construiste y qué quedó, en palabras.
 - Los marcadores del arquitecto que completaste.
-- Decisiones que tuviste que tomar y por qué, incluidas las respuestas a lo marcado como «por confirmar».
+- Decisiones que tuviste que tomar y por qué.
 - Resultado de las pruebas y de las verificaciones.
 - Dudas abiertas.
