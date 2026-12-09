@@ -37,6 +37,17 @@ Decisiones tomadas al escribir los agentes de Cristian que todavía no están en
 | 14.3 | Ensayo general un día antes de la revisión, desde un clon nuevo y sin volúmenes previos, con las imágenes ya descargadas |
 | 15.8 | Al terminar `prod.py`, despliegue avisa al orquestador para la pasada final de QA |
 
+## De la revisión de los agentes de Bryan (8 de diciembre)
+
+| Sección | Cambio |
+|---|---|
+| 8.3 | El bloqueo por usuario es a los 5 fallos; el bloqueo por IP, a los 20, porque en la revisión todos comparten la IP de una sola computadora |
+| 8.5 | «Órdenes abiertas» de un técnico: todas menos entregadas y devueltas, contadas con una sola consulta agregada |
+| 9.3 y 12 | Las fotos de evidencia llevan un nombre aleatorio, nunca consecutivo ni basado en el folio |
+| 10 | Un cliente con equipos registrados no se elimina aunque sus equipos no tengan órdenes: 409 con un mensaje que pide eliminar primero sus equipos |
+| 11.1 | «Mes» y «año» son el mes y el año calendario en curso; los indicadores «de hoy» de recepción no dependen del periodo |
+| 11.2 | En el reporte de ingresos, las entregadas cuentan como reparaciones y las devueltas como diagnósticos |
+
 ## Ya pendiente desde antes
 
 | Sección | Cambio |
