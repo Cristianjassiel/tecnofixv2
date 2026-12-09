@@ -48,6 +48,16 @@ Decisiones tomadas al escribir los agentes de Cristian que todavía no están en
 | 11.1 | «Mes» y «año» son el mes y el año calendario en curso; los indicadores «de hoy» de recepción no dependen del periodo |
 | 11.2 | En el reporte de ingresos, las entregadas cuentan como reparaciones y las devueltas como diagnósticos |
 
+## Del orquestador (8 de diciembre)
+
+| Sección | Cambio |
+|---|---|
+| 15.0 (y 10.3 del frontend) | Se agrega el paso 0 (despliegue, primer tiempo) antes de B1. Un paso está terminado solo cuando su trabajo está fusionado en `main`; quien fusiona es Cristian |
+| 15.0 | Cada integrante ejecuta los agentes de su área en su computadora, con el mismo orquestador: plataforma del backend (Cristian), funcionalidades del backend (Bryan) y frontend (Daniel y su compañero) |
+| 15.0 | Una bitácora de ejecución por área en `docs/bitacoras/`, que solo escribe el orquestador de esa área y que leen los demás |
+| 15.0 | Las dudas del área las decide quien ejecuta; las que cambian reglas comunes o piezas publicadas las decide Cristian |
+| 15.0 | Si el archivo de un agente no existe, esa parte del paso no avanza; el orquestador nunca hace el trabajo de otro agente |
+
 ## Ya pendiente desde antes
 
 | Sección | Cambio |
