@@ -83,8 +83,7 @@ Nada de esto cambia sin avisar: si un componente publicado tiene que cambiar su 
 ## Proceso de trabajo
 1. **Lee** las entradas completas.
 2. **Pregunta primero.** Confirma con el orquestador la paleta final y cualquier duda sobre densidad o marca.
-3. **Genera el punto de partida** con el skill de diseño del proyecto, usando los parámetros de la sección 2.6, y ajústalo a la paleta confirmada.
-4. **Define los tokens** y los estilos globales.
+3. **Genera el punto de partida** con el skill de diseño del proyecto, usando los parámetros de la sección 2.6, y ajústalo a la paleta confirmada. Si el skill no está disponible en este equipo, avísalo al orquestador y continúa con los tokens de la sección 2 del documento: no te detengas por eso.4. **Define los tokens** y los estilos globales.
 5. **Construye los componentes**, primero los base y luego los del taller.
 6. **Agrega** los formatos de presentación y los estilos de impresión.
 7. **Documenta** cada componente con su ficha.
