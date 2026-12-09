@@ -2,8 +2,12 @@
 
 **Stack:** Django 5.2 LTS + Django REST Framework
 **Para quién:** los integrantes del equipo que van a escribir los agentes de OpenCode del backend (y los agentes del frontend que consumen la API).
-**Versión del documento:** 1.4.1 — 8 de diciembre de 2026
+**Versión del documento:** 1.4.3 — 8 de diciembre de 2026
 **Va junto con:** `docs/frontend/documento-proyecto.md`, que define pantallas y tablas de formularios.
+
+**Cambios en la 1.4.3:** decisiones sobre las dudas del arquitecto en el paso 1: variable `DEFAULT_FROM_EMAIL`; 405, 406, 415 y el 501 de los marcadores salen como `DESCONOCIDO` con su código HTTP real; `GET /api/accesorios/` pide `catalogo:ver`; campos `numeroEquipos`, `tieneCuenta` y `numeroOrdenes` en los listados; periodo por defecto del dashboard: `mes`; la forma JSON de los reportes se fija en `contratos.md`; `backend/pyproject.toml` es del arquitecto.
+
+**Cambios en la 1.4.2:** la tabla 5.2 y la matriz 7.2 decían que eliminar un cliente da 409 «si tiene órdenes»; ahora coinciden con la sección 10: 409 si tiene equipos registrados, aunque no tengan órdenes. Lo detectó el orquestador al abrir el paso 1.
 
 **Cambios en la 1.4.1:** Django REST Framework sube de 3.17 a 3.18.2 o posterior (dentro de 3.18), porque las versiones anteriores a la 3.18.2 tienen fallas de seguridad de negación de servicio que afectan a una API que recibe JSON (GHSA-33wh-fxxf-88vv y GHSA-3547-9m27-7rxg). Lo detectó el agente de despliegue en el paso 0.
 
@@ -349,6 +353,7 @@ SPECTACULAR_SETTINGS = {
 | `FRONTEND_URL` | `http://localhost:5173` (en el compose: `http://localhost:8080`) | Para armar el enlace del correo de recuperar contraseña |
 | `EMAIL_HOST`, `EMAIL_PORT` | `localhost`, `1025` (`mailpit` dentro del compose) | Servidor SMTP de Mailpit; los correos se ven en `http://localhost:8025` |
 | `EMAIL_BACKEND` | `django.core.mail.backends.smtp.EmailBackend` | En el plan B sin contenedores: `...console.EmailBackend` (el correo sale en la terminal) |
+| `DEFAULT_FROM_EMAIL` | `TecnoFix Dolores <no-responder@tecnofix.local>` | Remitente del correo de recuperar contraseña |
 | `HTTPS` | `0` | `1` activa cookies `Secure` y HSTS (solo si hay certificado) |
 
 Los secretos nunca se versionan. `.env` va en `.gitignore`; solo se sube `.env.example`.
@@ -384,7 +389,7 @@ Los secretos nunca se versionan. `.env` va en `.gitignore`; solo se sube `.env.e
 | Sin sesión o sesión vencida | `401` |
 | Con sesión pero sin permiso | `403` |
 | No existe, **o existe pero no es tuyo** | `404` (no se revela que existe) |
-| Choca con el estado actual (transición inválida, ya calificada, cliente con órdenes) | `409` |
+| Choca con el estado actual (transición inválida, ya calificada, cliente con equipos, equipo con órdenes) | `409` |
 | Demasiados intentos | `429` |
 | Error inesperado | `500` con mensaje genérico (el detalle va al log, nunca al cliente) |
 
@@ -489,7 +494,7 @@ orden = django_filters.OrderingFilter(
 | `NO_ENCONTRADO` | 404 | El recurso no existe o no es del usuario |
 | `CONFLICTO` | 409 | Transición inválida, duplicado, borrado con dependencias |
 | `DEMASIADAS_SOLICITUDES` | 429 | Bloqueo de login o throttling. Lleva `reintentarEn` (segundos) |
-| `DESCONOCIDO` | 500 | Cualquier otra cosa |
+| `DESCONOCIDO` | 500 | Cualquier otra cosa. También 405, 406, 415 y el 501 de los marcadores, cada uno con su código HTTP real y un mensaje genérico |
 
 Excepciones de negocio (las usan todos los servicios):
 
@@ -669,12 +674,12 @@ C = Cliente, R = Recepcionista, T = Técnico, A = Administrador.
 | `clientes:ver` | | ✔ | | ✔ | |
 | `clientes:crear` | | ✔ | | ✔ | |
 | `clientes:editar` | | ✔ | | ✔ | |
-| `clientes:eliminar` | | | | ✔ | 409 si tiene órdenes |
+| `clientes:eliminar` | | | | ✔ | 409 si tiene equipos registrados (sección 10) |
 | `equipos:ver` | | ✔ | ✔ | ✔ | |
 | `equipos:crear` | | ✔ | | ✔ | |
 | `equipos:editar` | | ✔ | | ✔ | |
 | `equipos:eliminar` | | | | ✔ | 409 si tiene órdenes |
-| `catalogo:ver` | | ✔ | ✔ | ✔ | |
+| `catalogo:ver` | | ✔ | ✔ | ✔ | Incluye `GET /api/accesorios/` |
 | `catalogo:crear` | | | | ✔ | |
 | `catalogo:editar` | | | | ✔ | Incluye activar/desactivar |
 | `ordenes:ver` | ✔ | ✔ | ✔ | ✔ | C solo las suyas; T solo las asignadas |
@@ -1029,7 +1034,9 @@ Dueño: agente CRUD (una instancia por recurso). Todos siguen el mismo patrón: 
 | Clientes | `/api/clientes/`, `/api/clientes/{id}/`, `/api/clientes/{id}/ordenes/` (historial) | nombre, teléfono, correo | — | `DELETE` → 409 si tiene equipos registrados, aunque no tengan órdenes; el mensaje pide eliminar primero sus equipos |
 | Equipos | `/api/equipos/`, `/api/equipos/{id}/`, `/api/equipos/{id}/ordenes/` (historial) | marca, modelo, número de serie | `cliente`, `tipo` | `numeroSerie` único (400 con mensaje claro); `DELETE` → 409 si tiene órdenes |
 | Servicios (catálogo) | `/api/servicios/`, `/api/servicios/{id}/`, `/api/servicios/{id}/activar/`, `/desactivar/` | nombre | `tipoEquipo`, `activo` | Sin `DELETE`: se desactiva. Los técnicos solo ven los activos |
-| Accesorios | `/api/accesorios/` (solo lectura) | — | — | Lista corta, sin paginación |
+| Accesorios | `/api/accesorios/` (solo lectura, permiso `catalogo:ver`) | — | — | Lista corta, sin paginación |
+
+Campos calculados de los listados, que piden las tablas 7.1 y 7.2 del documento del frontend: el cliente trae `numeroEquipos` y `tieneCuenta` (si tiene usuario para el portal); el equipo trae `numeroOrdenes`. Se calculan en la consulta, sin una consulta extra por fila.
 
 ---
 
@@ -1039,7 +1046,7 @@ Dueño: agente de reportes. Sin modelos propios: solo consultas sobre las tablas
 
 ### 11.1 Resumen del dashboard
 
-`GET /api/dashboard/resumen/?periodo=7d|30d|mes|anio` (permiso `dashboard:ver`)
+`GET /api/dashboard/resumen/?periodo=7d|30d|mes|anio` (permiso `dashboard:ver`). Sin `periodo`, se usa `mes`, igual que el rango por defecto de los reportes (11.2).
 
 Un solo endpoint con la misma forma para todos; **cada rol recibe solo sus indicadores, series y actividad**. El cliente no tiene dashboard: su inicio es "Mis órdenes".
 
@@ -1078,7 +1085,7 @@ Reglas de cálculo: `ingresos` y `cobradoHoy` suman `costoFinal` de órdenes ent
 
 ### 11.2 Reportes del documento del caso de estudio
 
-Todos aceptan `?desde=&hasta=` (por defecto, el mes actual; `hasta` no anterior a `desde`, rango máximo de 366 días, 400 si no se cumple) y `?formato=json|xlsx|pdf` (por defecto `json`). Permiso: `reportes:ver`.
+Todos aceptan `?desde=&hasta=` (por defecto, el mes actual; `hasta` no anterior a `desde`, rango máximo de 366 días, 400 si no se cumple) y `?formato=json|xlsx|pdf` (por defecto `json`). Permiso: `reportes:ver`. La forma JSON de cada reporte la fija `docs/backend/contratos.md` (sección 5.5), alineada con las tablas y gráficas de la sección 8.2 del documento del frontend.
 
 | Ruta | Contenido |
 |---|---|
@@ -1318,7 +1325,7 @@ Relación con el frontend: el arquitecto del front empieza cuando exista `openap
 
 | Puede editar | No puede editar |
 |---|---|
-| `backend/config/` (salvo `settings/prod.py`), `backend/apps/core/` (salvo `models.py`, `migrations/` y los comandos `seed_demo` y `preparar_demo`), `backend/manage.py`, `requirements*.txt`, `requirements.lock`, `.env.example`, `docs/api/openapi.yaml`, `docs/backend/contratos.md` | `models.py`, `migrations/`, `admin.py`, `services.py`, `views.py` de las apps |
+| `backend/config/` (salvo `settings/prod.py`), `backend/apps/core/` (salvo `models.py`, `migrations/` y los comandos `seed_demo` y `preparar_demo`), `backend/manage.py`, `backend/pyproject.toml` (configuración de ruff), `requirements*.txt`, `requirements.lock`, `.env.example`, `docs/api/openapi.yaml`, `docs/backend/contratos.md` | `models.py`, `migrations/`, `admin.py`, `services.py`, `views.py` de las apps |
 
 **Consume:** este documento.
 
