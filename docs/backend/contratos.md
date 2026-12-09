@@ -1,0 +1,309 @@
+# Contratos del backend — TecnoFix Dolores
+
+**Dueño:** back-arquitecto (fase B1). **Va junto con:** `docs/api/openapi.yaml` (generado del código) y el documento técnico 1.4.3.
+
+Este documento fija lo que los agentes del backend y del frontend pueden dar por hecho sin conocer el código de los demás: las reglas comunes de la API, las piezas compartidas que ya existen, las funciones compartidas que programan otros agentes y el contrato de cada endpoint. Si algo de aquí y el documento técnico no coinciden, manda el documento técnico y se avisa al orquestador. Nada de lo publicado cambia sin pasar antes por el orquestador.
+
+---
+
+## 1. Reglas comunes de la API
+
+| Tema | Regla |
+|---|---|
+| Prefijo y rutas | Todo bajo `/api/`, en plural, en español y con barra final (5.1). |
+| Identificador | `id` numérico; las órdenes se buscan por `folio`. |
+| Claves JSON | camelCase en español. En Python los serializers usan snake_case; el renderizador y el analizador de `djangorestframework-camel-case` convierten en los dos sentidos. Los parámetros de consulta se escriben ya en camelCase (`porPagina`, `tipoEquipo`). |
+| Valores de opciones | Minúsculas sin acentos (`diagnostico`, `laptops_tablets`). Las órdenes traen además `estadoEtiqueta`. |
+| Fechas | Fecha y hora: ISO 8601 con zona (`2026-12-03T10:15:00-06:00`). Solo fecha: `2026-12-05`. |
+| Dinero | Número con 2 decimales (`1250.0`), nunca texto (`COERCE_DECIMAL_TO_STRING=False`). Cada monto capturado va de 0 a 100,000. |
+| Opcionales vacíos | Texto libre opcional: cadena vacía `""` (`direccion`, `color`, `comentario`). Opción o referencia opcional: `null` (`especialidad`, `tecnico`, `metodoPago`, `cotizacion`). Correo opcional y único del cliente: `null`. |
+| Listados | **Todos** paginados con `{ items, total, pagina, porPagina }`, salvo `/api/accesorios/`, que es una lista simple. Incluye historiales (`/clientes/{id}/ordenes/`, `/equipos/{id}/ordenes/`, `/ordenes/{folio}/historial/`, `/ordenes/{folio}/evidencias/`), técnicos y bitácoras. |
+| Paginación | `pagina` (desde 1) y `porPagina` (20 por defecto, máximo 100; un valor mayor se recorta a 100). Una página que no existe responde 404 `NO_ENCONTRADO`. |
+| Búsqueda, filtros y orden | `q` (máximo 100 caracteres), filtros de una palabra o en camelCase, y `orden` con el campo en camelCase; `-` delante es descendente (5.3). |
+| Acciones de negocio | `POST /api/<recurso>/<id>/<accion>/`, con verbo en infinitivo. Las transiciones de una orden y `calificar` responden **200 con la orden completa ya actualizada** (con sus `accionesPermitidas` nuevas). `garantia` responde **201 con la orden nueva**. `activar` y `desactivar` (usuarios y servicios) responden 200 con el recurso actualizado. |
+| Edición | Usuarios y órdenes solo con `PATCH`. Clientes, equipos y servicios con `PUT` y `PATCH` (patrón `ModelViewSet` de la sección 10). |
+| Borrado | `204` sin cuerpo. Sin `DELETE` en órdenes, servicios ni usuarios. |
+| Sesión | Cookie de sesión de Django y token CSRF (`X-CSRFToken`) en toda escritura (8.1). |
+| Throttling | `anon` 60/min y `user` 300/min en toda la API; `login` 10/min y `recuperar` 5/hora en sus vistas. `/api/salud/` no tiene límite. Por eso casi todos los endpoints declaran el 429. |
+| Documentación viva | `/api/schema/` y `/api/docs/` solo existen con `DEBUG=True`; sin DEBUG responden 404. |
+| Mientras llegan los dueños | Los marcadores responden **501** con `codigo: "DESCONOCIDO"`. El 501 no está en el contrato porque es temporal. |
+
+---
+
+## 2. Formato único de error (5.4)
+
+```json
+{ "mensaje": "Revisa los campos marcados.", "codigo": "VALIDACION", "errores": { "telefono": "Teléfono debe tener 10 dígitos." } }
+```
+
+- `errores` solo aparece en los 400: un mensaje por campo (el primero), con la clave en camelCase. Lo que no es de un campo va en `errores.general`.
+- `reintentarEn` (segundos, entero) solo aparece en los 429, junto con la cabecera `Retry-After`.
+- En el contrato: componentes `Error`, `ErrorValidacion` y `ErrorDemasiadasSolicitudes`, con la enumeración `CodigoEnum`.
+
+| `codigo` | HTTP | Cuándo | `mensaje` |
+|---|---|---|---|
+| `VALIDACION` | 400 | Campos inválidos (`ValidationError` de DRF o de Django) o un cuerpo que no se puede leer (JSON mal formado) | «Revisa los campos marcados.» |
+| `CREDENCIALES_INVALIDAS` | 401 | `AuthenticationFailed` | «Usuario o contraseña incorrectos.» |
+| `SESION_EXPIRADA` | 401 | `NotAuthenticated` (DRF daría 403; aquí es 401) | «Tu sesión terminó. Inicia sesión de nuevo.» |
+| `SIN_PERMISO` | 403 | `PermissionDenied` y `SinPermiso` | «No tienes permiso para realizar esta acción.» (o el mensaje de `SinPermiso`) |
+| `TOKEN_SEGURIDAD_INVALIDO` | 403 | Falló el CSRF, dentro de DRF o en una vista protegida a mano como el login | «Tu sesión de seguridad caducó. Recarga la página.» |
+| `NO_ENCONTRADO` | 404 | `NotFound`, `Http404` o ruta inexistente; también lo que existe pero no es del usuario | «No encontramos lo que buscas.» |
+| `CONFLICTO` | 409 | `ErrorDeNegocio`, `Conflicto`, `TransicionInvalida` | El mensaje de la excepción |
+| `DEMASIADAS_SOLICITUDES` | 429 | `Throttled`, bloqueo de login | «Demasiados intentos. Espera un momento e intenta de nuevo.» |
+| `DESCONOCIDO` | 500 | Cualquier otra excepción. La traza va al registro `apps.core.errores`, nunca al cliente | «Ocurrió un error inesperado. Intenta de nuevo más tarde.» |
+
+Errores del protocolo que la tabla 5.4 no menciona: conservan su código HTTP y usan `codigo: "DESCONOCIDO"` (405 método no permitido, 406 formato no aceptado, 415 tipo de contenido no soportado y el 501 temporal de los marcadores).
+
+Fuera de las vistas de DRF también se responde con este formato: `CSRF_FAILURE_VIEW` (`apps.core.errores.fallo_csrf`) y los manejadores 400, 403, 404 y 500 de `config/urls.py`.
+
+---
+
+## 3. Piezas compartidas que ya existen (dueño: arquitecto)
+
+### 3.1 Excepciones de negocio — `apps/core/errores.py`
+
+```python
+class ErrorDeNegocio(APIException):   # 409, codigo "CONFLICTO"
+class Conflicto(ErrorDeNegocio)        # 409; raise Conflicto("Elimina primero sus equipos.")
+class TransicionInvalida(Conflicto)    # 409, «La orden no puede pasar a ese estado desde su estado actual.»
+class SinPermiso(ErrorDeNegocio)       # 403, codigo "SIN_PERMISO"
+```
+
+- Los servicios lanzan estas excepciones; nunca arman respuestas HTTP.
+- Para un 404 de negocio se usa `rest_framework.exceptions.NotFound` o `Http404`; para un 400 fuera de un serializer, `rest_framework.exceptions.ValidationError({"campo": "mensaje"})` (o `{"general": ...}`).
+- `NoImplementado` (501) solo existe para los marcadores. Cada dueño la quita de sus vistas al implementarlas.
+- `Codigo` y `Mensaje` guardan los códigos y los mensajes fijos de la tabla de arriba.
+
+### 3.2 Paginación — `apps/core/paginacion.py`
+
+`PaginacionTecnoFix` es la paginación por defecto (`DEFAULT_PAGINATION_CLASS`). Ninguna vista la declara a mano; solo `/api/accesorios/` la apaga con `pagination_class = None`. En el contrato los listados aparecen como `Paginated<Componente>List`.
+
+### 3.3 Búsqueda libre — `apps/core/filtros.py`
+
+```python
+q = FiltroBusqueda(campos=["nombre_completo", "telefono", "correo"])
+```
+
+Filtro de django-filter para el parámetro `q`: busca el texto (sin distinguir mayúsculas) en todos los campos indicados, con máximo de 100 caracteres. El orden se declara en cada `FilterSet` con `django_filters.OrderingFilter` y alias en camelCase (5.3).
+
+### 3.4 Bitácora de seguridad — `apps/core/auditoria.py`
+
+```python
+registrar_auditoria(accion, usuario, objeto=None, detalle=None, request=None) -> RegistroAuditoria
+obtener_ip(request) -> str | None
+```
+
+- `accion`: un valor de la tabla 8.6 (`AccionAuditoria` del agente de base de datos).
+- `usuario`: el usuario que hizo la acción (se guarda en `usuario` y su nombre de usuario en `usuario_texto`); `None` si no hay; o **el texto tecleado** en un login fallido (se guarda solo en `usuario_texto`, recortado a 150 caracteres). Un `AnonymousUser` cuenta como sin usuario.
+- `objeto`: instancia afectada, opcional. Se guarda `objeto_tipo = "app.modelo"` (por ejemplo `catalogo.servicio`) y `objeto_id = str(pk)`.
+- `detalle`: diccionario. Antes de guardarse se quitan, a cualquier profundidad, las claves que contengan `contrasena`, `contraseña` o `password`, y se convierten fechas, decimales y UUID a texto (`DjangoJSONEncoder`). Ejemplo: `{"antes": {"precio_refaccion": "850.00"}, "despues": {...}}`.
+- `request`: para la IP. `obtener_ip` toma la **última** dirección de `X-Forwarded-For` (la que pone Nginx) y, sin esa cabecera o si no es válida, `REMOTE_ADDR`. El bloqueo de login por IP (8.3) debe usar esta misma función.
+- Campos que escribe en `core.RegistroAuditoria` (el modelo es del agente de base de datos, sección 6.1): `accion`, `usuario` (FK opcional), `usuario_texto`, `objeto_tipo`, `objeto_id`, `detalle` (JSON), `ip` (puede ser nulo). `fecha` la pone el modelo. `objeto_tipo` y `objeto_id` deben aceptar cadena vacía.
+- Se llama dentro de la transacción del servicio, en el momento del evento.
+
+### 3.5 Salud — `apps/core/salud.py`
+
+`GET /api/salud/`: público, sin sesión, sin CSRF y sin throttling. `200 {"estado": "ok", "baseDatos": "ok"}`; si la base no responde, `503 {"estado": "error", "baseDatos": "error"}` y el detalle va al registro `apps.core.salud`. No revela versiones, rutas ni configuración.
+
+### 3.6 Ayudas para el contrato — `apps/core/esquema.py`
+
+- `errores(*codigos)`, `errores_con_sesion(*codigos)` (agrega siempre 401, 403 y 429) y `errores_publicos(*codigos)` (agrega 429): devuelven las respuestas de error para `extend_schema(responses=...)`. `e409="..."` agrega una explicación; `d401="..."` reemplaza la descripción.
+- `descripcion_con_permiso(permiso, texto)`: encabeza la descripción con el permiso. Cada operación lleva además la extensión `x-permiso` (`publico`, `sesion` o el permiso `entidad:accion`), que QA puede leer del contrato.
+- `OPCIONES_ESTADO_ORDEN` y `OPCIONES_TIPO_EQUIPO`: valores y etiquetas que dan nombre único a `EstadoOrdenEnum` y `TipoEquipoEnum` (`ENUM_NAME_OVERRIDES` en `base.py`). drf-spectacular compara valores **y etiquetas**: si los `TextChoices` del agente de base de datos usan otras etiquetas, el contrato avisa y el arquitecto ajusta la sustitución.
+
+### 3.7 Configuración
+
+- `config/settings/base.py`, `dev.py` y `test.py`. `prod.py` es del agente de despliegue y hereda de `base.py`.
+- Variables en `backend/.env.example` (4.3), incluida `DEFAULT_FROM_EMAIL`, el remitente del correo de recuperar contraseña (`settings.DEFAULT_FROM_EMAIL`). Las variables del sistema mandan; `backend/.env` solo completa las que falten (`config/entorno.py`, sin dependencias nuevas).
+- PostgreSQL siempre; SQLite solo con `DB_ENGINE=sqlite` (en `test.py`, en memoria).
+- `test.py`: hasher MD5, sin throttling por defecto y correo en memoria.
+
+---
+
+## 4. Funciones compartidas que programan otros agentes
+
+Firmas fijas. Quien las programa no cambia nombre, módulo ni parámetros sin pasar por el orquestador.
+
+### 4.1 `rol_de(usuario)` — `apps/cuentas/models.py` (base de datos, B2)
+
+Devuelve `"cliente"`, `"recepcionista"`, `"tecnico"` o `"administrador"` según el único grupo del usuario; `None` si no tiene grupo o no está autenticado.
+
+### 4.2 `puede(usuario, permiso)` — `apps/cuentas/permisos.py` (autenticación, B3)
+
+```python
+def puede(usuario, permiso: str) -> bool
+```
+
+`True` solo si el usuario está autenticado, activo y su rol tiene el permiso `entidad:accion` en la matriz 7.2. Nunca lanza excepciones. La matriz se publica en `docs/backend/permisos.md`.
+
+### 4.3 `TienePermiso` — `apps/cuentas/permisos.py` (autenticación, B3)
+
+```python
+class MiVista(viewsets.ModelViewSet):
+    permission_classes = [TienePermiso]
+    permisos = {"list": "clientes:ver", "retrieve": "clientes:ver", "create": "clientes:crear",
+                "update": "clientes:editar", "partial_update": "clientes:editar",
+                "destroy": "clientes:eliminar", "ordenes": "clientes:ver"}
+```
+
+- Sin sesión: `NotAuthenticated` (401 `SESION_EXPIRADA`). Con sesión y sin permiso: 403 `SIN_PERMISO`.
+- La llave del diccionario es la acción del viewset (`self.action`) o, en un `APIView`, el método HTTP en minúsculas (`"get"`, `"post"`).
+- Una acción que no está en `permisos` **se niega** (403): ningún endpoint queda abierto por olvido.
+- Es el primer nivel. El segundo (por objeto) son los querysets filtrados por usuario: lo que no es del usuario responde 404.
+
+### 4.4 `cambiar_estado(orden, nuevo_estado, usuario, comentario="")` — `apps/ordenes/flujo.py` (flujo de órdenes, B3)
+
+```python
+@transaction.atomic
+def cambiar_estado(orden, nuevo_estado, usuario, comentario="") -> OrdenServicio
+```
+
+- Único camino para cambiar `orden.estado` (9.2). Valida la transición con `TRANSICIONES` (si no existe: `TransicionInvalida`, 409) y el permiso con `puede()` (si no: `SinPermiso`, 403).
+- Fija `fecha_entrega` al pasar a `entregado` o `devuelto` si no la tenía, guarda la orden completa y crea exactamente un `HistorialEstado` con usuario y comentario.
+- Quien llama ya abrió la transacción, bloqueó la fila con `select_for_update()`, revisó la propiedad (dueño o técnico asignado; si no, 404) y asignó los campos extra (`costo_final`, `metodo_pago`...).
+
+### 4.5 `acciones_permitidas(orden, usuario)` — `apps/ordenes/flujo.py` (flujo de órdenes, B3)
+
+```python
+def acciones_permitidas(orden, usuario) -> list[str]
+```
+
+Lista, sin repetidos y en el orden de la tabla 9.2, de las acciones que el usuario puede hacer **ahora** sobre la orden: `editar`, `iniciarDiagnostico`, `cotizar`, `aprobar`, `rechazar`, `terminar`, `entregar`, `marcarSinReparacion`, `devolver`, `calificar`, `registrarGarantia`, `subirEvidencia`. Usa la misma tabla `TRANSICIONES`, `puede()` y las condiciones de propiedad y de estado (orden cerrada, calificación existente, `en_garantia`). Lo que devuelve coincide siempre con lo que la API deja hacer. Va en `accionesPermitidas` del detalle de la orden.
+
+### 4.6 `ordenes_visibles(usuario)` — `apps/ordenes/selectors.py` (flujo de órdenes, B3)
+
+```python
+def ordenes_visibles(usuario) -> QuerySet[OrdenServicio]
+```
+
+Cliente: solo las de sus equipos. Técnico: solo las asignadas. Recepcionista y administrador: todas. Sin rol: ninguna. Con `select_related("equipo__cliente", "tecnico")`. Toda vista que lee o modifica órdenes, y el agente de reportes cuando filtra por usuario, parten de aquí; nadie usa `OrdenServicio.objects.get(...)` directo.
+
+---
+
+## 5. Endpoints
+
+Columnas: **Permiso** es el de la matriz 7.2 (`publico` = sin sesión; `sesion` = cualquier usuario con sesión). **Errores**: además de los indicados, todo endpoint con sesión puede responder 401, 403 (`SIN_PERMISO`, o `TOKEN_SEGURIDAD_INVALIDO` en escrituras) y 429; los públicos, 429; y cualquiera, 500. El detalle de cada campo (tipos, mínimos, máximos, patrones y enumeraciones) está en `openapi.yaml`, con los límites de la sección 6 del documento del frontend.
+
+### 5.1 Autenticación y usuarios (dueño: back-autenticacion; secciones 8.1 a 8.6)
+
+| Método y ruta | Permiso | Cuerpo | Respuesta | Errores propios |
+|---|---|---|---|---|
+| `GET /api/auth/csrf/` | publico | — | 204 y cookie `csrftoken` | — |
+| `POST /api/auth/login/` | publico (con CSRF) | `Credenciales`: `usuario` (3–150, usuario o correo), `contrasena` (1–128) | 200 `Sesion` | 400; 401 `CREDENCIALES_INVALIDAS`; 403 `TOKEN_SEGURIDAD_INVALIDO`; 429 (bloqueo 5 por usuario / 20 por IP, o 10/min) |
+| `POST /api/auth/logout/` | sesion | — | 204 | — |
+| `GET /api/auth/me/` | sesion | — | 200 `Sesion` | 401 |
+| `POST /api/auth/recuperar/` | publico | `correo` (5–254) | **siempre** 204 | 400 (formato) ; 429 (5/hora) |
+| `POST /api/auth/recuperar/confirmar/` | publico | `uid`, `token`, `contrasena` (8–128), `confirmarContrasena` (8–128) | 204 | 400 (token inválido o usado, no coinciden, contraseña débil) |
+| `GET /api/usuarios/` | `usuarios:ver` | Filtros `q`, `rol`, `activo`; `orden`: `nombre`, `usuario`, `rol` | 200 paginado de `Usuario` | — |
+| `POST /api/usuarios/` | `usuarios:crear` | `UsuarioCrear`: `nombre` (2–60), `apellidos` (2–80), `usuario` (3–30, `^[a-z0-9._]+$`), `correo`, `telefono` (10 dígitos, opcional), `rol`, `especialidad` (obligatoria si técnico), `cliente` (solo rol cliente), `contrasena` (8–128) | 201 `Usuario` | 400 |
+| `GET /api/usuarios/{id}/` | `usuarios:ver` | — | 200 `Usuario` | 404 |
+| `PATCH /api/usuarios/{id}/` | `usuarios:editar` | `UsuarioEditar`: los de crear sin `usuario` ni `contrasena` | 200 `Usuario` | 400, 404 |
+| `POST /api/usuarios/{id}/activar/` | `usuarios:editar` | — | 200 `Usuario` | 404 |
+| `POST /api/usuarios/{id}/desactivar/` | `usuarios:editar` | — | 200 `Usuario` | 404; 409 si es él mismo |
+| `GET /api/tecnicos/` | `tecnicos:ver` | — | 200 paginado de `Tecnico` (`id`, `nombre`, `especialidad`, `ordenesAbiertas`) | — |
+| `GET /api/auditoria/` | `auditoria:ver` | Filtros `accion`, `usuario`, `desde`, `hasta`, `q`; más reciente primero | 200 paginado de `RegistroAuditoria` | 400 |
+
+`Sesion`: `{ usuario: { id, nombre, correo, rol }, permisos: [...], expiraEn }`. `Usuario`: `id`, `nombre`, `apellidos`, `usuario`, `correo`, `telefono` (`""` si no tiene), `rol`, `especialidad` (`null` si no es técnico), `cliente` (`id` o `null`), `activo`. La contraseña nunca sale. `RegistroAuditoria`: `id`, `fecha`, `usuario` (`{ id, nombre }` o `null`), `usuarioTexto`, `accion`, `objetoTipo`, `objetoId`, `detalle`, `ip`.
+
+### 5.2 Clientes y equipos (dueño: back-crud de clientes; sección 10)
+
+| Método y ruta | Permiso | Cuerpo | Respuesta | Errores propios |
+|---|---|---|---|---|
+| `GET /api/clientes/` | `clientes:ver` | `q` (nombre, teléfono, correo); `orden`: `nombreCompleto` (defecto), `fechaRegistro` | 200 paginado de `Cliente` | — |
+| `POST /api/clientes/` | `clientes:crear` | `nombreCompleto` (3–120, letras, espacios, punto y apóstrofo), `telefono` (10 dígitos), `correo` (opcional, único), `direccion` (≤250) | 201 `Cliente` | 400 |
+| `GET /api/clientes/{id}/` | `clientes:ver` | — | 200 `Cliente` | 404 |
+| `PUT` / `PATCH /api/clientes/{id}/` | `clientes:editar` | Igual que crear | 200 `Cliente` | 400, 404 |
+| `DELETE /api/clientes/{id}/` | `clientes:eliminar` | — | 204 | 404; **409 si tiene equipos registrados, aunque no tengan órdenes**; el mensaje pide eliminar primero sus equipos |
+| `GET /api/clientes/{id}/ordenes/` | `clientes:ver` | — | 200 paginado de `OrdenCorta` | 404 |
+| `GET /api/equipos/` | `equipos:ver` | `q` (marca, modelo, serie), `cliente`, `tipo`; `orden`: `marca` | 200 paginado de `Equipo` | — |
+| `POST /api/equipos/` | `equipos:crear` | `cliente` (id), `tipo`, `marca` (2–50), `modelo` (1–80), `numeroSerie` (4–60, letras, dígitos y guiones; único; se guarda en mayúsculas), `color` (≤30) | 201 `Equipo` | 400 (serie repetida con mensaje claro) |
+| `GET /api/equipos/{id}/` | `equipos:ver` | — | 200 `Equipo` | 404 |
+| `PUT` / `PATCH /api/equipos/{id}/` | `equipos:editar` | Igual que crear | 200 `Equipo` | 400, 404 |
+| `DELETE /api/equipos/{id}/` | `equipos:eliminar` | — | 204 | 404; 409 si tiene órdenes |
+| `GET /api/equipos/{id}/ordenes/` | `equipos:ver` | — | 200 paginado de `OrdenCorta` | 404 |
+
+`Cliente`: `id`, `nombreCompleto`, `telefono`, `correo` (`null` si no tiene), `direccion`, `fechaRegistro`, `numeroEquipos`, `tieneCuenta`. `Equipo`: `id`, `cliente` (`{ id, nombreCompleto }`), `tipo`, `marca`, `modelo`, `numeroSerie`, `color`, `numeroOrdenes`. Los historiales de órdenes reutilizan el serializer `OrdenCortaSerializer` de `apps/ordenes/serializers.py` (mismo componente `OrdenCorta`).
+
+### 5.3 Catálogo (dueño: back-crud de catálogo; sección 10)
+
+| Método y ruta | Permiso | Cuerpo | Respuesta | Errores propios |
+|---|---|---|---|---|
+| `GET /api/servicios/` | `catalogo:ver` | `q` (nombre), `tipoEquipo`, `activo`; `orden`: `nombre` (defecto), `tipoEquipo`, `precioRefaccion`, `precioManoObra`. Los técnicos solo reciben activos | 200 paginado de `Servicio` | — |
+| `POST /api/servicios/` | `catalogo:crear` | `nombre` (3–120), `tipoEquipo`, `precioRefaccion` y `precioManoObra` (0–100,000), `activo` (defecto `true`) | 201 `Servicio` | 400 |
+| `GET /api/servicios/{id}/` | `catalogo:ver` | — | 200 `Servicio` | 404 |
+| `PUT` / `PATCH /api/servicios/{id}/` | `catalogo:editar` | Igual que crear. Un cambio de precio deja `precio_cambiado` | 200 `Servicio` | 400, 404 |
+| `POST /api/servicios/{id}/activar/` | `catalogo:editar` | — (deja `servicio_activado`) | 200 `Servicio` | 404 |
+| `POST /api/servicios/{id}/desactivar/` | `catalogo:editar` | — (deja `servicio_desactivado`) | 200 `Servicio` | 404 |
+| `GET /api/accesorios/` | `catalogo:ver` | — | 200 lista simple de `{ id, nombre }`, **sin paginación** | — |
+
+### 5.4 Órdenes (dueño: back-flujo-ordenes; secciones 9.1 a 9.4)
+
+Todas las rutas con `{folio}` responden 404 si la orden no existe o el usuario no puede verla (`ordenes_visibles`). Las transiciones responden 409 `CONFLICTO` si la orden no está en el estado de origen (tabla 9.1).
+
+| Método y ruta | Permiso | Cuerpo / filtros | Respuesta | Errores propios |
+|---|---|---|---|---|
+| `GET /api/ordenes/` | `ordenes:ver` | `q`, `folio`, `cliente`, `serie`, `estado` (varios), `tecnico`, `prioridad`, `desde`, `hasta`, `vencidas=1`; `orden`: `fechaRecepcion` (defecto `-fechaRecepcion`), `folio`, `prioridad`, `fechaEntregaEstimada` | 200 paginado de `OrdenCorta` | 400 |
+| `POST /api/ordenes/` | `ordenes:crear` | `equipo`, `tecnico` (opcional), `fallaReportada` (10–500), `categoriaFalla`, `accesorios` (ids), `otrosAccesorios` (≤200), `prioridad` (defecto `normal`), `fechaEntregaEstimada` (no anterior a hoy) | 201 `OrdenDetalle` | 400 |
+| `GET /api/ordenes/{folio}/` | `ordenes:ver` | — | 200 `OrdenDetalle` | 404 |
+| `PATCH /api/ordenes/{folio}/` | `ordenes:editar` | `tecnico`, `prioridad`, `fechaEntregaEstimada` | 200 `OrdenDetalle` | 400, 404; 409 si está cerrada |
+| `POST …/iniciar-diagnostico/` | `ordenes:diagnosticar` | `comentario` (≤500, opcional) | 200 `OrdenDetalle` | 400, 404, 409 |
+| `POST …/cotizar/` | `ordenes:cotizar` | `diagnosticoTecnico` (10–1000), `servicio` (opcional; activo y del tipo del equipo), `costoRefaccion`, `costoManoObra`, `cargoDiagnostico` (0–100,000; 0 en garantía) | 200 `OrdenDetalle` | 400, 404, 409 |
+| `POST …/aprobar/` | `ordenes:aprobar` | — | 200 `OrdenDetalle` | 404, 409 |
+| `POST …/rechazar/` | `ordenes:aprobar` | `comentario` (≤500, opcional) | 200 `OrdenDetalle` | 400, 404, 409 |
+| `POST …/terminar/` | `ordenes:terminar` | `notasReparacion` (10–1000), `costoFinal` (0–100,000) | 200 `OrdenDetalle` | 400, 404, 409 |
+| `POST …/entregar/` | `ordenes:entregar` | `metodoPago` | 200 `OrdenDetalle` | 400, 404, 409 |
+| `POST …/marcar-sin-reparacion/` | `ordenes:diagnosticar` | `comentario` (10–500, obligatorio) | 200 `OrdenDetalle` | 400, 404, 409 |
+| `POST …/devolver/` | `ordenes:devolver` | `metodoPago` | 200 `OrdenDetalle` (`costoFinal` = cargo de diagnóstico o 0) | 400, 404, 409 |
+| `POST …/calificar/` | `ordenes:calificar` | `puntuacion` (1–5), `comentario` (≤500, opcional) | 200 `OrdenDetalle` | 400, 404; 409 si no está entregada ni devuelta o ya tiene calificación |
+| `POST …/garantia/` | `ordenes:garantia` | `fallaReportada` (10–500), `categoriaFalla` | 201 `OrdenDetalle` de la orden nueva (`ordenOriginal` = folio original) | 400, 404; 409 si no está entregada o venció la garantía |
+| `GET …/historial/` | `ordenes:ver` | — | 200 paginado de `EventoHistorial` | 404 |
+| `GET …/evidencias/` | `ordenes:ver` | — | 200 paginado de `Evidencia` | 404 |
+| `POST …/evidencias/` | `evidencias:subir` | `multipart/form-data`: `imagen` (JPG/PNG ≤5 MB), `momento` | 201 `Evidencia` | 400, 404 |
+| `GET /api/bitacora/` | `bitacora:ver` | `folio`, `usuario`, `estado`, `desde`, `hasta`; más reciente primero | 200 paginado de `EventoBitacora` | 400 |
+
+`OrdenCorta` y `OrdenDetalle` tienen exactamente la forma de 9.4 (`ordenOriginal` es el folio de la orden original o `null`). `EventoHistorial`: `id`, `estadoAnterior` (`null` si no hay), `estadoNuevo`, `usuario` (`{ id, nombre }`), `fecha`, `comentario`; `EventoBitacora` agrega `folio`. `Evidencia`: `id`, `imagen` (URL bajo `/media/`), `momento`, `fecha`. No hay `DELETE` de órdenes.
+
+### 5.5 Dashboard y reportes (dueño: back-reportes; sección 11)
+
+| Método y ruta | Permiso | Parámetros | Respuesta | Errores propios |
+|---|---|---|---|---|
+| `GET /api/dashboard/resumen/` | `dashboard:ver` | `periodo`: `7d`, `30d`, `mes`, `anio`; sin `periodo`, `mes` | 200 `Resumen` (forma de 11.1; cada rol solo sus indicadores) | 400 |
+| `GET /api/reportes/ordenes-por-tecnico/` | `reportes:ver` | `desde`, `hasta`, `formato` (`json`, `xlsx`, `pdf`) | 200 JSON, Excel o PDF | 400 (rango) |
+| `GET /api/reportes/tiempo-promedio/` | `reportes:ver` | Igual | Igual | 400 |
+| `GET /api/reportes/ingresos/` | `reportes:ver` | Igual | Igual | 400 |
+| `GET /api/reportes/fallas-frecuentes/` | `reportes:ver` | Igual | Igual | 400 |
+
+`Resumen`: `indicadores` (`id`, `etiqueta`, `valor`, `unidad` ∈ `ordenes|mxn|dias|estrellas`, `variacion` o `null`), `series` (`ordenesPorDia` e `ingresosPorDia` solo para el administrador; `ordenesPorEstado` siempre), `actividadReciente` (`folio`, `estadoNuevo`, `usuario`, `fecha`) y `actualizadoEn`.
+
+Forma JSON de los reportes (sigue las gráficas y tablas de la sección 8.2 del documento del frontend):
+
+| Reporte | JSON |
+|---|---|
+| Órdenes por técnico | `{ desde, hasta, filas: [{ tecnico: { id, nombre }, recibidas, terminadas, entregadas, abiertas }] }` |
+| Tiempo promedio | `{ desde, hasta, porTipoEquipo: [{ tipoEquipo, diasPromedio, ordenes }], porTecnico: [{ tecnico, diasPromedio, ordenes }] }` |
+| Ingresos | `{ desde, hasta, total, reparaciones, diagnosticos, porDia: [{ fecha, reparaciones, diagnosticos, total }], porMetodoPago: [{ metodoPago, valor }] }`. `total`, `reparaciones` (órdenes entregadas) y `diagnosticos` (órdenes devueltas) del periodo; `porDia` alimenta las barras apiladas y la tabla por día |
+| Fallas frecuentes | `{ desde, hasta, filas: [{ categoriaFalla, tipoEquipo, total }] }` |
+
+### 5.6 Salud (dueño: arquitecto; sección 5.7)
+
+| Método y ruta | Permiso | Respuesta |
+|---|---|---|
+| `GET /api/salud/` | publico, sin throttling | 200 `{ estado: "ok", baseDatos: "ok" }` · 503 `{ estado: "error", baseDatos: "error" }` |
+
+---
+
+## 6. Marcadores provisionales de la fase B1
+
+Los dejó el arquitecto para que el proyecto arranque y el contrato salga completo. **No son suyos**: pasan a su dueño en la fase indicada, y el arquitecto no vuelve a tocarlos. Cada dueño reemplaza los serializers de forma (`serializers.Serializer`) por los reales sin cambiar el JSON, y las vistas 501 por las implementadas; si el JSON tiene que cambiar, lo propone antes al orquestador y regenera el contrato.
+
+| Marcador | Pasa a | Fase |
+|---|---|---|
+| `apps/cuentas/models.py` (`Usuario` mínimo, `AbstractUser` sin campos extra) y `apps/cuentas/migrations/0001_initial.py` | back-base-datos | B2 |
+| `apps/cuentas/serializers.py`, `views.py`, `urls.py` | back-autenticacion | B3 |
+| `apps/clientes/serializers.py`, `views.py`, `urls.py` | back-crud (clientes) | B3 |
+| `apps/catalogo/serializers.py`, `views.py`, `urls.py` | back-crud (catálogo) | B3 |
+| `apps/ordenes/serializers.py`, `views.py`, `urls.py` | back-flujo-ordenes | B3 |
+| `apps/reportes/serializers.py`, `views.py`, `urls.py` | back-reportes | B3 |
+| `apps/core/tests/test_marcadores.py` (comprueba el 501) | arquitecto, a pedido del orquestador, cuando no quede ningún 501 | B3 |
+
+Dependencias entre marcadores que se conservan al implementar: `clientes` importa `OrdenCortaSerializer` de `ordenes`; `ordenes` importa `AccesorioSerializer`, `ServicioResumenSerializer` y `campo_monto` de `catalogo`; `reportes` importa opciones y `PersonaSerializer` de `ordenes`. Las opciones de estado y tipo de equipo vienen de `apps/core/esquema.py` mientras no existan los `TextChoices` del agente de base de datos.

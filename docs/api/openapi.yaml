@@ -1,0 +1,5595 @@
+openapi: 3.0.3
+info:
+  title: TecnoFix API
+  version: 1.0.0
+paths:
+  /api/accesorios/:
+    get:
+      operationId: accesorios_list
+      description: |-
+        **Permiso:** `catalogo:ver`.
+
+        Solo lectura. Lista corta **sin paginación**.
+      summary: Listar accesorios
+      tags:
+      - accesorios
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Accesorio'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin sesión o sesión vencida: `SESION_EXPIRADA`.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin permiso: `SIN_PERMISO`. En escrituras, si falta o caducó
+            el token CSRF: `TOKEN_SEGURIDAD_INVALIDO`.'
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDemasiadasSolicitudes'
+          description: 'Demasiadas peticiones: `DEMASIADAS_SOLICITUDES`, con `reintentarEn`.'
+      x-permiso: catalogo:ver
+  /api/auditoria/:
+    get:
+      operationId: auditoria_list
+      description: |-
+        **Permiso:** `auditoria:ver`.
+
+        Solo lectura. Orden por defecto: más reciente primero.
+      summary: Bitácora de seguridad
+      parameters:
+      - in: query
+        name: accion
+        schema:
+          type: string
+          enum:
+          - contrasena_cambiada
+          - cuenta_bloqueada
+          - login_correcto
+          - login_fallido
+          - logout
+          - precio_cambiado
+          - recuperacion_solicitada
+          - reporte_exportado
+          - servicio_activado
+          - servicio_desactivado
+          - usuario_activado
+          - usuario_creado
+          - usuario_desactivado
+          - usuario_editado
+        description: Acción de la tabla 8.6.
+      - in: query
+        name: desde
+        schema:
+          type: string
+          format: date
+        description: Desde esta fecha (incluida).
+      - in: query
+        name: hasta
+        schema:
+          type: string
+          format: date
+        description: Hasta esta fecha (incluida).
+      - name: pagina
+        required: false
+        in: query
+        description: Un número de página dentro del conjunto de resultados paginado.
+        schema:
+          type: integer
+      - name: porPagina
+        required: false
+        in: query
+        description: Número de resultados a devolver por página.
+        schema:
+          type: integer
+      - in: query
+        name: q
+        schema:
+          type: string
+        description: Búsqueda libre.
+      - in: query
+        name: usuario
+        schema:
+          type: integer
+        description: '`id` del usuario.'
+      tags:
+      - auditoria
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedRegistroAuditoriaList'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorValidacion'
+          description: 'Datos inválidos: `VALIDACION`, con `errores` por campo.'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin sesión o sesión vencida: `SESION_EXPIRADA`.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin permiso: `SIN_PERMISO`. En escrituras, si falta o caducó
+            el token CSRF: `TOKEN_SEGURIDAD_INVALIDO`.'
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDemasiadasSolicitudes'
+          description: 'Demasiadas peticiones: `DEMASIADAS_SOLICITUDES`, con `reintentarEn`.'
+      x-permiso: auditoria:ver
+  /api/auth/csrf/:
+    get:
+      operationId: auth_csrf_retrieve
+      description: Público. Deja la cookie `csrftoken`; el front la manda en `X-CSRFToken`.
+      summary: Obtener la cookie CSRF
+      tags:
+      - autenticacion
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '204':
+          description: No response body
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDemasiadasSolicitudes'
+          description: 'Demasiadas peticiones: `DEMASIADAS_SOLICITUDES`, con `reintentarEn`.'
+      x-permiso: publico
+  /api/auth/login/:
+    post:
+      operationId: auth_login_create
+      description: Público, protegido con CSRF. `usuario` acepta nombre de usuario
+        o correo. Tras 5 fallos del mismo usuario (o 20 de la misma IP) responde 429
+        durante 15 minutos.
+      summary: Iniciar sesión
+      tags:
+      - autenticacion
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CredencialesRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CredencialesRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Sesion'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorValidacion'
+          description: 'Datos inválidos: `VALIDACION`, con `errores` por campo.'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Usuario o contraseña incorrectos: `CREDENCIALES_INVALIDAS`.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Falta el token CSRF o caducó: `TOKEN_SEGURIDAD_INVALIDO`.'
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDemasiadasSolicitudes'
+          description: 'Demasiadas peticiones: `DEMASIADAS_SOLICITUDES`, con `reintentarEn`.
+            También por bloqueo tras intentos fallidos.'
+      x-permiso: publico
+  /api/auth/logout/:
+    post:
+      operationId: auth_logout_create
+      description: Requiere sesión.
+      summary: Cerrar sesión
+      tags:
+      - autenticacion
+      security:
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin sesión o sesión vencida: `SESION_EXPIRADA`.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin permiso: `SIN_PERMISO`. En escrituras, si falta o caducó
+            el token CSRF: `TOKEN_SEGURIDAD_INVALIDO`.'
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDemasiadasSolicitudes'
+          description: 'Demasiadas peticiones: `DEMASIADAS_SOLICITUDES`, con `reintentarEn`.'
+      x-permiso: sesion
+  /api/auth/me/:
+    get:
+      operationId: auth_me_retrieve
+      description: Requiere sesión. Es la fuente de verdad de la sesión para el front.
+      summary: Sesión actual
+      tags:
+      - autenticacion
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Sesion'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin sesión o sesión vencida: `SESION_EXPIRADA`.'
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDemasiadasSolicitudes'
+          description: 'Demasiadas peticiones: `DEMASIADAS_SOLICITUDES`, con `reintentarEn`.'
+      x-permiso: sesion
+  /api/auth/recuperar/:
+    post:
+      operationId: auth_recuperar_create
+      description: Público. Responde **siempre** 204, exista o no el correo. Si existe
+        y la cuenta está activa, envía el enlace `FRONTEND_URL/recuperar/<uid>/<token>`.
+      summary: Pedir enlace para recuperar la contraseña
+      tags:
+      - autenticacion
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecuperarRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/RecuperarRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '204':
+          description: No response body
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorValidacion'
+          description: 'Datos inválidos: `VALIDACION`, con `errores` por campo.'
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDemasiadasSolicitudes'
+          description: 'Demasiadas peticiones: `DEMASIADAS_SOLICITUDES`, con `reintentarEn`.'
+      x-permiso: publico
+  /api/auth/recuperar/confirmar/:
+    post:
+      operationId: auth_recuperar_confirmar_create
+      description: Público. 400 si el token es inválido o ya se usó, si las contraseñas
+        no coinciden o si la contraseña no pasa los validadores de Django.
+      summary: Fijar la nueva contraseña
+      tags:
+      - autenticacion
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConfirmarRecuperacionRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ConfirmarRecuperacionRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '204':
+          description: No response body
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorValidacion'
+          description: 'Datos inválidos: `VALIDACION`, con `errores` por campo.'
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDemasiadasSolicitudes'
+          description: 'Demasiadas peticiones: `DEMASIADAS_SOLICITUDES`, con `reintentarEn`.'
+      x-permiso: publico
+  /api/bitacora/:
+    get:
+      operationId: bitacora_list
+      description: |-
+        **Permiso:** `bitacora:ver`.
+
+        Solo lectura. Orden: más reciente primero.
+      summary: Bitácora global de estados
+      parameters:
+      - in: query
+        name: desde
+        schema:
+          type: string
+          format: date
+        description: Desde esta fecha (incluida).
+      - in: query
+        name: estado
+        schema:
+          type: string
+          enum:
+          - arreglando
+          - devuelto
+          - diagnostico
+          - entregado
+          - rechazado
+          - recibido
+          - revision
+          - terminado
+        description: Estado nuevo.
+      - in: query
+        name: folio
+        schema:
+          type: integer
+        description: Folio de la orden.
+      - in: query
+        name: hasta
+        schema:
+          type: string
+          format: date
+        description: Hasta esta fecha (incluida).
+      - name: pagina
+        required: false
+        in: query
+        description: Un número de página dentro del conjunto de resultados paginado.
+        schema:
+          type: integer
+      - name: porPagina
+        required: false
+        in: query
+        description: Número de resultados a devolver por página.
+        schema:
+          type: integer
+      - in: query
+        name: usuario
+        schema:
+          type: integer
+        description: '`id` del usuario que hizo el cambio.'
+      tags:
+      - bitacora
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedEventoBitacoraList'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorValidacion'
+          description: 'Datos inválidos: `VALIDACION`, con `errores` por campo.'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin sesión o sesión vencida: `SESION_EXPIRADA`.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin permiso: `SIN_PERMISO`. En escrituras, si falta o caducó
+            el token CSRF: `TOKEN_SEGURIDAD_INVALIDO`.'
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDemasiadasSolicitudes'
+          description: 'Demasiadas peticiones: `DEMASIADAS_SOLICITUDES`, con `reintentarEn`.'
+      x-permiso: bitacora:ver
+  /api/clientes/:
+    get:
+      operationId: clientes_list
+      description: '**Permiso:** `clientes:ver`.'
+      summary: Listar clientes
+      parameters:
+      - in: query
+        name: orden
+        schema:
+          type: string
+          enum:
+          - -fechaRegistro
+          - -nombreCompleto
+          - fechaRegistro
+          - nombreCompleto
+        description: Campo de orden; con `-` delante es descendente. Por defecto,
+          `nombreCompleto`.
+      - name: pagina
+        required: false
+        in: query
+        description: Un número de página dentro del conjunto de resultados paginado.
+        schema:
+          type: integer
+      - name: porPagina
+        required: false
+        in: query
+        description: Número de resultados a devolver por página.
+        schema:
+          type: integer
+      - in: query
+        name: q
+        schema:
+          type: string
+        description: Busca en nombre, teléfono y correo.
+      tags:
+      - clientes
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedClienteList'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin sesión o sesión vencida: `SESION_EXPIRADA`.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin permiso: `SIN_PERMISO`. En escrituras, si falta o caducó
+            el token CSRF: `TOKEN_SEGURIDAD_INVALIDO`.'
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDemasiadasSolicitudes'
+          description: 'Demasiadas peticiones: `DEMASIADAS_SOLICITUDES`, con `reintentarEn`.'
+      x-permiso: clientes:ver
+    post:
+      operationId: clientes_create
+      description: '**Permiso:** `clientes:crear`.'
+      summary: Registrar un cliente
+      tags:
+      - clientes
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClienteRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ClienteRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Cliente'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorValidacion'
+          description: 'Datos inválidos: `VALIDACION`, con `errores` por campo.'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin sesión o sesión vencida: `SESION_EXPIRADA`.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin permiso: `SIN_PERMISO`. En escrituras, si falta o caducó
+            el token CSRF: `TOKEN_SEGURIDAD_INVALIDO`.'
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDemasiadasSolicitudes'
+          description: 'Demasiadas peticiones: `DEMASIADAS_SOLICITUDES`, con `reintentarEn`.'
+      x-permiso: clientes:crear
+  /api/clientes/{id}/:
+    get:
+      operationId: clientes_retrieve
+      description: '**Permiso:** `clientes:ver`.'
+      summary: Ver un cliente
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - clientes
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Cliente'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin sesión o sesión vencida: `SESION_EXPIRADA`.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin permiso: `SIN_PERMISO`. En escrituras, si falta o caducó
+            el token CSRF: `TOKEN_SEGURIDAD_INVALIDO`.'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'No existe o no es del usuario: `NO_ENCONTRADO`.'
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDemasiadasSolicitudes'
+          description: 'Demasiadas peticiones: `DEMASIADAS_SOLICITUDES`, con `reintentarEn`.'
+      x-permiso: clientes:ver
+    put:
+      operationId: clientes_update
+      description: '**Permiso:** `clientes:editar`.'
+      summary: Reemplazar un cliente
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - clientes
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClienteRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ClienteRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Cliente'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorValidacion'
+          description: 'Datos inválidos: `VALIDACION`, con `errores` por campo.'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin sesión o sesión vencida: `SESION_EXPIRADA`.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin permiso: `SIN_PERMISO`. En escrituras, si falta o caducó
+            el token CSRF: `TOKEN_SEGURIDAD_INVALIDO`.'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'No existe o no es del usuario: `NO_ENCONTRADO`.'
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDemasiadasSolicitudes'
+          description: 'Demasiadas peticiones: `DEMASIADAS_SOLICITUDES`, con `reintentarEn`.'
+      x-permiso: clientes:editar
+    patch:
+      operationId: clientes_partial_update
+      description: '**Permiso:** `clientes:editar`.'
+      summary: Editar un cliente
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - clientes
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedClienteRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedClienteRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Cliente'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorValidacion'
+          description: 'Datos inválidos: `VALIDACION`, con `errores` por campo.'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin sesión o sesión vencida: `SESION_EXPIRADA`.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin permiso: `SIN_PERMISO`. En escrituras, si falta o caducó
+            el token CSRF: `TOKEN_SEGURIDAD_INVALIDO`.'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'No existe o no es del usuario: `NO_ENCONTRADO`.'
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDemasiadasSolicitudes'
+          description: 'Demasiadas peticiones: `DEMASIADAS_SOLICITUDES`, con `reintentarEn`.'
+      x-permiso: clientes:editar
+    delete:
+      operationId: clientes_destroy
+      description: |-
+        **Permiso:** `clientes:eliminar`.
+
+        409 si el cliente tiene equipos registrados, aunque no tengan órdenes; el mensaje pide eliminar primero sus equipos.
+      summary: Eliminar un cliente
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - clientes
+      security:
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin sesión o sesión vencida: `SESION_EXPIRADA`.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin permiso: `SIN_PERMISO`. En escrituras, si falta o caducó
+            el token CSRF: `TOKEN_SEGURIDAD_INVALIDO`.'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'No existe o no es del usuario: `NO_ENCONTRADO`.'
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Choca con el estado actual: `CONFLICTO`. Si el cliente tiene
+            equipos registrados.'
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDemasiadasSolicitudes'
+          description: 'Demasiadas peticiones: `DEMASIADAS_SOLICITUDES`, con `reintentarEn`.'
+      x-permiso: clientes:eliminar
+  /api/clientes/{id}/ordenes/:
+    get:
+      operationId: clientes_ordenes_list
+      description: '**Permiso:** `clientes:ver`.'
+      summary: Historial de órdenes del cliente
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      - name: pagina
+        required: false
+        in: query
+        description: Un número de página dentro del conjunto de resultados paginado.
+        schema:
+          type: integer
+      - name: porPagina
+        required: false
+        in: query
+        description: Número de resultados a devolver por página.
+        schema:
+          type: integer
+      tags:
+      - clientes
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedOrdenCortaList'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin sesión o sesión vencida: `SESION_EXPIRADA`.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin permiso: `SIN_PERMISO`. En escrituras, si falta o caducó
+            el token CSRF: `TOKEN_SEGURIDAD_INVALIDO`.'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'No existe o no es del usuario: `NO_ENCONTRADO`.'
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDemasiadasSolicitudes'
+          description: 'Demasiadas peticiones: `DEMASIADAS_SOLICITUDES`, con `reintentarEn`.'
+      x-permiso: clientes:ver
+  /api/dashboard/resumen/:
+    get:
+      operationId: dashboard_resumen_retrieve
+      description: |-
+        **Permiso:** `dashboard:ver`.
+
+        Misma forma para todos; cada rol recibe solo sus indicadores, series y actividad (tabla 11.1). El cliente no tiene dashboard.
+      summary: Resumen del dashboard
+      parameters:
+      - in: query
+        name: periodo
+        schema:
+          type: string
+          enum:
+          - 30d
+          - 7d
+          - anio
+          - mes
+          default: mes
+        description: Por defecto, `mes`. `mes` y `anio` son el mes y el año calendario
+          en curso.
+      tags:
+      - dashboard
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Resumen'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorValidacion'
+          description: 'Datos inválidos: `VALIDACION`, con `errores` por campo.'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin sesión o sesión vencida: `SESION_EXPIRADA`.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin permiso: `SIN_PERMISO`. En escrituras, si falta o caducó
+            el token CSRF: `TOKEN_SEGURIDAD_INVALIDO`.'
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDemasiadasSolicitudes'
+          description: 'Demasiadas peticiones: `DEMASIADAS_SOLICITUDES`, con `reintentarEn`.'
+      x-permiso: dashboard:ver
+  /api/equipos/:
+    get:
+      operationId: equipos_list
+      description: '**Permiso:** `equipos:ver`.'
+      summary: Listar equipos
+      parameters:
+      - in: query
+        name: cliente
+        schema:
+          type: integer
+        description: '`id` del cliente.'
+      - in: query
+        name: orden
+        schema:
+          type: string
+          enum:
+          - -marca
+          - marca
+        description: Campo de orden; con `-` delante es descendente. Por defecto,
+          `marca`.
+      - name: pagina
+        required: false
+        in: query
+        description: Un número de página dentro del conjunto de resultados paginado.
+        schema:
+          type: integer
+      - name: porPagina
+        required: false
+        in: query
+        description: Número de resultados a devolver por página.
+        schema:
+          type: integer
+      - in: query
+        name: q
+        schema:
+          type: string
+        description: Busca en marca, modelo y número de serie.
+      - in: query
+        name: tipo
+        schema:
+          type: string
+          enum:
+          - celular
+          - laptop
+          - tablet
+        description: Tipo de equipo.
+      tags:
+      - equipos
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedEquipoList'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin sesión o sesión vencida: `SESION_EXPIRADA`.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin permiso: `SIN_PERMISO`. En escrituras, si falta o caducó
+            el token CSRF: `TOKEN_SEGURIDAD_INVALIDO`.'
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDemasiadasSolicitudes'
+          description: 'Demasiadas peticiones: `DEMASIADAS_SOLICITUDES`, con `reintentarEn`.'
+      x-permiso: equipos:ver
+    post:
+      operationId: equipos_create
+      description: |-
+        **Permiso:** `equipos:crear`.
+
+        400 con mensaje claro si el número de serie ya existe.
+      summary: Registrar un equipo
+      tags:
+      - equipos
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EquipoEscrituraRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/EquipoEscrituraRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Equipo'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorValidacion'
+          description: 'Datos inválidos: `VALIDACION`, con `errores` por campo.'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin sesión o sesión vencida: `SESION_EXPIRADA`.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin permiso: `SIN_PERMISO`. En escrituras, si falta o caducó
+            el token CSRF: `TOKEN_SEGURIDAD_INVALIDO`.'
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDemasiadasSolicitudes'
+          description: 'Demasiadas peticiones: `DEMASIADAS_SOLICITUDES`, con `reintentarEn`.'
+      x-permiso: equipos:crear
+  /api/equipos/{id}/:
+    get:
+      operationId: equipos_retrieve
+      description: '**Permiso:** `equipos:ver`.'
+      summary: Ver un equipo
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - equipos
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Equipo'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin sesión o sesión vencida: `SESION_EXPIRADA`.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin permiso: `SIN_PERMISO`. En escrituras, si falta o caducó
+            el token CSRF: `TOKEN_SEGURIDAD_INVALIDO`.'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'No existe o no es del usuario: `NO_ENCONTRADO`.'
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDemasiadasSolicitudes'
+          description: 'Demasiadas peticiones: `DEMASIADAS_SOLICITUDES`, con `reintentarEn`.'
+      x-permiso: equipos:ver
+    put:
+      operationId: equipos_update
+      description: '**Permiso:** `equipos:editar`.'
+      summary: Reemplazar un equipo
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - equipos
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EquipoEscrituraRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/EquipoEscrituraRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Equipo'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorValidacion'
+          description: 'Datos inválidos: `VALIDACION`, con `errores` por campo.'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin sesión o sesión vencida: `SESION_EXPIRADA`.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin permiso: `SIN_PERMISO`. En escrituras, si falta o caducó
+            el token CSRF: `TOKEN_SEGURIDAD_INVALIDO`.'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'No existe o no es del usuario: `NO_ENCONTRADO`.'
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDemasiadasSolicitudes'
+          description: 'Demasiadas peticiones: `DEMASIADAS_SOLICITUDES`, con `reintentarEn`.'
+      x-permiso: equipos:editar
+    patch:
+      operationId: equipos_partial_update
+      description: '**Permiso:** `equipos:editar`.'
+      summary: Editar un equipo
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - equipos
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedEquipoEscrituraRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedEquipoEscrituraRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Equipo'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorValidacion'
+          description: 'Datos inválidos: `VALIDACION`, con `errores` por campo.'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin sesión o sesión vencida: `SESION_EXPIRADA`.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin permiso: `SIN_PERMISO`. En escrituras, si falta o caducó
+            el token CSRF: `TOKEN_SEGURIDAD_INVALIDO`.'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'No existe o no es del usuario: `NO_ENCONTRADO`.'
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDemasiadasSolicitudes'
+          description: 'Demasiadas peticiones: `DEMASIADAS_SOLICITUDES`, con `reintentarEn`.'
+      x-permiso: equipos:editar
+    delete:
+      operationId: equipos_destroy
+      description: |-
+        **Permiso:** `equipos:eliminar`.
+
+        409 si el equipo tiene órdenes.
+      summary: Eliminar un equipo
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - equipos
+      security:
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin sesión o sesión vencida: `SESION_EXPIRADA`.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin permiso: `SIN_PERMISO`. En escrituras, si falta o caducó
+            el token CSRF: `TOKEN_SEGURIDAD_INVALIDO`.'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'No existe o no es del usuario: `NO_ENCONTRADO`.'
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Choca con el estado actual: `CONFLICTO`. Si el equipo tiene
+            órdenes.'
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDemasiadasSolicitudes'
+          description: 'Demasiadas peticiones: `DEMASIADAS_SOLICITUDES`, con `reintentarEn`.'
+      x-permiso: equipos:eliminar
+  /api/equipos/{id}/ordenes/:
+    get:
+      operationId: equipos_ordenes_list
+      description: '**Permiso:** `equipos:ver`.'
+      summary: Historial de órdenes del equipo
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      - name: pagina
+        required: false
+        in: query
+        description: Un número de página dentro del conjunto de resultados paginado.
+        schema:
+          type: integer
+      - name: porPagina
+        required: false
+        in: query
+        description: Número de resultados a devolver por página.
+        schema:
+          type: integer
+      tags:
+      - equipos
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedOrdenCortaList'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin sesión o sesión vencida: `SESION_EXPIRADA`.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin permiso: `SIN_PERMISO`. En escrituras, si falta o caducó
+            el token CSRF: `TOKEN_SEGURIDAD_INVALIDO`.'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'No existe o no es del usuario: `NO_ENCONTRADO`.'
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDemasiadasSolicitudes'
+          description: 'Demasiadas peticiones: `DEMASIADAS_SOLICITUDES`, con `reintentarEn`.'
+      x-permiso: equipos:ver
+  /api/ordenes/:
+    get:
+      operationId: ordenes_list
+      description: |-
+        **Permiso:** `ordenes:ver`.
+
+        El cliente solo recibe las suyas y el técnico solo las asignadas. Orden por defecto: más reciente primero.
+      summary: Listar órdenes
+      parameters:
+      - in: query
+        name: cliente
+        schema:
+          type: integer
+        description: '`id` del cliente.'
+      - in: query
+        name: desde
+        schema:
+          type: string
+          format: date
+        description: Recibidas desde esta fecha (incluida).
+      - in: query
+        name: estado
+        schema:
+          type: array
+          items:
+            type: string
+            enum:
+            - arreglando
+            - devuelto
+            - diagnostico
+            - entregado
+            - rechazado
+            - recibido
+            - revision
+            - terminado
+        description: 'Uno o varios estados: `estado=recibido&estado=diagnostico`.'
+        explode: true
+      - in: query
+        name: folio
+        schema:
+          type: integer
+        description: Folio exacto.
+      - in: query
+        name: hasta
+        schema:
+          type: string
+          format: date
+        description: Recibidas hasta esta fecha (incluida).
+      - in: query
+        name: orden
+        schema:
+          type: string
+          enum:
+          - -fechaEntregaEstimada
+          - -fechaRecepcion
+          - -folio
+          - -prioridad
+          - fechaEntregaEstimada
+          - fechaRecepcion
+          - folio
+          - prioridad
+        description: Campo de orden; con `-` delante es descendente. Por defecto,
+          `-fechaRecepcion`.
+      - name: pagina
+        required: false
+        in: query
+        description: Un número de página dentro del conjunto de resultados paginado.
+        schema:
+          type: integer
+      - name: porPagina
+        required: false
+        in: query
+        description: Número de resultados a devolver por página.
+        schema:
+          type: integer
+      - in: query
+        name: prioridad
+        schema:
+          type: string
+          enum:
+          - normal
+          - urgente
+        description: Prioridad.
+      - in: query
+        name: q
+        schema:
+          type: string
+        description: Busca en folio, cliente y número de serie.
+      - in: query
+        name: serie
+        schema:
+          type: string
+        description: Número de serie del equipo.
+      - in: query
+        name: tecnico
+        schema:
+          type: integer
+        description: '`id` del técnico.'
+      - in: query
+        name: vencidas
+        schema:
+          type: integer
+          enum:
+          - 1
+        description: '`1`: solo abiertas con fecha estimada anterior a hoy.'
+      tags:
+      - ordenes
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedOrdenCortaList'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorValidacion'
+          description: 'Datos inválidos: `VALIDACION`, con `errores` por campo.'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin sesión o sesión vencida: `SESION_EXPIRADA`.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin permiso: `SIN_PERMISO`. En escrituras, si falta o caducó
+            el token CSRF: `TOKEN_SEGURIDAD_INVALIDO`.'
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDemasiadasSolicitudes'
+          description: 'Demasiadas peticiones: `DEMASIADAS_SOLICITUDES`, con `reintentarEn`.'
+      x-permiso: ordenes:ver
+    post:
+      operationId: ordenes_create
+      description: |-
+        **Permiso:** `ordenes:crear`.
+
+        El folio lo asigna el sistema. La orden nace en `recibido`.
+      summary: Registrar una orden
+      tags:
+      - ordenes
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrdenCrearRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/OrdenCrearRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrdenDetalle'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorValidacion'
+          description: 'Datos inválidos: `VALIDACION`, con `errores` por campo.'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin sesión o sesión vencida: `SESION_EXPIRADA`.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin permiso: `SIN_PERMISO`. En escrituras, si falta o caducó
+            el token CSRF: `TOKEN_SEGURIDAD_INVALIDO`.'
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDemasiadasSolicitudes'
+          description: 'Demasiadas peticiones: `DEMASIADAS_SOLICITUDES`, con `reintentarEn`.'
+      x-permiso: ordenes:crear
+  /api/ordenes/{folio}/:
+    get:
+      operationId: ordenes_retrieve
+      description: |-
+        **Permiso:** `ordenes:ver`.
+
+        404 si la orden no existe o el usuario no puede verla.
+      summary: Ver una orden
+      parameters:
+      - in: path
+        name: folio
+        schema:
+          type: integer
+        description: Folio de la orden.
+        required: true
+      tags:
+      - ordenes
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrdenDetalle'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin sesión o sesión vencida: `SESION_EXPIRADA`.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin permiso: `SIN_PERMISO`. En escrituras, si falta o caducó
+            el token CSRF: `TOKEN_SEGURIDAD_INVALIDO`.'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'No existe o no es del usuario: `NO_ENCONTRADO`.'
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDemasiadasSolicitudes'
+          description: 'Demasiadas peticiones: `DEMASIADAS_SOLICITUDES`, con `reintentarEn`.'
+      x-permiso: ordenes:ver
+    patch:
+      operationId: ordenes_partial_update
+      description: |-
+        **Permiso:** `ordenes:editar`.
+
+        404 si la orden no existe o el usuario no puede verla.
+      summary: Editar técnico, prioridad o fecha estimada
+      parameters:
+      - in: path
+        name: folio
+        schema:
+          type: integer
+        description: Folio de la orden.
+        required: true
+      tags:
+      - ordenes
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedOrdenEditarRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedOrdenEditarRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrdenDetalle'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorValidacion'
+          description: 'Datos inválidos: `VALIDACION`, con `errores` por campo.'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin sesión o sesión vencida: `SESION_EXPIRADA`.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin permiso: `SIN_PERMISO`. En escrituras, si falta o caducó
+            el token CSRF: `TOKEN_SEGURIDAD_INVALIDO`.'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'No existe o no es del usuario: `NO_ENCONTRADO`.'
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Choca con el estado actual: `CONFLICTO`. Si la orden está
+            cerrada.'
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDemasiadasSolicitudes'
+          description: 'Demasiadas peticiones: `DEMASIADAS_SOLICITUDES`, con `reintentarEn`.'
+      x-permiso: ordenes:editar
+  /api/ordenes/{folio}/aprobar/:
+    post:
+      operationId: ordenes_aprobar_create
+      description: |-
+        **Permiso:** `ordenes:aprobar`.
+
+        De `revision` a `arreglando`. Solo el cliente dueño de la orden. 404 si la orden no existe o el usuario no puede verla.
+      summary: Aprobar la cotización
+      parameters:
+      - in: path
+        name: folio
+        schema:
+          type: integer
+        description: Folio de la orden.
+        required: true
+      tags:
+      - ordenes
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrdenDetalle'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin sesión o sesión vencida: `SESION_EXPIRADA`.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin permiso: `SIN_PERMISO`. En escrituras, si falta o caducó
+            el token CSRF: `TOKEN_SEGURIDAD_INVALIDO`.'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'No existe o no es del usuario: `NO_ENCONTRADO`.'
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Choca con el estado actual: `CONFLICTO`. Si la orden no está
+            en el estado de origen de la transición (tabla 9.1).'
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDemasiadasSolicitudes'
+          description: 'Demasiadas peticiones: `DEMASIADAS_SOLICITUDES`, con `reintentarEn`.'
+      x-permiso: ordenes:aprobar
+  /api/ordenes/{folio}/calificar/:
+    post:
+      operationId: ordenes_calificar_create
+      description: |-
+        **Permiso:** `ordenes:calificar`.
+
+        Solo el cliente dueño, con la orden `entregado` o `devuelto`. 404 si la orden no existe o el usuario no puede verla.
+      summary: Calificar el servicio
+      parameters:
+      - in: path
+        name: folio
+        schema:
+          type: integer
+        description: Folio de la orden.
+        required: true
+      tags:
+      - ordenes
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CalificarRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CalificarRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrdenDetalle'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorValidacion'
+          description: 'Datos inválidos: `VALIDACION`, con `errores` por campo.'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin sesión o sesión vencida: `SESION_EXPIRADA`.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin permiso: `SIN_PERMISO`. En escrituras, si falta o caducó
+            el token CSRF: `TOKEN_SEGURIDAD_INVALIDO`.'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'No existe o no es del usuario: `NO_ENCONTRADO`.'
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Choca con el estado actual: `CONFLICTO`. Si la orden no está
+            entregada ni devuelta, o si ya tiene calificación.'
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDemasiadasSolicitudes'
+          description: 'Demasiadas peticiones: `DEMASIADAS_SOLICITUDES`, con `reintentarEn`.'
+      x-permiso: ordenes:calificar
+  /api/ordenes/{folio}/cotizar/:
+    post:
+      operationId: ordenes_cotizar_create
+      description: |-
+        **Permiso:** `ordenes:cotizar`.
+
+        De `diagnostico` a `revision`; crea la cotización. Solo el técnico asignado. 404 si la orden no existe o el usuario no puede verla.
+      summary: Enviar cotización
+      parameters:
+      - in: path
+        name: folio
+        schema:
+          type: integer
+        description: Folio de la orden.
+        required: true
+      tags:
+      - ordenes
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CotizarRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CotizarRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrdenDetalle'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorValidacion'
+          description: 'Datos inválidos: `VALIDACION`, con `errores` por campo.'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin sesión o sesión vencida: `SESION_EXPIRADA`.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin permiso: `SIN_PERMISO`. En escrituras, si falta o caducó
+            el token CSRF: `TOKEN_SEGURIDAD_INVALIDO`.'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'No existe o no es del usuario: `NO_ENCONTRADO`.'
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Choca con el estado actual: `CONFLICTO`. Si la orden no está
+            en el estado de origen de la transición (tabla 9.1).'
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDemasiadasSolicitudes'
+          description: 'Demasiadas peticiones: `DEMASIADAS_SOLICITUDES`, con `reintentarEn`.'
+      x-permiso: ordenes:cotizar
+  /api/ordenes/{folio}/devolver/:
+    post:
+      operationId: ordenes_devolver_create
+      description: |-
+        **Permiso:** `ordenes:devolver`.
+
+        De `rechazado` a `devuelto`. `costoFinal` queda igual al cargo de diagnóstico de la cotización, o 0 si no hubo cotización. 404 si la orden no existe o el usuario no puede verla.
+      summary: Devolver sin reparar y cobrar el diagnóstico
+      parameters:
+      - in: path
+        name: folio
+        schema:
+          type: integer
+        description: Folio de la orden.
+        required: true
+      tags:
+      - ordenes
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CobroRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CobroRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrdenDetalle'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorValidacion'
+          description: 'Datos inválidos: `VALIDACION`, con `errores` por campo.'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin sesión o sesión vencida: `SESION_EXPIRADA`.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin permiso: `SIN_PERMISO`. En escrituras, si falta o caducó
+            el token CSRF: `TOKEN_SEGURIDAD_INVALIDO`.'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'No existe o no es del usuario: `NO_ENCONTRADO`.'
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Choca con el estado actual: `CONFLICTO`. Si la orden no está
+            en el estado de origen de la transición (tabla 9.1).'
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDemasiadasSolicitudes'
+          description: 'Demasiadas peticiones: `DEMASIADAS_SOLICITUDES`, con `reintentarEn`.'
+      x-permiso: ordenes:devolver
+  /api/ordenes/{folio}/entregar/:
+    post:
+      operationId: ordenes_entregar_create
+      description: |-
+        **Permiso:** `ordenes:entregar`.
+
+        De `terminado` a `entregado`; fija la fecha de entrega. 404 si la orden no existe o el usuario no puede verla.
+      summary: Entregar y cobrar
+      parameters:
+      - in: path
+        name: folio
+        schema:
+          type: integer
+        description: Folio de la orden.
+        required: true
+      tags:
+      - ordenes
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CobroRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CobroRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrdenDetalle'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorValidacion'
+          description: 'Datos inválidos: `VALIDACION`, con `errores` por campo.'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin sesión o sesión vencida: `SESION_EXPIRADA`.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin permiso: `SIN_PERMISO`. En escrituras, si falta o caducó
+            el token CSRF: `TOKEN_SEGURIDAD_INVALIDO`.'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'No existe o no es del usuario: `NO_ENCONTRADO`.'
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Choca con el estado actual: `CONFLICTO`. Si la orden no está
+            en el estado de origen de la transición (tabla 9.1).'
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDemasiadasSolicitudes'
+          description: 'Demasiadas peticiones: `DEMASIADAS_SOLICITUDES`, con `reintentarEn`.'
+      x-permiso: ordenes:entregar
+  /api/ordenes/{folio}/evidencias/:
+    get:
+      operationId: ordenes_evidencias_list
+      description: |-
+        **Permiso:** `ordenes:ver`.
+
+        404 si la orden no existe o el usuario no puede verla.
+      summary: Fotos de evidencia de la orden
+      parameters:
+      - in: path
+        name: folio
+        schema:
+          type: integer
+        description: Folio de la orden.
+        required: true
+      - name: pagina
+        required: false
+        in: query
+        description: Un número de página dentro del conjunto de resultados paginado.
+        schema:
+          type: integer
+      - name: porPagina
+        required: false
+        in: query
+        description: Número de resultados a devolver por página.
+        schema:
+          type: integer
+      tags:
+      - ordenes
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedEvidenciaList'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin sesión o sesión vencida: `SESION_EXPIRADA`.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin permiso: `SIN_PERMISO`. En escrituras, si falta o caducó
+            el token CSRF: `TOKEN_SEGURIDAD_INVALIDO`.'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'No existe o no es del usuario: `NO_ENCONTRADO`.'
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDemasiadasSolicitudes'
+          description: 'Demasiadas peticiones: `DEMASIADAS_SOLICITUDES`, con `reintentarEn`.'
+      x-permiso: ordenes:ver
+    post:
+      operationId: ordenes_evidencias_create
+      description: |-
+        **Permiso:** `evidencias:subir`.
+
+        `multipart/form-data`. Solo JPG o PNG de máximo 5 MB; el servidor guarda el archivo con un nombre aleatorio. 404 si la orden no existe o el usuario no puede verla.
+      summary: Subir una foto de evidencia
+      parameters:
+      - in: path
+        name: folio
+        schema:
+          type: integer
+        description: Folio de la orden.
+        required: true
+      tags:
+      - ordenes
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/EvidenciaSubirRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Evidencia'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorValidacion'
+          description: 'Datos inválidos: `VALIDACION`, con `errores` por campo.'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin sesión o sesión vencida: `SESION_EXPIRADA`.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin permiso: `SIN_PERMISO`. En escrituras, si falta o caducó
+            el token CSRF: `TOKEN_SEGURIDAD_INVALIDO`.'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'No existe o no es del usuario: `NO_ENCONTRADO`.'
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDemasiadasSolicitudes'
+          description: 'Demasiadas peticiones: `DEMASIADAS_SOLICITUDES`, con `reintentarEn`.'
+      x-permiso: evidencias:subir
+  /api/ordenes/{folio}/garantia/:
+    post:
+      operationId: ordenes_garantia_create
+      description: |-
+        **Permiso:** `ordenes:garantia`.
+
+        Solo si la orden está `entregado` y `enGarantia`. Crea una orden nueva ligada con `ordenOriginal`; si después se cotiza, su `cargoDiagnostico` es 0. 404 si la orden no existe o el usuario no puede verla.
+      summary: Registrar una orden de garantía
+      parameters:
+      - in: path
+        name: folio
+        schema:
+          type: integer
+        description: Folio de la orden.
+        required: true
+      tags:
+      - ordenes
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GarantiaRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/GarantiaRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrdenDetalle'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorValidacion'
+          description: 'Datos inválidos: `VALIDACION`, con `errores` por campo.'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin sesión o sesión vencida: `SESION_EXPIRADA`.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin permiso: `SIN_PERMISO`. En escrituras, si falta o caducó
+            el token CSRF: `TOKEN_SEGURIDAD_INVALIDO`.'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'No existe o no es del usuario: `NO_ENCONTRADO`.'
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Choca con el estado actual: `CONFLICTO`. Si la orden no está
+            entregada o ya venció su garantía.'
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDemasiadasSolicitudes'
+          description: 'Demasiadas peticiones: `DEMASIADAS_SOLICITUDES`, con `reintentarEn`.'
+      x-permiso: ordenes:garantia
+  /api/ordenes/{folio}/historial/:
+    get:
+      operationId: ordenes_historial_list
+      description: |-
+        **Permiso:** `ordenes:ver`.
+
+        404 si la orden no existe o el usuario no puede verla.
+      summary: Historial de estados de la orden
+      parameters:
+      - in: path
+        name: folio
+        schema:
+          type: integer
+        description: Folio de la orden.
+        required: true
+      - name: pagina
+        required: false
+        in: query
+        description: Un número de página dentro del conjunto de resultados paginado.
+        schema:
+          type: integer
+      - name: porPagina
+        required: false
+        in: query
+        description: Número de resultados a devolver por página.
+        schema:
+          type: integer
+      tags:
+      - ordenes
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedEventoHistorialList'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin sesión o sesión vencida: `SESION_EXPIRADA`.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin permiso: `SIN_PERMISO`. En escrituras, si falta o caducó
+            el token CSRF: `TOKEN_SEGURIDAD_INVALIDO`.'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'No existe o no es del usuario: `NO_ENCONTRADO`.'
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDemasiadasSolicitudes'
+          description: 'Demasiadas peticiones: `DEMASIADAS_SOLICITUDES`, con `reintentarEn`.'
+      x-permiso: ordenes:ver
+  /api/ordenes/{folio}/iniciar-diagnostico/:
+    post:
+      operationId: ordenes_iniciar_diagnostico_create
+      description: |-
+        **Permiso:** `ordenes:diagnosticar`.
+
+        De `recibido` a `diagnostico`. Solo el técnico asignado o el administrador. 404 si la orden no existe o el usuario no puede verla.
+      summary: Iniciar diagnóstico
+      parameters:
+      - in: path
+        name: folio
+        schema:
+          type: integer
+        description: Folio de la orden.
+        required: true
+      tags:
+      - ordenes
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ComentarioOpcionalRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ComentarioOpcionalRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrdenDetalle'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorValidacion'
+          description: 'Datos inválidos: `VALIDACION`, con `errores` por campo.'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin sesión o sesión vencida: `SESION_EXPIRADA`.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin permiso: `SIN_PERMISO`. En escrituras, si falta o caducó
+            el token CSRF: `TOKEN_SEGURIDAD_INVALIDO`.'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'No existe o no es del usuario: `NO_ENCONTRADO`.'
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Choca con el estado actual: `CONFLICTO`. Si la orden no está
+            en el estado de origen de la transición (tabla 9.1).'
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDemasiadasSolicitudes'
+          description: 'Demasiadas peticiones: `DEMASIADAS_SOLICITUDES`, con `reintentarEn`.'
+      x-permiso: ordenes:diagnosticar
+  /api/ordenes/{folio}/marcar-sin-reparacion/:
+    post:
+      operationId: ordenes_marcar_sin_reparacion_create
+      description: |-
+        **Permiso:** `ordenes:diagnosticar`.
+
+        De `diagnostico` a `rechazado`. Solo el técnico asignado; el motivo es obligatorio. 404 si la orden no existe o el usuario no puede verla.
+      summary: Marcar sin reparación
+      parameters:
+      - in: path
+        name: folio
+        schema:
+          type: integer
+        description: Folio de la orden.
+        required: true
+      tags:
+      - ordenes
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SinReparacionRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/SinReparacionRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrdenDetalle'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorValidacion'
+          description: 'Datos inválidos: `VALIDACION`, con `errores` por campo.'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin sesión o sesión vencida: `SESION_EXPIRADA`.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin permiso: `SIN_PERMISO`. En escrituras, si falta o caducó
+            el token CSRF: `TOKEN_SEGURIDAD_INVALIDO`.'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'No existe o no es del usuario: `NO_ENCONTRADO`.'
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Choca con el estado actual: `CONFLICTO`. Si la orden no está
+            en el estado de origen de la transición (tabla 9.1).'
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDemasiadasSolicitudes'
+          description: 'Demasiadas peticiones: `DEMASIADAS_SOLICITUDES`, con `reintentarEn`.'
+      x-permiso: ordenes:diagnosticar
+  /api/ordenes/{folio}/rechazar/:
+    post:
+      operationId: ordenes_rechazar_create
+      description: |-
+        **Permiso:** `ordenes:aprobar`.
+
+        De `revision` a `rechazado`. Solo el cliente dueño de la orden. 404 si la orden no existe o el usuario no puede verla.
+      summary: Rechazar la cotización
+      parameters:
+      - in: path
+        name: folio
+        schema:
+          type: integer
+        description: Folio de la orden.
+        required: true
+      tags:
+      - ordenes
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ComentarioOpcionalRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ComentarioOpcionalRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrdenDetalle'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorValidacion'
+          description: 'Datos inválidos: `VALIDACION`, con `errores` por campo.'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin sesión o sesión vencida: `SESION_EXPIRADA`.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin permiso: `SIN_PERMISO`. En escrituras, si falta o caducó
+            el token CSRF: `TOKEN_SEGURIDAD_INVALIDO`.'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'No existe o no es del usuario: `NO_ENCONTRADO`.'
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Choca con el estado actual: `CONFLICTO`. Si la orden no está
+            en el estado de origen de la transición (tabla 9.1).'
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDemasiadasSolicitudes'
+          description: 'Demasiadas peticiones: `DEMASIADAS_SOLICITUDES`, con `reintentarEn`.'
+      x-permiso: ordenes:aprobar
+  /api/ordenes/{folio}/terminar/:
+    post:
+      operationId: ordenes_terminar_create
+      description: |-
+        **Permiso:** `ordenes:terminar`.
+
+        De `arreglando` a `terminado`. Solo el técnico asignado. 404 si la orden no existe o el usuario no puede verla.
+      summary: Terminar la reparación
+      parameters:
+      - in: path
+        name: folio
+        schema:
+          type: integer
+        description: Folio de la orden.
+        required: true
+      tags:
+      - ordenes
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TerminarRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/TerminarRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrdenDetalle'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorValidacion'
+          description: 'Datos inválidos: `VALIDACION`, con `errores` por campo.'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin sesión o sesión vencida: `SESION_EXPIRADA`.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin permiso: `SIN_PERMISO`. En escrituras, si falta o caducó
+            el token CSRF: `TOKEN_SEGURIDAD_INVALIDO`.'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'No existe o no es del usuario: `NO_ENCONTRADO`.'
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Choca con el estado actual: `CONFLICTO`. Si la orden no está
+            en el estado de origen de la transición (tabla 9.1).'
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDemasiadasSolicitudes'
+          description: 'Demasiadas peticiones: `DEMASIADAS_SOLICITUDES`, con `reintentarEn`.'
+      x-permiso: ordenes:terminar
+  /api/reportes/fallas-frecuentes/:
+    get:
+      operationId: reportes_fallas_frecuentes_retrieve
+      description: |-
+        **Permiso:** `reportes:ver`.
+
+        Conteo por categoría de falla y tipo de equipo. Con `formato=xlsx` o `formato=pdf` responde el archivo con `Content-Disposition: attachment; filename="tecnofix-<reporte>-<periodo>.<ext>"` y deja `reporte_exportado` en la auditoría.
+      summary: Fallas frecuentes
+      parameters:
+      - in: query
+        name: desde
+        schema:
+          type: string
+          format: date
+        description: Por defecto, el primer día del mes actual.
+      - in: query
+        name: formato
+        schema:
+          type: string
+          enum:
+          - json
+          - pdf
+          - xlsx
+        description: '`json` (por defecto), `xlsx` o `pdf`.'
+      - in: query
+        name: hasta
+        schema:
+          type: string
+          format: date
+        description: Por defecto, hoy. No anterior a `desde`; rango máximo de 366
+          días.
+      tags:
+      - reportes
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReporteFallasFrecuentes'
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: string
+                format: binary
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorValidacion'
+          description: 'Datos inválidos: `VALIDACION`, con `errores` por campo. Si
+            `hasta` es anterior a `desde` o el rango pasa de 366 días.'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin sesión o sesión vencida: `SESION_EXPIRADA`.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin permiso: `SIN_PERMISO`. En escrituras, si falta o caducó
+            el token CSRF: `TOKEN_SEGURIDAD_INVALIDO`.'
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDemasiadasSolicitudes'
+          description: 'Demasiadas peticiones: `DEMASIADAS_SOLICITUDES`, con `reintentarEn`.'
+      x-permiso: reportes:ver
+  /api/reportes/ingresos/:
+    get:
+      operationId: reportes_ingresos_retrieve
+      description: |-
+        **Permiso:** `reportes:ver`.
+
+        Suma de `costoFinal` de órdenes entregadas y devueltas: por día, por método de pago y separando reparaciones (entregadas) de diagnósticos (devueltas). Con `formato=xlsx` o `formato=pdf` responde el archivo con `Content-Disposition: attachment; filename="tecnofix-<reporte>-<periodo>.<ext>"` y deja `reporte_exportado` en la auditoría.
+      summary: Ingresos
+      parameters:
+      - in: query
+        name: desde
+        schema:
+          type: string
+          format: date
+        description: Por defecto, el primer día del mes actual.
+      - in: query
+        name: formato
+        schema:
+          type: string
+          enum:
+          - json
+          - pdf
+          - xlsx
+        description: '`json` (por defecto), `xlsx` o `pdf`.'
+      - in: query
+        name: hasta
+        schema:
+          type: string
+          format: date
+        description: Por defecto, hoy. No anterior a `desde`; rango máximo de 366
+          días.
+      tags:
+      - reportes
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReporteIngresos'
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: string
+                format: binary
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorValidacion'
+          description: 'Datos inválidos: `VALIDACION`, con `errores` por campo. Si
+            `hasta` es anterior a `desde` o el rango pasa de 366 días.'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin sesión o sesión vencida: `SESION_EXPIRADA`.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin permiso: `SIN_PERMISO`. En escrituras, si falta o caducó
+            el token CSRF: `TOKEN_SEGURIDAD_INVALIDO`.'
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDemasiadasSolicitudes'
+          description: 'Demasiadas peticiones: `DEMASIADAS_SOLICITUDES`, con `reintentarEn`.'
+      x-permiso: reportes:ver
+  /api/reportes/ordenes-por-tecnico/:
+    get:
+      operationId: reportes_ordenes_por_tecnico_retrieve
+      description: |-
+        **Permiso:** `reportes:ver`.
+
+        Por técnico: órdenes recibidas, terminadas, entregadas y abiertas. Con `formato=xlsx` o `formato=pdf` responde el archivo con `Content-Disposition: attachment; filename="tecnofix-<reporte>-<periodo>.<ext>"` y deja `reporte_exportado` en la auditoría.
+      summary: Órdenes por técnico
+      parameters:
+      - in: query
+        name: desde
+        schema:
+          type: string
+          format: date
+        description: Por defecto, el primer día del mes actual.
+      - in: query
+        name: formato
+        schema:
+          type: string
+          enum:
+          - json
+          - pdf
+          - xlsx
+        description: '`json` (por defecto), `xlsx` o `pdf`.'
+      - in: query
+        name: hasta
+        schema:
+          type: string
+          format: date
+        description: Por defecto, hoy. No anterior a `desde`; rango máximo de 366
+          días.
+      tags:
+      - reportes
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReporteOrdenesPorTecnico'
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: string
+                format: binary
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorValidacion'
+          description: 'Datos inválidos: `VALIDACION`, con `errores` por campo. Si
+            `hasta` es anterior a `desde` o el rango pasa de 366 días.'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin sesión o sesión vencida: `SESION_EXPIRADA`.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin permiso: `SIN_PERMISO`. En escrituras, si falta o caducó
+            el token CSRF: `TOKEN_SEGURIDAD_INVALIDO`.'
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDemasiadasSolicitudes'
+          description: 'Demasiadas peticiones: `DEMASIADAS_SOLICITUDES`, con `reintentarEn`.'
+      x-permiso: reportes:ver
+  /api/reportes/tiempo-promedio/:
+    get:
+      operationId: reportes_tiempo_promedio_retrieve
+      description: |-
+        **Permiso:** `reportes:ver`.
+
+        Días promedio de recepción a entrega de órdenes entregadas, por tipo de equipo y por técnico. Con `formato=xlsx` o `formato=pdf` responde el archivo con `Content-Disposition: attachment; filename="tecnofix-<reporte>-<periodo>.<ext>"` y deja `reporte_exportado` en la auditoría.
+      summary: Tiempo promedio de reparación
+      parameters:
+      - in: query
+        name: desde
+        schema:
+          type: string
+          format: date
+        description: Por defecto, el primer día del mes actual.
+      - in: query
+        name: formato
+        schema:
+          type: string
+          enum:
+          - json
+          - pdf
+          - xlsx
+        description: '`json` (por defecto), `xlsx` o `pdf`.'
+      - in: query
+        name: hasta
+        schema:
+          type: string
+          format: date
+        description: Por defecto, hoy. No anterior a `desde`; rango máximo de 366
+          días.
+      tags:
+      - reportes
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReporteTiempoPromedio'
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: string
+                format: binary
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorValidacion'
+          description: 'Datos inválidos: `VALIDACION`, con `errores` por campo. Si
+            `hasta` es anterior a `desde` o el rango pasa de 366 días.'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin sesión o sesión vencida: `SESION_EXPIRADA`.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin permiso: `SIN_PERMISO`. En escrituras, si falta o caducó
+            el token CSRF: `TOKEN_SEGURIDAD_INVALIDO`.'
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDemasiadasSolicitudes'
+          description: 'Demasiadas peticiones: `DEMASIADAS_SOLICITUDES`, con `reintentarEn`.'
+      x-permiso: reportes:ver
+  /api/salud/:
+    get:
+      operationId: salud_retrieve
+      description: Público y sin límite de peticiones. Lo usa el healthcheck del compose.
+        No revela versiones, rutas ni configuración.
+      summary: Salud del servicio
+      tags:
+      - salud
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Salud'
+          description: El servicio y la base responden.
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Salud'
+          description: La base de datos no responde.
+      x-permiso: publico
+  /api/servicios/:
+    get:
+      operationId: servicios_list
+      description: |-
+        **Permiso:** `catalogo:ver`.
+
+        Los técnicos solo reciben los servicios activos.
+      summary: Listar servicios del catálogo
+      parameters:
+      - in: query
+        name: activo
+        schema:
+          type: boolean
+        description: Solo activos o inactivos.
+      - in: query
+        name: orden
+        schema:
+          type: string
+          enum:
+          - -nombre
+          - -precioManoObra
+          - -precioRefaccion
+          - -tipoEquipo
+          - nombre
+          - precioManoObra
+          - precioRefaccion
+          - tipoEquipo
+        description: Campo de orden; con `-` delante es descendente. Por defecto,
+          `nombre`.
+      - name: pagina
+        required: false
+        in: query
+        description: Un número de página dentro del conjunto de resultados paginado.
+        schema:
+          type: integer
+      - name: porPagina
+        required: false
+        in: query
+        description: Número de resultados a devolver por página.
+        schema:
+          type: integer
+      - in: query
+        name: q
+        schema:
+          type: string
+        description: Busca en el nombre.
+      - in: query
+        name: tipoEquipo
+        schema:
+          type: string
+          enum:
+          - celular
+          - laptop
+          - tablet
+        description: Tipo de equipo.
+      tags:
+      - servicios
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedServicioList'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin sesión o sesión vencida: `SESION_EXPIRADA`.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin permiso: `SIN_PERMISO`. En escrituras, si falta o caducó
+            el token CSRF: `TOKEN_SEGURIDAD_INVALIDO`.'
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDemasiadasSolicitudes'
+          description: 'Demasiadas peticiones: `DEMASIADAS_SOLICITUDES`, con `reintentarEn`.'
+      x-permiso: catalogo:ver
+    post:
+      operationId: servicios_create
+      description: '**Permiso:** `catalogo:crear`.'
+      summary: Crear un servicio
+      tags:
+      - servicios
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ServicioRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ServicioRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Servicio'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorValidacion'
+          description: 'Datos inválidos: `VALIDACION`, con `errores` por campo.'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin sesión o sesión vencida: `SESION_EXPIRADA`.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin permiso: `SIN_PERMISO`. En escrituras, si falta o caducó
+            el token CSRF: `TOKEN_SEGURIDAD_INVALIDO`.'
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDemasiadasSolicitudes'
+          description: 'Demasiadas peticiones: `DEMASIADAS_SOLICITUDES`, con `reintentarEn`.'
+      x-permiso: catalogo:crear
+  /api/servicios/{id}/:
+    get:
+      operationId: servicios_retrieve
+      description: '**Permiso:** `catalogo:ver`.'
+      summary: Ver un servicio
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - servicios
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Servicio'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin sesión o sesión vencida: `SESION_EXPIRADA`.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin permiso: `SIN_PERMISO`. En escrituras, si falta o caducó
+            el token CSRF: `TOKEN_SEGURIDAD_INVALIDO`.'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'No existe o no es del usuario: `NO_ENCONTRADO`.'
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDemasiadasSolicitudes'
+          description: 'Demasiadas peticiones: `DEMASIADAS_SOLICITUDES`, con `reintentarEn`.'
+      x-permiso: catalogo:ver
+    put:
+      operationId: servicios_update
+      description: |-
+        **Permiso:** `catalogo:editar`.
+
+        Un cambio de precio deja `precio_cambiado` en la auditoría.
+      summary: Reemplazar un servicio
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - servicios
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ServicioRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ServicioRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Servicio'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorValidacion'
+          description: 'Datos inválidos: `VALIDACION`, con `errores` por campo.'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin sesión o sesión vencida: `SESION_EXPIRADA`.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin permiso: `SIN_PERMISO`. En escrituras, si falta o caducó
+            el token CSRF: `TOKEN_SEGURIDAD_INVALIDO`.'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'No existe o no es del usuario: `NO_ENCONTRADO`.'
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDemasiadasSolicitudes'
+          description: 'Demasiadas peticiones: `DEMASIADAS_SOLICITUDES`, con `reintentarEn`.'
+      x-permiso: catalogo:editar
+    patch:
+      operationId: servicios_partial_update
+      description: |-
+        **Permiso:** `catalogo:editar`.
+
+        Un cambio de precio deja `precio_cambiado` en la auditoría.
+      summary: Editar un servicio
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - servicios
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedServicioRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedServicioRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Servicio'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorValidacion'
+          description: 'Datos inválidos: `VALIDACION`, con `errores` por campo.'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin sesión o sesión vencida: `SESION_EXPIRADA`.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin permiso: `SIN_PERMISO`. En escrituras, si falta o caducó
+            el token CSRF: `TOKEN_SEGURIDAD_INVALIDO`.'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'No existe o no es del usuario: `NO_ENCONTRADO`.'
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDemasiadasSolicitudes'
+          description: 'Demasiadas peticiones: `DEMASIADAS_SOLICITUDES`, con `reintentarEn`.'
+      x-permiso: catalogo:editar
+  /api/servicios/{id}/activar/:
+    post:
+      operationId: servicios_activar_create
+      description: |-
+        **Permiso:** `catalogo:editar`.
+
+        Deja `servicio_activado` en la auditoría.
+      summary: Activar un servicio
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - servicios
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Servicio'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin sesión o sesión vencida: `SESION_EXPIRADA`.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin permiso: `SIN_PERMISO`. En escrituras, si falta o caducó
+            el token CSRF: `TOKEN_SEGURIDAD_INVALIDO`.'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'No existe o no es del usuario: `NO_ENCONTRADO`.'
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDemasiadasSolicitudes'
+          description: 'Demasiadas peticiones: `DEMASIADAS_SOLICITUDES`, con `reintentarEn`.'
+      x-permiso: catalogo:editar
+  /api/servicios/{id}/desactivar/:
+    post:
+      operationId: servicios_desactivar_create
+      description: |-
+        **Permiso:** `catalogo:editar`.
+
+        Los servicios no se borran: se desactivan. Deja `servicio_desactivado` en la auditoría.
+      summary: Desactivar un servicio
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - servicios
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Servicio'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin sesión o sesión vencida: `SESION_EXPIRADA`.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin permiso: `SIN_PERMISO`. En escrituras, si falta o caducó
+            el token CSRF: `TOKEN_SEGURIDAD_INVALIDO`.'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'No existe o no es del usuario: `NO_ENCONTRADO`.'
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDemasiadasSolicitudes'
+          description: 'Demasiadas peticiones: `DEMASIADAS_SOLICITUDES`, con `reintentarEn`.'
+      x-permiso: catalogo:editar
+  /api/tecnicos/:
+    get:
+      operationId: tecnicos_list
+      description: |-
+        **Permiso:** `tecnicos:ver`.
+
+        Solo técnicos activos, con sus órdenes abiertas contadas en una sola consulta.
+      summary: Listar técnicos activos para asignar
+      parameters:
+      - name: pagina
+        required: false
+        in: query
+        description: Un número de página dentro del conjunto de resultados paginado.
+        schema:
+          type: integer
+      - name: porPagina
+        required: false
+        in: query
+        description: Número de resultados a devolver por página.
+        schema:
+          type: integer
+      tags:
+      - usuarios
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedTecnicoList'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin sesión o sesión vencida: `SESION_EXPIRADA`.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin permiso: `SIN_PERMISO`. En escrituras, si falta o caducó
+            el token CSRF: `TOKEN_SEGURIDAD_INVALIDO`.'
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDemasiadasSolicitudes'
+          description: 'Demasiadas peticiones: `DEMASIADAS_SOLICITUDES`, con `reintentarEn`.'
+      x-permiso: tecnicos:ver
+  /api/usuarios/:
+    get:
+      operationId: usuarios_list
+      description: '**Permiso:** `usuarios:ver`.'
+      summary: Listar usuarios
+      parameters:
+      - in: query
+        name: activo
+        schema:
+          type: boolean
+        description: Solo activos o inactivos.
+      - in: query
+        name: orden
+        schema:
+          type: string
+          enum:
+          - -nombre
+          - -rol
+          - -usuario
+          - nombre
+          - rol
+          - usuario
+        description: Campo de orden; con `-` delante es descendente.
+      - name: pagina
+        required: false
+        in: query
+        description: Un número de página dentro del conjunto de resultados paginado.
+        schema:
+          type: integer
+      - name: porPagina
+        required: false
+        in: query
+        description: Número de resultados a devolver por página.
+        schema:
+          type: integer
+      - in: query
+        name: q
+        schema:
+          type: string
+        description: Busca en nombre, usuario y correo.
+      - in: query
+        name: rol
+        schema:
+          type: string
+          enum:
+          - administrador
+          - cliente
+          - recepcionista
+          - tecnico
+        description: Rol.
+      tags:
+      - usuarios
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedUsuarioList'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin sesión o sesión vencida: `SESION_EXPIRADA`.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin permiso: `SIN_PERMISO`. En escrituras, si falta o caducó
+            el token CSRF: `TOKEN_SEGURIDAD_INVALIDO`.'
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDemasiadasSolicitudes'
+          description: 'Demasiadas peticiones: `DEMASIADAS_SOLICITUDES`, con `reintentarEn`.'
+      x-permiso: usuarios:ver
+    post:
+      operationId: usuarios_create
+      description: |-
+        **Permiso:** `usuarios:crear`.
+
+        La contraseña inicial pasa por los validadores de Django y nunca se devuelve.
+      summary: Crear un usuario
+      tags:
+      - usuarios
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UsuarioCrearRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/UsuarioCrearRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Usuario'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorValidacion'
+          description: 'Datos inválidos: `VALIDACION`, con `errores` por campo.'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin sesión o sesión vencida: `SESION_EXPIRADA`.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin permiso: `SIN_PERMISO`. En escrituras, si falta o caducó
+            el token CSRF: `TOKEN_SEGURIDAD_INVALIDO`.'
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDemasiadasSolicitudes'
+          description: 'Demasiadas peticiones: `DEMASIADAS_SOLICITUDES`, con `reintentarEn`.'
+      x-permiso: usuarios:crear
+  /api/usuarios/{id}/:
+    get:
+      operationId: usuarios_retrieve
+      description: '**Permiso:** `usuarios:ver`.'
+      summary: Ver un usuario
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - usuarios
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Usuario'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin sesión o sesión vencida: `SESION_EXPIRADA`.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin permiso: `SIN_PERMISO`. En escrituras, si falta o caducó
+            el token CSRF: `TOKEN_SEGURIDAD_INVALIDO`.'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'No existe o no es del usuario: `NO_ENCONTRADO`.'
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDemasiadasSolicitudes'
+          description: 'Demasiadas peticiones: `DEMASIADAS_SOLICITUDES`, con `reintentarEn`.'
+      x-permiso: usuarios:ver
+    patch:
+      operationId: usuarios_partial_update
+      description: |-
+        **Permiso:** `usuarios:editar`.
+
+        Nunca cambia `usuario` ni `contrasena`.
+      summary: Editar un usuario
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - usuarios
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedUsuarioEditarRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedUsuarioEditarRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Usuario'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorValidacion'
+          description: 'Datos inválidos: `VALIDACION`, con `errores` por campo.'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin sesión o sesión vencida: `SESION_EXPIRADA`.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin permiso: `SIN_PERMISO`. En escrituras, si falta o caducó
+            el token CSRF: `TOKEN_SEGURIDAD_INVALIDO`.'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'No existe o no es del usuario: `NO_ENCONTRADO`.'
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDemasiadasSolicitudes'
+          description: 'Demasiadas peticiones: `DEMASIADAS_SOLICITUDES`, con `reintentarEn`.'
+      x-permiso: usuarios:editar
+  /api/usuarios/{id}/activar/:
+    post:
+      operationId: usuarios_activar_create
+      description: '**Permiso:** `usuarios:editar`.'
+      summary: Activar un usuario
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - usuarios
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Usuario'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin sesión o sesión vencida: `SESION_EXPIRADA`.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin permiso: `SIN_PERMISO`. En escrituras, si falta o caducó
+            el token CSRF: `TOKEN_SEGURIDAD_INVALIDO`.'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'No existe o no es del usuario: `NO_ENCONTRADO`.'
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDemasiadasSolicitudes'
+          description: 'Demasiadas peticiones: `DEMASIADAS_SOLICITUDES`, con `reintentarEn`.'
+      x-permiso: usuarios:editar
+  /api/usuarios/{id}/desactivar/:
+    post:
+      operationId: usuarios_desactivar_create
+      description: |-
+        **Permiso:** `usuarios:editar`.
+
+        409 si el administrador intenta desactivarse a sí mismo.
+      summary: Desactivar un usuario
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - usuarios
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Usuario'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin sesión o sesión vencida: `SESION_EXPIRADA`.'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Sin permiso: `SIN_PERMISO`. En escrituras, si falta o caducó
+            el token CSRF: `TOKEN_SEGURIDAD_INVALIDO`.'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'No existe o no es del usuario: `NO_ENCONTRADO`.'
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Choca con el estado actual: `CONFLICTO`. Si es el propio usuario.'
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDemasiadasSolicitudes'
+          description: 'Demasiadas peticiones: `DEMASIADAS_SOLICITUDES`, con `reintentarEn`.'
+      x-permiso: usuarios:editar
+components:
+  schemas:
+    Accesorio:
+      type: object
+      properties:
+        id:
+          type: integer
+        nombre:
+          type: string
+      required:
+      - id
+      - nombre
+    AccionEnum:
+      enum:
+      - login_correcto
+      - login_fallido
+      - cuenta_bloqueada
+      - logout
+      - recuperacion_solicitada
+      - contrasena_cambiada
+      - usuario_creado
+      - usuario_editado
+      - usuario_activado
+      - usuario_desactivado
+      - precio_cambiado
+      - servicio_activado
+      - servicio_desactivado
+      - reporte_exportado
+      type: string
+      description: |-
+        * `login_correcto` - Inicio de sesión correcto
+        * `login_fallido` - Inicio de sesión fallido
+        * `cuenta_bloqueada` - Cuenta bloqueada
+        * `logout` - Cierre de sesión
+        * `recuperacion_solicitada` - Recuperación de contraseña solicitada
+        * `contrasena_cambiada` - Contraseña cambiada
+        * `usuario_creado` - Usuario creado
+        * `usuario_editado` - Usuario editado
+        * `usuario_activado` - Usuario activado
+        * `usuario_desactivado` - Usuario desactivado
+        * `precio_cambiado` - Precio cambiado
+        * `servicio_activado` - Servicio activado
+        * `servicio_desactivado` - Servicio desactivado
+        * `reporte_exportado` - Reporte exportado
+    AccionesPermitidasEnum:
+      enum:
+      - editar
+      - iniciarDiagnostico
+      - cotizar
+      - aprobar
+      - rechazar
+      - terminar
+      - entregar
+      - marcarSinReparacion
+      - devolver
+      - calificar
+      - registrarGarantia
+      - subirEvidencia
+      type: string
+      description: |-
+        * `editar` - editar
+        * `iniciarDiagnostico` - iniciarDiagnostico
+        * `cotizar` - cotizar
+        * `aprobar` - aprobar
+        * `rechazar` - rechazar
+        * `terminar` - terminar
+        * `entregar` - entregar
+        * `marcarSinReparacion` - marcarSinReparacion
+        * `devolver` - devolver
+        * `calificar` - calificar
+        * `registrarGarantia` - registrarGarantia
+        * `subirEvidencia` - subirEvidencia
+    Actividad:
+      type: object
+      properties:
+        folio:
+          type: integer
+        estadoNuevo:
+          $ref: '#/components/schemas/EstadoOrdenEnum'
+        usuario:
+          type: string
+          description: Nombre completo de quien hizo el cambio.
+        fecha:
+          type: string
+          format: date-time
+      required:
+      - estadoNuevo
+      - fecha
+      - folio
+      - usuario
+    BaseDatosEnum:
+      enum:
+      - ok
+      - error
+      type: string
+      description: |-
+        * `ok` - ok
+        * `error` - error
+    Calificacion:
+      type: object
+      properties:
+        puntuacion:
+          type: integer
+          maximum: 5
+          minimum: 1
+        comentario:
+          type: string
+          maxLength: 500
+        fecha:
+          type: string
+          format: date-time
+      required:
+      - comentario
+      - fecha
+      - puntuacion
+    CalificarRequest:
+      type: object
+      properties:
+        puntuacion:
+          type: integer
+          maximum: 5
+          minimum: 1
+        comentario:
+          type: string
+          maxLength: 500
+      required:
+      - puntuacion
+    CategoriaFallaEnum:
+      enum:
+      - pantalla
+      - bateria
+      - carga
+      - software
+      - teclado
+      - humedad
+      - audio
+      - camara
+      - otro
+      type: string
+      description: |-
+        * `pantalla` - Pantalla
+        * `bateria` - Batería
+        * `carga` - Carga
+        * `software` - Software
+        * `teclado` - Teclado
+        * `humedad` - Humedad
+        * `audio` - Audio
+        * `camara` - Cámara
+        * `otro` - Otro
+    Cliente:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        nombreCompleto:
+          type: string
+          pattern: ^[A-Za-z\u00c1\u00c9\u00cd\u00d3\u00da\u00dc\u00d1\u00e1\u00e9\u00ed\u00f3\u00fa\u00fc\u00f1
+            .']+$
+          maxLength: 120
+          minLength: 3
+        telefono:
+          type: string
+          description: 10 dígitos.
+          pattern: ^\d{10}$
+          maxLength: 10
+          minLength: 10
+        correo:
+          type: string
+          format: email
+          nullable: true
+          description: Opcional; único si existe.
+          maxLength: 254
+          minLength: 5
+        direccion:
+          type: string
+          maxLength: 250
+        fechaRegistro:
+          type: string
+          format: date-time
+          readOnly: true
+        numeroEquipos:
+          type: integer
+          readOnly: true
+        tieneCuenta:
+          type: boolean
+          readOnly: true
+          description: Si tiene usuario para entrar al portal.
+      required:
+      - fechaRegistro
+      - id
+      - nombreCompleto
+      - numeroEquipos
+      - telefono
+      - tieneCuenta
+    ClienteDeOrden:
+      type: object
+      properties:
+        id:
+          type: integer
+        nombreCompleto:
+          type: string
+      required:
+      - id
+      - nombreCompleto
+    ClienteDeOrdenDetalle:
+      type: object
+      properties:
+        id:
+          type: integer
+        nombreCompleto:
+          type: string
+        telefono:
+          type: string
+      required:
+      - id
+      - nombreCompleto
+      - telefono
+    ClienteRequest:
+      type: object
+      properties:
+        nombreCompleto:
+          type: string
+          minLength: 3
+          pattern: ^[A-Za-z\u00c1\u00c9\u00cd\u00d3\u00da\u00dc\u00d1\u00e1\u00e9\u00ed\u00f3\u00fa\u00fc\u00f1
+            .']+$
+          maxLength: 120
+        telefono:
+          type: string
+          minLength: 10
+          description: 10 dígitos.
+          pattern: ^\d{10}$
+          maxLength: 10
+        correo:
+          type: string
+          format: email
+          nullable: true
+          minLength: 5
+          description: Opcional; único si existe.
+          maxLength: 254
+        direccion:
+          type: string
+          maxLength: 250
+      required:
+      - nombreCompleto
+      - telefono
+    ClienteResumen:
+      type: object
+      properties:
+        id:
+          type: integer
+        nombreCompleto:
+          type: string
+      required:
+      - id
+      - nombreCompleto
+    CobroRequest:
+      type: object
+      properties:
+        metodoPago:
+          $ref: '#/components/schemas/MetodoPagoEnum'
+      required:
+      - metodoPago
+    CodigoEnum:
+      enum:
+      - VALIDACION
+      - CREDENCIALES_INVALIDAS
+      - SESION_EXPIRADA
+      - SIN_PERMISO
+      - TOKEN_SEGURIDAD_INVALIDO
+      - NO_ENCONTRADO
+      - CONFLICTO
+      - DEMASIADAS_SOLICITUDES
+      - DESCONOCIDO
+      type: string
+      description: |-
+        * `VALIDACION` - VALIDACION
+        * `CREDENCIALES_INVALIDAS` - CREDENCIALES_INVALIDAS
+        * `SESION_EXPIRADA` - SESION_EXPIRADA
+        * `SIN_PERMISO` - SIN_PERMISO
+        * `TOKEN_SEGURIDAD_INVALIDO` - TOKEN_SEGURIDAD_INVALIDO
+        * `NO_ENCONTRADO` - NO_ENCONTRADO
+        * `CONFLICTO` - CONFLICTO
+        * `DEMASIADAS_SOLICITUDES` - DEMASIADAS_SOLICITUDES
+        * `DESCONOCIDO` - DESCONOCIDO
+    ComentarioOpcionalRequest:
+      type: object
+      properties:
+        comentario:
+          type: string
+          maxLength: 500
+    ConfirmarRecuperacionRequest:
+      type: object
+      properties:
+        uid:
+          type: string
+          minLength: 1
+        token:
+          type: string
+          minLength: 1
+        contrasena:
+          type: string
+          writeOnly: true
+          minLength: 8
+          maxLength: 128
+        confirmarContrasena:
+          type: string
+          writeOnly: true
+          minLength: 8
+          maxLength: 128
+      required:
+      - confirmarContrasena
+      - contrasena
+      - token
+      - uid
+    Cotizacion:
+      type: object
+      properties:
+        servicio:
+          allOf:
+          - $ref: '#/components/schemas/ServicioResumen'
+          nullable: true
+        costoRefaccion:
+          type: number
+          format: double
+          maximum: 100000
+          minimum: 0
+        costoManoObra:
+          type: number
+          format: double
+          maximum: 100000
+          minimum: 0
+        cargoDiagnostico:
+          type: number
+          format: double
+          maximum: 100000
+          minimum: 0
+        total:
+          type: number
+          format: double
+          maximum: 100000
+          minimum: 0
+          description: Lo calcula el backend.
+        aprobada:
+          type: boolean
+          nullable: true
+          description: '`null` = pendiente de respuesta del cliente.'
+        fechaCreacion:
+          type: string
+          format: date-time
+        fechaRespuesta:
+          type: string
+          format: date-time
+          nullable: true
+      required:
+      - aprobada
+      - cargoDiagnostico
+      - costoManoObra
+      - costoRefaccion
+      - fechaCreacion
+      - fechaRespuesta
+      - servicio
+      - total
+    CotizarRequest:
+      type: object
+      properties:
+        diagnosticoTecnico:
+          type: string
+          minLength: 10
+          maxLength: 1000
+        servicio:
+          type: integer
+          nullable: true
+          description: '`id` de un servicio activo del tipo de equipo de la orden.'
+        costoRefaccion:
+          type: number
+          format: double
+          maximum: 100000
+          minimum: 0
+        costoManoObra:
+          type: number
+          format: double
+          maximum: 100000
+          minimum: 0
+        cargoDiagnostico:
+          type: number
+          format: double
+          maximum: 100000
+          minimum: 0
+          description: En una orden de garantía siempre es 0.
+      required:
+      - cargoDiagnostico
+      - costoManoObra
+      - costoRefaccion
+      - diagnosticoTecnico
+    CredencialesRequest:
+      type: object
+      properties:
+        usuario:
+          type: string
+          minLength: 3
+          description: Nombre de usuario o correo.
+          maxLength: 150
+        contrasena:
+          type: string
+          writeOnly: true
+          minLength: 1
+          maxLength: 128
+      required:
+      - contrasena
+      - usuario
+    Equipo:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        cliente:
+          allOf:
+          - $ref: '#/components/schemas/ClienteResumen'
+          readOnly: true
+        tipo:
+          $ref: '#/components/schemas/TipoEquipoEnum'
+        marca:
+          type: string
+          maxLength: 50
+          minLength: 2
+        modelo:
+          type: string
+          maxLength: 80
+          minLength: 1
+        numeroSerie:
+          type: string
+          description: Único; se guarda en mayúsculas.
+          pattern: ^[A-Za-z0-9-]+$
+          maxLength: 60
+          minLength: 4
+        color:
+          type: string
+          maxLength: 30
+        numeroOrdenes:
+          type: integer
+          readOnly: true
+      required:
+      - cliente
+      - id
+      - marca
+      - modelo
+      - numeroOrdenes
+      - numeroSerie
+      - tipo
+    EquipoDeOrden:
+      type: object
+      properties:
+        id:
+          type: integer
+        tipo:
+          $ref: '#/components/schemas/TipoEquipoEnum'
+        marca:
+          type: string
+        modelo:
+          type: string
+      required:
+      - id
+      - marca
+      - modelo
+      - tipo
+    EquipoDeOrdenDetalle:
+      type: object
+      properties:
+        id:
+          type: integer
+        tipo:
+          $ref: '#/components/schemas/TipoEquipoEnum'
+        marca:
+          type: string
+        modelo:
+          type: string
+        numeroSerie:
+          type: string
+        color:
+          type: string
+      required:
+      - color
+      - id
+      - marca
+      - modelo
+      - numeroSerie
+      - tipo
+    EquipoEscrituraRequest:
+      type: object
+      properties:
+        cliente:
+          type: integer
+          description: '`id` de un cliente existente.'
+        tipo:
+          $ref: '#/components/schemas/TipoEquipoEnum'
+        marca:
+          type: string
+          minLength: 2
+          maxLength: 50
+        modelo:
+          type: string
+          minLength: 1
+          maxLength: 80
+        numeroSerie:
+          type: string
+          minLength: 4
+          description: Único; se guarda en mayúsculas.
+          pattern: ^[A-Za-z0-9-]+$
+          maxLength: 60
+        color:
+          type: string
+          maxLength: 30
+      required:
+      - cliente
+      - marca
+      - modelo
+      - numeroSerie
+      - tipo
+    Error:
+      type: object
+      properties:
+        mensaje:
+          type: string
+          description: Apto para mostrarse al usuario, en español.
+        codigo:
+          $ref: '#/components/schemas/CodigoEnum'
+      required:
+      - codigo
+      - mensaje
+    ErrorDemasiadasSolicitudes:
+      type: object
+      properties:
+        mensaje:
+          type: string
+          description: Apto para mostrarse al usuario, en español.
+        codigo:
+          $ref: '#/components/schemas/CodigoEnum'
+        reintentarEn:
+          type: integer
+          description: Segundos que faltan para reintentar.
+      required:
+      - codigo
+      - mensaje
+      - reintentarEn
+    ErrorValidacion:
+      type: object
+      properties:
+        mensaje:
+          type: string
+          description: Apto para mostrarse al usuario, en español.
+        codigo:
+          $ref: '#/components/schemas/CodigoEnum'
+        errores:
+          type: object
+          additionalProperties:
+            type: string
+          description: Un mensaje por campo (el primero), con la clave en camelCase.
+            Lo que no es de un campo va en `general`.
+      required:
+      - codigo
+      - errores
+      - mensaje
+    EspecialidadEnum:
+      enum:
+      - celulares
+      - laptops_tablets
+      - general
+      type: string
+      description: |-
+        * `celulares` - Celulares
+        * `laptops_tablets` - Laptops y tablets
+        * `general` - General
+    EstadoOrdenEnum:
+      enum:
+      - recibido
+      - diagnostico
+      - revision
+      - arreglando
+      - terminado
+      - entregado
+      - rechazado
+      - devuelto
+      type: string
+      description: |-
+        * `recibido` - Recibido
+        * `diagnostico` - En diagnóstico
+        * `revision` - En revisión
+        * `arreglando` - Arreglando
+        * `terminado` - Terminado
+        * `entregado` - Entregado
+        * `rechazado` - Rechazado
+        * `devuelto` - Devuelto sin reparar
+    EventoBitacora:
+      type: object
+      properties:
+        id:
+          type: integer
+        estadoAnterior:
+          nullable: true
+          oneOf:
+          - $ref: '#/components/schemas/EstadoOrdenEnum'
+          - $ref: '#/components/schemas/NullEnum'
+        estadoNuevo:
+          $ref: '#/components/schemas/EstadoOrdenEnum'
+        usuario:
+          $ref: '#/components/schemas/Persona'
+        fecha:
+          type: string
+          format: date-time
+        comentario:
+          type: string
+        folio:
+          type: integer
+      required:
+      - comentario
+      - estadoAnterior
+      - estadoNuevo
+      - fecha
+      - folio
+      - id
+      - usuario
+    EventoHistorial:
+      type: object
+      properties:
+        id:
+          type: integer
+        estadoAnterior:
+          nullable: true
+          oneOf:
+          - $ref: '#/components/schemas/EstadoOrdenEnum'
+          - $ref: '#/components/schemas/NullEnum'
+        estadoNuevo:
+          $ref: '#/components/schemas/EstadoOrdenEnum'
+        usuario:
+          $ref: '#/components/schemas/Persona'
+        fecha:
+          type: string
+          format: date-time
+        comentario:
+          type: string
+      required:
+      - comentario
+      - estadoAnterior
+      - estadoNuevo
+      - fecha
+      - id
+      - usuario
+    Evidencia:
+      type: object
+      properties:
+        id:
+          type: integer
+        imagen:
+          type: string
+          format: uri
+          description: Dirección de la foto bajo /media/.
+        momento:
+          $ref: '#/components/schemas/MomentoEnum'
+        fecha:
+          type: string
+          format: date-time
+      required:
+      - fecha
+      - id
+      - imagen
+      - momento
+    EvidenciaSubirRequest:
+      type: object
+      properties:
+        imagen:
+          type: string
+          format: binary
+          description: JPG o PNG de máximo 5 MB.
+        momento:
+          $ref: '#/components/schemas/MomentoEnum'
+      required:
+      - imagen
+      - momento
+    FilaFallaFrecuente:
+      type: object
+      properties:
+        categoriaFalla:
+          $ref: '#/components/schemas/CategoriaFallaEnum'
+        tipoEquipo:
+          $ref: '#/components/schemas/TipoEquipoEnum'
+        total:
+          type: integer
+      required:
+      - categoriaFalla
+      - tipoEquipo
+      - total
+    FilaOrdenesPorTecnico:
+      type: object
+      properties:
+        tecnico:
+          $ref: '#/components/schemas/Persona'
+        recibidas:
+          type: integer
+        terminadas:
+          type: integer
+        entregadas:
+          type: integer
+        abiertas:
+          type: integer
+      required:
+      - abiertas
+      - entregadas
+      - recibidas
+      - tecnico
+      - terminadas
+    GarantiaRequest:
+      type: object
+      properties:
+        fallaReportada:
+          type: string
+          minLength: 10
+          maxLength: 500
+        categoriaFalla:
+          $ref: '#/components/schemas/CategoriaFallaEnum'
+      required:
+      - categoriaFalla
+      - fallaReportada
+    Indicador:
+      type: object
+      properties:
+        id:
+          type: string
+          description: 'Identificador del indicador: ordenesAbiertas, ingresos, tiempoPromedio,
+            calificacionPromedio, cotizacionesPendientes (administrador); listasParaEntregar,
+            cotizacionesPendientes, fechaVencida, recibidasHoy, cobradoHoy (recepcionista);
+            misAbiertas, misUrgentes, porDiagnosticar, enReparacion, terminadasEnPeriodo
+            (técnico).'
+        etiqueta:
+          type: string
+        valor:
+          type: number
+          format: double
+        unidad:
+          $ref: '#/components/schemas/UnidadEnum'
+        variacion:
+          type: number
+          format: double
+          nullable: true
+          description: Contra el periodo anterior de la misma duración (0.12 = +12
+            %).
+      required:
+      - etiqueta
+      - id
+      - unidad
+      - valor
+      - variacion
+    IngresoPorDia:
+      type: object
+      properties:
+        fecha:
+          type: string
+          format: date
+        reparaciones:
+          type: number
+          format: double
+          maximum: 1000000000000
+          minimum: -1000000000000
+          exclusiveMaximum: true
+          exclusiveMinimum: true
+          description: Órdenes entregadas ese día.
+        diagnosticos:
+          type: number
+          format: double
+          maximum: 1000000000000
+          minimum: -1000000000000
+          exclusiveMaximum: true
+          exclusiveMinimum: true
+          description: Órdenes devueltas ese día.
+        total:
+          type: number
+          format: double
+          maximum: 1000000000000
+          minimum: -1000000000000
+          exclusiveMaximum: true
+          exclusiveMinimum: true
+      required:
+      - diagnosticos
+      - fecha
+      - reparaciones
+      - total
+    IngresoPorMetodoPago:
+      type: object
+      properties:
+        metodoPago:
+          $ref: '#/components/schemas/MetodoPagoEnum'
+        valor:
+          type: number
+          format: double
+          maximum: 1000000000000
+          minimum: -1000000000000
+          exclusiveMaximum: true
+          exclusiveMinimum: true
+      required:
+      - metodoPago
+      - valor
+    MetodoPagoEnum:
+      enum:
+      - efectivo
+      - tarjeta
+      - transferencia
+      type: string
+      description: |-
+        * `efectivo` - Efectivo
+        * `tarjeta` - Tarjeta
+        * `transferencia` - Transferencia
+    MomentoEnum:
+      enum:
+      - recepcion
+      - entrega
+      type: string
+      description: |-
+        * `recepcion` - Recepción
+        * `entrega` - Entrega
+    NullEnum:
+      enum:
+      - null
+    OrdenCorta:
+      type: object
+      properties:
+        folio:
+          type: integer
+        estado:
+          $ref: '#/components/schemas/EstadoOrdenEnum'
+        estadoEtiqueta:
+          type: string
+        prioridad:
+          $ref: '#/components/schemas/PrioridadEnum'
+        cliente:
+          $ref: '#/components/schemas/ClienteDeOrden'
+        equipo:
+          $ref: '#/components/schemas/EquipoDeOrden'
+        tecnico:
+          allOf:
+          - $ref: '#/components/schemas/Persona'
+          nullable: true
+        fechaRecepcion:
+          type: string
+          format: date-time
+        fechaEntregaEstimada:
+          type: string
+          format: date
+      required:
+      - cliente
+      - equipo
+      - estado
+      - estadoEtiqueta
+      - fechaEntregaEstimada
+      - fechaRecepcion
+      - folio
+      - prioridad
+      - tecnico
+    OrdenCrearRequest:
+      type: object
+      properties:
+        equipo:
+          type: integer
+          description: '`id` del equipo.'
+        tecnico:
+          type: integer
+          nullable: true
+          description: '`id` de `/api/tecnicos/`; opcional.'
+        fallaReportada:
+          type: string
+          minLength: 10
+          maxLength: 500
+        categoriaFalla:
+          $ref: '#/components/schemas/CategoriaFallaEnum'
+        accesorios:
+          type: array
+          items:
+            type: integer
+          description: '`id` de los accesorios.'
+        otrosAccesorios:
+          type: string
+          maxLength: 200
+        prioridad:
+          allOf:
+          - $ref: '#/components/schemas/PrioridadEnum'
+          default: normal
+        fechaEntregaEstimada:
+          type: string
+          format: date
+          description: No anterior a hoy.
+      required:
+      - categoriaFalla
+      - equipo
+      - fallaReportada
+      - fechaEntregaEstimada
+    OrdenDetalle:
+      type: object
+      properties:
+        folio:
+          type: integer
+        estado:
+          $ref: '#/components/schemas/EstadoOrdenEnum'
+        estadoEtiqueta:
+          type: string
+        prioridad:
+          $ref: '#/components/schemas/PrioridadEnum'
+        categoriaFalla:
+          $ref: '#/components/schemas/CategoriaFallaEnum'
+        fallaReportada:
+          type: string
+        diagnosticoTecnico:
+          type: string
+        notasReparacion:
+          type: string
+        cliente:
+          $ref: '#/components/schemas/ClienteDeOrdenDetalle'
+        equipo:
+          $ref: '#/components/schemas/EquipoDeOrdenDetalle'
+        tecnico:
+          allOf:
+          - $ref: '#/components/schemas/Persona'
+          nullable: true
+        recibidaPor:
+          $ref: '#/components/schemas/Persona'
+        accesorios:
+          type: array
+          items:
+            $ref: '#/components/schemas/Accesorio'
+        otrosAccesorios:
+          type: string
+        fechaRecepcion:
+          type: string
+          format: date-time
+        fechaEntregaEstimada:
+          type: string
+          format: date
+        fechaEntrega:
+          type: string
+          format: date-time
+          nullable: true
+        cotizacion:
+          allOf:
+          - $ref: '#/components/schemas/Cotizacion'
+          nullable: true
+        costoFinal:
+          type: number
+          format: double
+          maximum: 100000
+          minimum: 0
+          nullable: true
+        metodoPago:
+          nullable: true
+          oneOf:
+          - $ref: '#/components/schemas/MetodoPagoEnum'
+          - $ref: '#/components/schemas/NullEnum'
+        garantiaDias:
+          type: integer
+        enGarantia:
+          type: boolean
+        esDeGarantia:
+          type: boolean
+        ordenOriginal:
+          type: integer
+          nullable: true
+          description: Folio de la orden original (órdenes de garantía).
+        calificacion:
+          allOf:
+          - $ref: '#/components/schemas/Calificacion'
+          nullable: true
+        accionesPermitidas:
+          type: array
+          items:
+            $ref: '#/components/schemas/AccionesPermitidasEnum'
+          description: Acciones que el usuario actual puede hacer sobre la orden (5.5).
+      required:
+      - accesorios
+      - accionesPermitidas
+      - calificacion
+      - categoriaFalla
+      - cliente
+      - costoFinal
+      - cotizacion
+      - diagnosticoTecnico
+      - enGarantia
+      - equipo
+      - esDeGarantia
+      - estado
+      - estadoEtiqueta
+      - fallaReportada
+      - fechaEntrega
+      - fechaEntregaEstimada
+      - fechaRecepcion
+      - folio
+      - garantiaDias
+      - metodoPago
+      - notasReparacion
+      - ordenOriginal
+      - otrosAccesorios
+      - prioridad
+      - recibidaPor
+      - tecnico
+    PaginatedClienteList:
+      type: object
+      required:
+      - items
+      - total
+      - pagina
+      - porPagina
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Cliente'
+        total:
+          type: integer
+        pagina:
+          type: integer
+        porPagina:
+          type: integer
+    PaginatedEquipoList:
+      type: object
+      required:
+      - items
+      - total
+      - pagina
+      - porPagina
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Equipo'
+        total:
+          type: integer
+        pagina:
+          type: integer
+        porPagina:
+          type: integer
+    PaginatedEventoBitacoraList:
+      type: object
+      required:
+      - items
+      - total
+      - pagina
+      - porPagina
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/EventoBitacora'
+        total:
+          type: integer
+        pagina:
+          type: integer
+        porPagina:
+          type: integer
+    PaginatedEventoHistorialList:
+      type: object
+      required:
+      - items
+      - total
+      - pagina
+      - porPagina
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/EventoHistorial'
+        total:
+          type: integer
+        pagina:
+          type: integer
+        porPagina:
+          type: integer
+    PaginatedEvidenciaList:
+      type: object
+      required:
+      - items
+      - total
+      - pagina
+      - porPagina
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Evidencia'
+        total:
+          type: integer
+        pagina:
+          type: integer
+        porPagina:
+          type: integer
+    PaginatedOrdenCortaList:
+      type: object
+      required:
+      - items
+      - total
+      - pagina
+      - porPagina
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrdenCorta'
+        total:
+          type: integer
+        pagina:
+          type: integer
+        porPagina:
+          type: integer
+    PaginatedRegistroAuditoriaList:
+      type: object
+      required:
+      - items
+      - total
+      - pagina
+      - porPagina
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/RegistroAuditoria'
+        total:
+          type: integer
+        pagina:
+          type: integer
+        porPagina:
+          type: integer
+    PaginatedServicioList:
+      type: object
+      required:
+      - items
+      - total
+      - pagina
+      - porPagina
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Servicio'
+        total:
+          type: integer
+        pagina:
+          type: integer
+        porPagina:
+          type: integer
+    PaginatedTecnicoList:
+      type: object
+      required:
+      - items
+      - total
+      - pagina
+      - porPagina
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Tecnico'
+        total:
+          type: integer
+        pagina:
+          type: integer
+        porPagina:
+          type: integer
+    PaginatedUsuarioList:
+      type: object
+      required:
+      - items
+      - total
+      - pagina
+      - porPagina
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Usuario'
+        total:
+          type: integer
+        pagina:
+          type: integer
+        porPagina:
+          type: integer
+    PatchedClienteRequest:
+      type: object
+      properties:
+        nombreCompleto:
+          type: string
+          minLength: 3
+          pattern: ^[A-Za-z\u00c1\u00c9\u00cd\u00d3\u00da\u00dc\u00d1\u00e1\u00e9\u00ed\u00f3\u00fa\u00fc\u00f1
+            .']+$
+          maxLength: 120
+        telefono:
+          type: string
+          minLength: 10
+          description: 10 dígitos.
+          pattern: ^\d{10}$
+          maxLength: 10
+        correo:
+          type: string
+          format: email
+          nullable: true
+          minLength: 5
+          description: Opcional; único si existe.
+          maxLength: 254
+        direccion:
+          type: string
+          maxLength: 250
+    PatchedEquipoEscrituraRequest:
+      type: object
+      properties:
+        cliente:
+          type: integer
+          description: '`id` de un cliente existente.'
+        tipo:
+          $ref: '#/components/schemas/TipoEquipoEnum'
+        marca:
+          type: string
+          minLength: 2
+          maxLength: 50
+        modelo:
+          type: string
+          minLength: 1
+          maxLength: 80
+        numeroSerie:
+          type: string
+          minLength: 4
+          description: Único; se guarda en mayúsculas.
+          pattern: ^[A-Za-z0-9-]+$
+          maxLength: 60
+        color:
+          type: string
+          maxLength: 30
+    PatchedOrdenEditarRequest:
+      type: object
+      properties:
+        tecnico:
+          type: integer
+          nullable: true
+        prioridad:
+          $ref: '#/components/schemas/PrioridadEnum'
+        fechaEntregaEstimada:
+          type: string
+          format: date
+          description: No anterior a hoy.
+    PatchedServicioRequest:
+      type: object
+      properties:
+        nombre:
+          type: string
+          minLength: 3
+          maxLength: 120
+        tipoEquipo:
+          $ref: '#/components/schemas/TipoEquipoEnum'
+        precioRefaccion:
+          type: number
+          format: double
+          maximum: 100000
+          minimum: 0
+        precioManoObra:
+          type: number
+          format: double
+          maximum: 100000
+          minimum: 0
+        activo:
+          type: boolean
+          default: true
+    PatchedUsuarioEditarRequest:
+      type: object
+      properties:
+        nombre:
+          type: string
+          minLength: 2
+          pattern: ^[A-Za-z\u00c1\u00c9\u00cd\u00d3\u00da\u00dc\u00d1\u00e1\u00e9\u00ed\u00f3\u00fa\u00fc\u00f1
+            ]+$
+          maxLength: 60
+        apellidos:
+          type: string
+          minLength: 2
+          pattern: ^[A-Za-z\u00c1\u00c9\u00cd\u00d3\u00da\u00dc\u00d1\u00e1\u00e9\u00ed\u00f3\u00fa\u00fc\u00f1
+            ]+$
+          maxLength: 80
+        correo:
+          type: string
+          format: email
+          minLength: 5
+          maxLength: 254
+        telefono:
+          oneOf:
+          - type: string
+            pattern: ^\d{10}$
+            maxLength: 10
+          - type: string
+            maxLength: 0
+        rol:
+          $ref: '#/components/schemas/RolEnum'
+        especialidad:
+          nullable: true
+          oneOf:
+          - $ref: '#/components/schemas/EspecialidadEnum'
+          - $ref: '#/components/schemas/NullEnum'
+        cliente:
+          type: integer
+          nullable: true
+    Persona:
+      type: object
+      properties:
+        id:
+          type: integer
+        nombre:
+          type: string
+          description: Nombre completo.
+      required:
+      - id
+      - nombre
+    PrioridadEnum:
+      enum:
+      - normal
+      - urgente
+      type: string
+      description: |-
+        * `normal` - Normal
+        * `urgente` - Urgente
+    PuntoPorEstado:
+      type: object
+      properties:
+        estado:
+          $ref: '#/components/schemas/EstadoOrdenEnum'
+        etiqueta:
+          type: string
+        valor:
+          type: integer
+      required:
+      - estado
+      - etiqueta
+      - valor
+    PuntoPorFecha:
+      type: object
+      properties:
+        fecha:
+          type: string
+          format: date
+        valor:
+          type: number
+          format: double
+      required:
+      - fecha
+      - valor
+    RecuperarRequest:
+      type: object
+      properties:
+        correo:
+          type: string
+          format: email
+          minLength: 5
+          maxLength: 254
+      required:
+      - correo
+    RegistroAuditoria:
+      type: object
+      properties:
+        id:
+          type: integer
+        fecha:
+          type: string
+          format: date-time
+        usuario:
+          allOf:
+          - $ref: '#/components/schemas/UsuarioResumen'
+          nullable: true
+        usuarioTexto:
+          type: string
+          description: Lo que se tecleó (logins fallidos) o el nombre de usuario.
+        accion:
+          $ref: '#/components/schemas/AccionEnum'
+        objetoTipo:
+          type: string
+          description: '`app.modelo` o vacío.'
+        objetoId:
+          type: string
+        detalle:
+          type: object
+          additionalProperties: {}
+          description: Antes y después, cuando aplica.
+        ip:
+          type: string
+          nullable: true
+      required:
+      - accion
+      - detalle
+      - fecha
+      - id
+      - ip
+      - objetoId
+      - objetoTipo
+      - usuario
+      - usuarioTexto
+    ReporteFallasFrecuentes:
+      type: object
+      properties:
+        desde:
+          type: string
+          format: date
+        hasta:
+          type: string
+          format: date
+        filas:
+          type: array
+          items:
+            $ref: '#/components/schemas/FilaFallaFrecuente'
+      required:
+      - desde
+      - filas
+      - hasta
+    ReporteIngresos:
+      type: object
+      properties:
+        desde:
+          type: string
+          format: date
+        hasta:
+          type: string
+          format: date
+        total:
+          type: number
+          format: double
+          maximum: 1000000000000
+          minimum: -1000000000000
+          exclusiveMaximum: true
+          exclusiveMinimum: true
+        reparaciones:
+          type: number
+          format: double
+          maximum: 1000000000000
+          minimum: -1000000000000
+          exclusiveMaximum: true
+          exclusiveMinimum: true
+          description: Órdenes entregadas.
+        diagnosticos:
+          type: number
+          format: double
+          maximum: 1000000000000
+          minimum: -1000000000000
+          exclusiveMaximum: true
+          exclusiveMinimum: true
+          description: Órdenes devueltas.
+        porDia:
+          type: array
+          items:
+            $ref: '#/components/schemas/IngresoPorDia'
+        porMetodoPago:
+          type: array
+          items:
+            $ref: '#/components/schemas/IngresoPorMetodoPago'
+      required:
+      - desde
+      - diagnosticos
+      - hasta
+      - porDia
+      - porMetodoPago
+      - reparaciones
+      - total
+    ReporteOrdenesPorTecnico:
+      type: object
+      properties:
+        desde:
+          type: string
+          format: date
+        hasta:
+          type: string
+          format: date
+        filas:
+          type: array
+          items:
+            $ref: '#/components/schemas/FilaOrdenesPorTecnico'
+      required:
+      - desde
+      - filas
+      - hasta
+    ReporteTiempoPromedio:
+      type: object
+      properties:
+        desde:
+          type: string
+          format: date
+        hasta:
+          type: string
+          format: date
+        porTipoEquipo:
+          type: array
+          items:
+            $ref: '#/components/schemas/TiempoPorTipoEquipo'
+        porTecnico:
+          type: array
+          items:
+            $ref: '#/components/schemas/TiempoPorTecnico'
+      required:
+      - desde
+      - hasta
+      - porTecnico
+      - porTipoEquipo
+    Resumen:
+      type: object
+      properties:
+        indicadores:
+          type: array
+          items:
+            $ref: '#/components/schemas/Indicador'
+        series:
+          $ref: '#/components/schemas/Series'
+        actividadReciente:
+          type: array
+          items:
+            $ref: '#/components/schemas/Actividad'
+          description: Últimos 10 cambios.
+        actualizadoEn:
+          type: string
+          format: date-time
+      required:
+      - actividadReciente
+      - actualizadoEn
+      - indicadores
+      - series
+    RolEnum:
+      enum:
+      - cliente
+      - recepcionista
+      - tecnico
+      - administrador
+      type: string
+      description: |-
+        * `cliente` - Cliente
+        * `recepcionista` - Recepcionista
+        * `tecnico` - Técnico
+        * `administrador` - Administrador
+    Salud:
+      type: object
+      properties:
+        estado:
+          type: string
+          description: '`ok` si el servicio funciona; `error` si no.'
+        baseDatos:
+          $ref: '#/components/schemas/BaseDatosEnum'
+      required:
+      - baseDatos
+      - estado
+    Series:
+      type: object
+      properties:
+        ordenesPorDia:
+          type: array
+          items:
+            $ref: '#/components/schemas/PuntoPorFecha'
+          description: Solo administrador.
+        ingresosPorDia:
+          type: array
+          items:
+            $ref: '#/components/schemas/PuntoPorFecha'
+          description: Solo administrador.
+        ordenesPorEstado:
+          type: array
+          items:
+            $ref: '#/components/schemas/PuntoPorEstado'
+      required:
+      - ordenesPorEstado
+    Servicio:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        nombre:
+          type: string
+          maxLength: 120
+          minLength: 3
+        tipoEquipo:
+          $ref: '#/components/schemas/TipoEquipoEnum'
+        precioRefaccion:
+          type: number
+          format: double
+          maximum: 100000
+          minimum: 0
+        precioManoObra:
+          type: number
+          format: double
+          maximum: 100000
+          minimum: 0
+        activo:
+          type: boolean
+          default: true
+      required:
+      - id
+      - nombre
+      - precioManoObra
+      - precioRefaccion
+      - tipoEquipo
+    ServicioRequest:
+      type: object
+      properties:
+        nombre:
+          type: string
+          minLength: 3
+          maxLength: 120
+        tipoEquipo:
+          $ref: '#/components/schemas/TipoEquipoEnum'
+        precioRefaccion:
+          type: number
+          format: double
+          maximum: 100000
+          minimum: 0
+        precioManoObra:
+          type: number
+          format: double
+          maximum: 100000
+          minimum: 0
+        activo:
+          type: boolean
+          default: true
+      required:
+      - nombre
+      - precioManoObra
+      - precioRefaccion
+      - tipoEquipo
+    ServicioResumen:
+      type: object
+      properties:
+        id:
+          type: integer
+        nombre:
+          type: string
+      required:
+      - id
+      - nombre
+    Sesion:
+      type: object
+      properties:
+        usuario:
+          $ref: '#/components/schemas/UsuarioDeSesion'
+        permisos:
+          type: array
+          items:
+            type: string
+          description: Permisos `entidad:accion` del rol.
+        expiraEn:
+          type: string
+          format: date-time
+      required:
+      - expiraEn
+      - permisos
+      - usuario
+    SinReparacionRequest:
+      type: object
+      properties:
+        comentario:
+          type: string
+          minLength: 10
+          description: Por qué no tiene arreglo.
+          maxLength: 500
+      required:
+      - comentario
+    Tecnico:
+      type: object
+      properties:
+        id:
+          type: integer
+        nombre:
+          type: string
+          description: Nombre completo.
+        especialidad:
+          $ref: '#/components/schemas/EspecialidadEnum'
+        ordenesAbiertas:
+          type: integer
+          description: Órdenes asignadas que no están entregadas ni devueltas.
+      required:
+      - especialidad
+      - id
+      - nombre
+      - ordenesAbiertas
+    TerminarRequest:
+      type: object
+      properties:
+        notasReparacion:
+          type: string
+          minLength: 10
+          maxLength: 1000
+        costoFinal:
+          type: number
+          format: double
+          maximum: 100000
+          minimum: 0
+      required:
+      - costoFinal
+      - notasReparacion
+    TiempoPorTecnico:
+      type: object
+      properties:
+        tecnico:
+          $ref: '#/components/schemas/Persona'
+        diasPromedio:
+          type: number
+          format: double
+        ordenes:
+          type: integer
+          description: Órdenes entregadas consideradas.
+      required:
+      - diasPromedio
+      - ordenes
+      - tecnico
+    TiempoPorTipoEquipo:
+      type: object
+      properties:
+        tipoEquipo:
+          $ref: '#/components/schemas/TipoEquipoEnum'
+        diasPromedio:
+          type: number
+          format: double
+        ordenes:
+          type: integer
+          description: Órdenes entregadas consideradas.
+      required:
+      - diasPromedio
+      - ordenes
+      - tipoEquipo
+    TipoEquipoEnum:
+      enum:
+      - celular
+      - laptop
+      - tablet
+      type: string
+      description: |-
+        * `celular` - Celular
+        * `laptop` - Laptop
+        * `tablet` - Tablet
+    UnidadEnum:
+      enum:
+      - ordenes
+      - mxn
+      - dias
+      - estrellas
+      type: string
+      description: |-
+        * `ordenes` - Órdenes
+        * `mxn` - Pesos mexicanos
+        * `dias` - Días
+        * `estrellas` - Estrellas
+    Usuario:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        nombre:
+          type: string
+          maxLength: 60
+          minLength: 2
+        apellidos:
+          type: string
+          maxLength: 80
+          minLength: 2
+        usuario:
+          type: string
+          maxLength: 30
+          minLength: 3
+        correo:
+          type: string
+          format: email
+          maxLength: 254
+          minLength: 5
+        telefono:
+          type: string
+          description: 10 dígitos o vacío.
+        rol:
+          $ref: '#/components/schemas/RolEnum'
+        especialidad:
+          nullable: true
+          description: |-
+            Solo para técnicos.
+
+            * `celulares` - Celulares
+            * `laptops_tablets` - Laptops y tablets
+            * `general` - General
+          oneOf:
+          - $ref: '#/components/schemas/EspecialidadEnum'
+          - $ref: '#/components/schemas/NullEnum'
+        cliente:
+          type: integer
+          nullable: true
+          description: '`id` del cliente ligado; solo con rol cliente.'
+        activo:
+          type: boolean
+      required:
+      - activo
+      - apellidos
+      - cliente
+      - correo
+      - especialidad
+      - id
+      - nombre
+      - rol
+      - telefono
+      - usuario
+    UsuarioCrearRequest:
+      type: object
+      properties:
+        nombre:
+          type: string
+          minLength: 2
+          pattern: ^[A-Za-z\u00c1\u00c9\u00cd\u00d3\u00da\u00dc\u00d1\u00e1\u00e9\u00ed\u00f3\u00fa\u00fc\u00f1
+            ]+$
+          maxLength: 60
+        apellidos:
+          type: string
+          minLength: 2
+          pattern: ^[A-Za-z\u00c1\u00c9\u00cd\u00d3\u00da\u00dc\u00d1\u00e1\u00e9\u00ed\u00f3\u00fa\u00fc\u00f1
+            ]+$
+          maxLength: 80
+        usuario:
+          type: string
+          minLength: 3
+          pattern: ^[a-z0-9._]+$
+          maxLength: 30
+        correo:
+          type: string
+          format: email
+          minLength: 5
+          maxLength: 254
+        telefono:
+          oneOf:
+          - type: string
+            pattern: ^\d{10}$
+            maxLength: 10
+          - type: string
+            maxLength: 0
+        rol:
+          $ref: '#/components/schemas/RolEnum'
+        especialidad:
+          nullable: true
+          description: |-
+            Obligatoria si el rol es técnico; vacía en los demás.
+
+            * `celulares` - Celulares
+            * `laptops_tablets` - Laptops y tablets
+            * `general` - General
+          oneOf:
+          - $ref: '#/components/schemas/EspecialidadEnum'
+          - $ref: '#/components/schemas/NullEnum'
+        cliente:
+          type: integer
+          nullable: true
+          description: '`id` de un cliente sin cuenta; solo si el rol es cliente.'
+        contrasena:
+          type: string
+          writeOnly: true
+          minLength: 8
+          maxLength: 128
+      required:
+      - apellidos
+      - contrasena
+      - correo
+      - nombre
+      - rol
+      - usuario
+    UsuarioDeSesion:
+      type: object
+      properties:
+        id:
+          type: integer
+        nombre:
+          type: string
+          description: Nombre completo.
+        correo:
+          type: string
+          format: email
+        rol:
+          $ref: '#/components/schemas/RolEnum'
+      required:
+      - correo
+      - id
+      - nombre
+      - rol
+    UsuarioResumen:
+      type: object
+      properties:
+        id:
+          type: integer
+        nombre:
+          type: string
+          description: Nombre completo.
+      required:
+      - id
+      - nombre
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: sessionid
