@@ -1,4 +1,4 @@
-"""MARCADOR PROVISIONAL del arquitecto (fase B1). Pasa al agente de flujo de órdenes en B3."""
+"""Rutas de órdenes y de la bitácora de estados (sección 9.3)."""
 
 from rest_framework.routers import SimpleRouter
 

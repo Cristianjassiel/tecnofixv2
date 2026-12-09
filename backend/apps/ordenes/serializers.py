@@ -1,9 +1,13 @@
-"""MARCADOR PROVISIONAL del arquitecto (fase B1).
+"""Forma del JSON de las órdenes (documento técnico, secciones 9.3 y 9.4).
 
-Fija la forma de las órdenes (secciones 9.3 y 9.4) en el contrato. Pasa al
-agente de flujo de órdenes en la fase B3, que lo reemplaza sin cambiar el JSON.
+Los serializers de lectura son de solo salida: el estado, el folio y los
+montos calculados nunca se escriben desde aquí. Los de escritura validan los
+campos con los límites de la sección 6 del documento del frontend; las reglas
+de negocio viven en ``services.py`` y ``flujo.py``.
 """
 
+from django.utils import timezone
+from PIL import Image, UnidentifiedImageError
 from rest_framework import serializers
 
 from apps.catalogo.serializers import (
@@ -53,9 +57,20 @@ ACCIONES_PERMITIDAS = [
 # ---------------------------------------------------------------------------
 
 
+def nombre_de_usuario(usuario):
+    """Nombre completo del usuario; si no tiene, su nombre de usuario."""
+    return usuario.get_full_name() or usuario.username
+
+
+# ``{ id, nombre }``. Acepta un usuario o un diccionario con esas claves.
 class PersonaSerializer(serializers.Serializer):
     id = serializers.IntegerField()
     nombre = serializers.CharField(help_text="Nombre completo.")
+
+    def to_representation(self, instance):
+        if hasattr(instance, "get_full_name"):
+            return {"id": instance.pk, "nombre": nombre_de_usuario(instance)}
+        return super().to_representation(instance)
 
 
 class ClienteDeOrdenSerializer(serializers.Serializer):
@@ -103,28 +118,44 @@ class CalificacionSerializer(serializers.Serializer):
 # ---------------------------------------------------------------------------
 
 
+class AccionesPermitidasField(serializers.ListField):
+    """``accionesPermitidas`` del usuario de la petición (5.5), calculadas por
+    ``flujo.acciones_permitidas``."""
+
+    def get_attribute(self, instance):
+        from .flujo import acciones_permitidas
+
+        solicitud = self.context.get("request")
+        usuario = getattr(solicitud, "user", None)
+        return acciones_permitidas(instance, usuario)
+
+
+# Forma corta de 9.4. Espera órdenes de ``ordenes_visibles`` (con
+# ``equipo__cliente`` y ``tecnico`` ya cargados).
 class OrdenCortaSerializer(serializers.Serializer):
     folio = serializers.IntegerField()
     estado = serializers.ChoiceField(choices=OPCIONES_ESTADO)
-    estado_etiqueta = serializers.CharField()
+    estado_etiqueta = serializers.CharField(source="get_estado_display")
     prioridad = serializers.ChoiceField(choices=OPCIONES_PRIORIDAD)
-    cliente = ClienteDeOrdenSerializer()
+    cliente = ClienteDeOrdenSerializer(source="equipo.cliente")
     equipo = EquipoDeOrdenSerializer()
     tecnico = PersonaSerializer(allow_null=True)
     fecha_recepcion = serializers.DateTimeField()
     fecha_entrega_estimada = serializers.DateField()
 
 
+# Forma completa de 9.4. Necesita ``request`` en el contexto para
+# ``accionesPermitidas``.
 class OrdenDetalleSerializer(serializers.Serializer):
     folio = serializers.IntegerField()
     estado = serializers.ChoiceField(choices=OPCIONES_ESTADO)
-    estado_etiqueta = serializers.CharField()
+    estado_etiqueta = serializers.CharField(source="get_estado_display")
     prioridad = serializers.ChoiceField(choices=OPCIONES_PRIORIDAD)
     categoria_falla = serializers.ChoiceField(choices=OPCIONES_CATEGORIA_FALLA)
     falla_reportada = serializers.CharField()
     diagnostico_tecnico = serializers.CharField(allow_blank=True)
     notas_reparacion = serializers.CharField(allow_blank=True)
-    cliente = ClienteDeOrdenDetalleSerializer()
+    cliente = ClienteDeOrdenDetalleSerializer(source="equipo.cliente")
     equipo = EquipoDeOrdenDetalleSerializer()
     tecnico = PersonaSerializer(allow_null=True)
     recibida_por = PersonaSerializer()
@@ -140,10 +171,12 @@ class OrdenDetalleSerializer(serializers.Serializer):
     en_garantia = serializers.BooleanField()
     es_de_garantia = serializers.BooleanField()
     orden_original = serializers.IntegerField(
-        allow_null=True, help_text="Folio de la orden original (órdenes de garantía)."
+        source="orden_original.folio",
+        allow_null=True,
+        help_text="Folio de la orden original (órdenes de garantía).",
     )
     calificacion = CalificacionSerializer(allow_null=True)
-    acciones_permitidas = serializers.ListField(
+    acciones_permitidas = AccionesPermitidasField(
         child=serializers.ChoiceField(choices=ACCIONES_PERMITIDAS),
         help_text="Acciones que el usuario actual puede hacer sobre la orden (5.5).",
     )
@@ -159,12 +192,19 @@ class EventoHistorialSerializer(serializers.Serializer):
 
 
 class EventoBitacoraSerializer(EventoHistorialSerializer):
-    folio = serializers.IntegerField()
+    folio = serializers.IntegerField(source="orden.folio")
+
+
+class UrlDeArchivoField(serializers.URLField):
+    """Dirección del archivo guardado (``/media/...``), en el mismo origen que la API."""
+
+    def to_representation(self, value):
+        return value.url if value else None
 
 
 class EvidenciaSerializer(serializers.Serializer):
     id = serializers.IntegerField()
-    imagen = serializers.URLField(help_text="Dirección de la foto bajo /media/.")
+    imagen = UrlDeArchivoField(help_text="Dirección de la foto bajo /media/.")
     momento = serializers.ChoiceField(choices=OPCIONES_MOMENTO_EVIDENCIA)
     fecha = serializers.DateTimeField()
 
@@ -192,11 +232,17 @@ class OrdenCrearSerializer(serializers.Serializer):
     prioridad = serializers.ChoiceField(choices=OPCIONES_PRIORIDAD, default="normal")
     fecha_entrega_estimada = serializers.DateField(help_text="No anterior a hoy.")
 
+    def validate_fecha_entrega_estimada(self, valor):
+        return validar_no_anterior_a_hoy(valor)
+
 
 class OrdenEditarSerializer(serializers.Serializer):
     tecnico = serializers.IntegerField(allow_null=True)
     prioridad = serializers.ChoiceField(choices=OPCIONES_PRIORIDAD)
     fecha_entrega_estimada = serializers.DateField(help_text="No anterior a hoy.")
+
+    def validate_fecha_entrega_estimada(self, valor):
+        return validar_no_anterior_a_hoy(valor)
 
 
 class ComentarioOpcionalSerializer(serializers.Serializer):
@@ -240,6 +286,46 @@ class GarantiaSerializer(serializers.Serializer):
     categoria_falla = serializers.ChoiceField(choices=OPCIONES_CATEGORIA_FALLA)
 
 
+TAMANO_MAXIMO_DE_IMAGEN = 5 * 1024 * 1024
+EXTENSION_POR_FORMATO = {"JPEG": "jpg", "PNG": "png"}
+MENSAJE_IMAGEN_INVALIDA = "Sube una foto JPG o PNG."
+
+
 class EvidenciaSubirSerializer(serializers.Serializer):
-    imagen = serializers.ImageField(help_text="JPG o PNG de máximo 5 MB.")
+    # ``FileField`` y no ``ImageField``: así el tamaño se revisa antes de que
+    # Pillow abra el archivo, y Pillow revisa el formato en ``validate_imagen``.
+    imagen = serializers.FileField(help_text="JPG o PNG de máximo 5 MB.")
     momento = serializers.ChoiceField(choices=OPCIONES_MOMENTO_EVIDENCIA)
+
+    def validate_imagen(self, archivo):
+        """Solo JPG o PNG de máximo 5 MB, revisados con Pillow por su contenido
+        (no por su nombre). El nombre que mandó el usuario se descarta."""
+        if archivo.size > TAMANO_MAXIMO_DE_IMAGEN:
+            raise serializers.ValidationError("La foto no puede pesar más de 5 MB.")
+        try:
+            archivo.seek(0)
+            with Image.open(archivo) as imagen:
+                formato = imagen.format
+                imagen.verify()
+        except (
+            UnidentifiedImageError,
+            Image.DecompressionBombError,
+            OSError,
+            SyntaxError,
+            ValueError,
+        ):
+            raise serializers.ValidationError(MENSAJE_IMAGEN_INVALIDA) from None
+        if formato not in EXTENSION_POR_FORMATO:
+            raise serializers.ValidationError(MENSAJE_IMAGEN_INVALIDA)
+        archivo.seek(0)
+        archivo.name = f"foto.{EXTENSION_POR_FORMATO[formato]}"
+        return archivo
+
+
+def validar_no_anterior_a_hoy(fecha):
+    """La fecha estimada no puede ser anterior a hoy en hora de México."""
+    if fecha < timezone.localdate():
+        raise serializers.ValidationError(
+            "La fecha estimada no puede ser anterior a hoy."
+        )
+    return fecha

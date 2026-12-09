@@ -1,24 +1,41 @@
-"""MARCADOR PROVISIONAL del arquitecto (fase B1).
+"""Endpoints de órdenes y bitácora de estados (documento técnico, sección 9.3).
 
-Cada endpoint de la sección 9.3 responde 501. Pasa al agente de flujo de
-órdenes en la fase B3.
+Las vistas reciben, llaman al servicio o a la consulta y responden. Toda
+lectura de una orden parte de ``ordenes_visibles``: lo que no es del usuario
+responde 404. El permiso por rol lo revisa ``TienePermiso`` con el
+diccionario ``permisos`` de cada vista.
 """
 
+from typing import ClassVar
+
+from django_filters.utils import translate_validation
 from djangorestframework_camel_case.parser import CamelCaseMultiPartParser
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
-from rest_framework import viewsets
+from rest_framework import status, viewsets
 from rest_framework.decorators import action
+from rest_framework.exceptions import NotFound
+from rest_framework.response import Response
 
-from apps.core.errores import NoImplementado
 from apps.core.esquema import descripcion_con_permiso, errores_con_sesion
+from apps.cuentas.permisos import TienePermiso
 
+from . import selectors, services
 from . import serializers as s
+from .filtros import FiltroBitacora, FiltroOrdenes
 
 PARAMETRO_FOLIO = OpenApiParameter(
     "folio", OpenApiTypes.INT, OpenApiParameter.PATH, description="Folio de la orden."
 )
 NO_VISIBLE = "404 si la orden no existe o el usuario no puede verla."
+
+
+def filtrar(clase_de_filtro, request, consulta):
+    """Aplica el FilterSet a la consulta; parámetros inválidos responden 400."""
+    filtro = clase_de_filtro(request.query_params, queryset=consulta, request=request)
+    if not filtro.is_valid():
+        raise translate_validation(filtro.errors)
+    return filtro.qs
 
 
 def _parametro(nombre, tipo, descripcion, **opciones):
@@ -204,57 +221,127 @@ SE_REQUIERE_ESTADO = (
     ),
 )
 class OrdenViewSet(viewsets.GenericViewSet):
+    permission_classes = (TienePermiso,)
+    permisos: ClassVar[dict[str, str]] = {
+        "list": "ordenes:ver",
+        "create": "ordenes:crear",
+        "retrieve": "ordenes:ver",
+        "partial_update": "ordenes:editar",
+        "iniciar_diagnostico": "ordenes:diagnosticar",
+        "cotizar": "ordenes:cotizar",
+        "aprobar": "ordenes:aprobar",
+        "rechazar": "ordenes:aprobar",
+        "terminar": "ordenes:terminar",
+        "entregar": "ordenes:entregar",
+        "marcar_sin_reparacion": "ordenes:diagnosticar",
+        "devolver": "ordenes:devolver",
+        "calificar": "ordenes:calificar",
+        "garantia": "ordenes:garantia",
+        "historial": "ordenes:ver",
+        "evidencias": "ordenes:ver",
+        "subir_evidencia": "evidencias:subir",
+    }
     filter_backends = ()
     lookup_field = "folio"
     lookup_value_converter = "int"
 
+    def get_queryset(self):
+        return selectors.ordenes_visibles(self.request.user)
+
+    def _detalle(self, orden, codigo=status.HTTP_200_OK):
+        """Responde la orden completa (9.4), leída de nuevo por la puerta de
+        órdenes visibles y con sus ``accionesPermitidas`` ya actualizadas."""
+        try:
+            orden = selectors.detalle_de_ordenes(self.get_queryset()).get(pk=orden.pk)
+        except orden.DoesNotExist:
+            raise NotFound() from None
+        datos = s.OrdenDetalleSerializer(orden, context=self.get_serializer_context())
+        return Response(datos.data, status=codigo)
+
+    def _validar(self, clase_de_serializer, **opciones):
+        serializer = clase_de_serializer(data=self.request.data, **opciones)
+        serializer.is_valid(raise_exception=True)
+        return serializer.validated_data
+
+    def _paginado(self, consulta, clase_de_serializer):
+        pagina = self.paginate_queryset(consulta)
+        datos = clase_de_serializer(
+            pagina, many=True, context=self.get_serializer_context()
+        )
+        return self.get_paginated_response(datos.data)
+
     def list(self, request):
-        raise NoImplementado()
+        consulta = filtrar(FiltroOrdenes, request, self.get_queryset())
+        return self._paginado(consulta, s.OrdenCortaSerializer)
 
     def create(self, request):
-        raise NoImplementado()
+        datos = self._validar(s.OrdenCrearSerializer)
+        orden = services.registrar_orden(request.user, datos)
+        return self._detalle(orden, status.HTTP_201_CREATED)
 
     def retrieve(self, request, folio=None):
-        raise NoImplementado()
+        return self._detalle(services.obtener_orden(request.user, folio))
 
     def partial_update(self, request, folio=None):
-        raise NoImplementado()
+        datos = self._validar(s.OrdenEditarSerializer, partial=True)
+        return self._detalle(services.editar_orden(request.user, folio, datos))
 
     @action(detail=True, methods=["post"], url_path="iniciar-diagnostico")
     def iniciar_diagnostico(self, request, folio=None):
-        raise NoImplementado()
+        datos = self._validar(s.ComentarioOpcionalSerializer)
+        orden = services.iniciar_diagnostico(
+            request.user, folio, datos.get("comentario", "")
+        )
+        return self._detalle(orden)
 
     @action(detail=True, methods=["post"])
     def cotizar(self, request, folio=None):
-        raise NoImplementado()
+        datos = self._validar(s.CotizarSerializer)
+        return self._detalle(services.cotizar(request.user, folio, datos))
 
     @action(detail=True, methods=["post"])
     def aprobar(self, request, folio=None):
-        raise NoImplementado()
+        return self._detalle(services.aprobar(request.user, folio))
 
     @action(detail=True, methods=["post"])
     def rechazar(self, request, folio=None):
-        raise NoImplementado()
+        datos = self._validar(s.ComentarioOpcionalSerializer)
+        orden = services.rechazar(request.user, folio, datos.get("comentario", ""))
+        return self._detalle(orden)
 
     @action(detail=True, methods=["post"])
     def terminar(self, request, folio=None):
-        raise NoImplementado()
+        datos = self._validar(s.TerminarSerializer)
+        orden = services.terminar(
+            request.user, folio, datos["notas_reparacion"], datos["costo_final"]
+        )
+        return self._detalle(orden)
 
     @action(detail=True, methods=["post"])
     def entregar(self, request, folio=None):
-        raise NoImplementado()
+        datos = self._validar(s.CobroSerializer)
+        orden = services.entregar(request.user, folio, datos["metodo_pago"])
+        return self._detalle(orden)
 
     @action(detail=True, methods=["post"], url_path="marcar-sin-reparacion")
     def marcar_sin_reparacion(self, request, folio=None):
-        raise NoImplementado()
+        datos = self._validar(s.SinReparacionSerializer)
+        orden = services.marcar_sin_reparacion(request.user, folio, datos["comentario"])
+        return self._detalle(orden)
 
     @action(detail=True, methods=["post"])
     def devolver(self, request, folio=None):
-        raise NoImplementado()
+        datos = self._validar(s.CobroSerializer)
+        orden = services.devolver(request.user, folio, datos["metodo_pago"])
+        return self._detalle(orden)
 
     @action(detail=True, methods=["post"])
     def calificar(self, request, folio=None):
-        raise NoImplementado()
+        datos = self._validar(s.CalificarSerializer)
+        orden = services.calificar(
+            request.user, folio, datos["puntuacion"], datos.get("comentario", "")
+        )
+        return self._detalle(orden)
 
     @extend_schema(
         summary="Registrar una orden de garantía",
@@ -279,7 +366,11 @@ class OrdenViewSet(viewsets.GenericViewSet):
     )
     @action(detail=True, methods=["post"])
     def garantia(self, request, folio=None):
-        raise NoImplementado()
+        datos = self._validar(s.GarantiaSerializer)
+        orden = services.registrar_garantia(
+            request.user, folio, datos["falla_reportada"], datos["categoria_falla"]
+        )
+        return self._detalle(orden, status.HTTP_201_CREATED)
 
     @extend_schema(
         summary="Historial de estados de la orden",
@@ -293,7 +384,10 @@ class OrdenViewSet(viewsets.GenericViewSet):
     )
     @action(detail=True, methods=["get"])
     def historial(self, request, folio=None):
-        raise NoImplementado()
+        orden = services.obtener_orden(request.user, folio)
+        return self._paginado(
+            selectors.historial_de_orden(orden), s.EventoHistorialSerializer
+        )
 
     @extend_schema(
         methods=["GET"],
@@ -304,6 +398,13 @@ class OrdenViewSet(viewsets.GenericViewSet):
         responses={200: s.EvidenciaSerializer(many=True), **errores_con_sesion(404)},
         extensions={"x-permiso": "ordenes:ver"},
     )
+    @action(detail=True, methods=["get"], parser_classes=[CamelCaseMultiPartParser])
+    def evidencias(self, request, folio=None):
+        orden = services.obtener_orden(request.user, folio)
+        return self._paginado(
+            selectors.evidencias_de_orden(orden), s.EvidenciaSerializer
+        )
+
     @extend_schema(
         methods=["POST"],
         summary="Subir una foto de evidencia",
@@ -317,11 +418,18 @@ class OrdenViewSet(viewsets.GenericViewSet):
         responses={201: s.EvidenciaSerializer, **errores_con_sesion(400, 404)},
         extensions={"x-permiso": "evidencias:subir"},
     )
-    @action(
-        detail=True, methods=["get", "post"], parser_classes=[CamelCaseMultiPartParser]
-    )
-    def evidencias(self, request, folio=None):
-        raise NoImplementado()
+    @evidencias.mapping.post
+    def subir_evidencia(self, request, folio=None):
+        datos = self._validar(s.EvidenciaSubirSerializer)
+        evidencia = services.subir_evidencia(
+            request.user, folio, datos["imagen"], datos["momento"]
+        )
+        return Response(
+            s.EvidenciaSerializer(
+                evidencia, context=self.get_serializer_context()
+            ).data,
+            status=status.HTTP_201_CREATED,
+        )
 
 
 @extend_schema_view(
@@ -352,7 +460,12 @@ class OrdenViewSet(viewsets.GenericViewSet):
     ),
 )
 class BitacoraViewSet(viewsets.GenericViewSet):
+    permission_classes = (TienePermiso,)
+    permisos: ClassVar[dict[str, str]] = {"list": "bitacora:ver"}
     filter_backends = ()
 
     def list(self, request):
-        raise NoImplementado()
+        consulta = filtrar(FiltroBitacora, request, selectors.bitacora_de_estados())
+        pagina = self.paginate_queryset(consulta)
+        datos = s.EventoBitacoraSerializer(pagina, many=True)
+        return self.get_paginated_response(datos.data)
