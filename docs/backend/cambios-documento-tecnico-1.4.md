@@ -2,7 +2,7 @@
 
 Decisiones tomadas al escribir los agentes de Cristian que todavía no están en el documento técnico (versión 1.3). Hasta que se haga la revisión 1.4, el documento y los agentes no coinciden en estos puntos; en caso de duda, mandan estas decisiones.
 
-Última actualización: 8 de diciembre de 2026.
+Última actualización: 8 de diciembre de 2026 (agrega despliegue).
 
 ## Del agente `back-base-datos` (8 de diciembre)
 
@@ -25,6 +25,17 @@ Decisiones tomadas al escribir los agentes de Cristian que todavía no están en
 | 15.7 | Después de cada corrección, QA comprueba el defecto y vuelve a correr toda la suite |
 | 15.7 y 15.0 | La revisión de la configuración de producción (`check --deploy`) sale de B4, porque `prod.py` se escribe en B5. Queda en los criterios de despliegue y QA la confirma en una pasada final |
 | 15.7 | «Anónimo → 401 en todo» excluye también `/api/salud/`, que es público (5.7) |
+
+## Del agente `back-despliegue` (8 de diciembre)
+
+| Sección | Cambio |
+|---|---|
+| 15.0 y 15.8 | Despliegue trabaja en dos tiempos. Primer tiempo, antes de B1: PostgreSQL y Mailpit de desarrollo (Podman en Fedora y Docker en Windows) y la integración continua, que revisa cada parte en cuanto existe. Segundo tiempo, en B5: API, Nginx, `prod.py`, secretos, plan B, guía y ensayo general |
+| 14.3 | La revisión es en la computadora de Cristian (Fedora con Podman). El plan B obligatorio es `iniciar.sh`; `iniciar.ps1` se prueba si hay tiempo |
+| 14.3 | Los secretos reales de la revisión (clave de Django y contraseña de la base) se generan aleatorios en esa computadora al prepararla y nunca se versionan |
+| 14.3 | Nginx sirve `/media` sin listado de archivos. Las fotos de evidencia llevan nombres aleatorios generados por el flujo de órdenes |
+| 14.3 | Ensayo general un día antes de la revisión, desde un clon nuevo y sin volúmenes previos, con las imágenes ya descargadas |
+| 15.8 | Al terminar `prod.py`, despliegue avisa al orquestador para la pasada final de QA |
 
 ## Ya pendiente desde antes
 
