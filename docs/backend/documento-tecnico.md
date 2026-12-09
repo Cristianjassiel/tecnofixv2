@@ -2,8 +2,10 @@
 
 **Stack:** Django 5.2 LTS + Django REST Framework
 **Para quién:** los integrantes del equipo que van a escribir los agentes de OpenCode del backend (y los agentes del frontend que consumen la API).
-**Versión del documento:** 1.4.3 — 8 de diciembre de 2026
+**Versión del documento:** 1.4.4 — 9 de diciembre de 2026
 **Va junto con:** `docs/frontend/documento-proyecto.md`, que define pantallas y tablas de formularios.
+
+**Cambios en la 1.4.4:** decisiones sobre las dudas del agente de base de datos en el paso 2: folio con una tabla contador; tabla intermedia de accesorios y llaves a usuarios con `PROTECT`; restricciones y panel de solo lectura ampliados; registro inicial del historial al crear una orden; costo final igual al total de la cotización (el ejemplo de 9.4 pasa de 1250 a 1400); un cliente sin cuenta no puede aprobar (el administrador le crea una); correos de demostración; reinicio de los datos de demostración y `preparar_demo --no-input`; carpeta temporal de archivos subidos en las pruebas.
 
 **Cambios en la 1.4.3:** decisiones sobre las dudas del arquitecto en el paso 1: variable `DEFAULT_FROM_EMAIL`; 405, 406, 415 y el 501 de los marcadores salen como `DESCONOCIDO` con su código HTTP real; `GET /api/accesorios/` pide `catalogo:ver`; campos `numeroEquipos`, `tieneCuenta` y `numeroOrdenes` en los listados; periodo por defecto del dashboard: `mes`; la forma JSON de los reportes se fija en `contratos.md`; `backend/pyproject.toml` es del arquitecto.
 
@@ -604,10 +606,10 @@ Lo escribe el agente de base de datos. Se conserva lo que ya funcionaba en la ve
 - `equipo` (FK), `tecnico` (FK a Usuario, opcional hasta que se asigna), `recibida_por` (FK a Usuario).
 - `falla_reportada` (10–500), `categoria_falla` (`pantalla`, `bateria`, `carga`, `software`, `teclado`, `humedad`, `audio`, `camara`, `otro`).
 - `diagnostico_tecnico`, `notas_reparacion` (opcionales, máx. 1000).
-- `accesorios` (M2M a Accesorio), `otros_accesorios` (máx. 200).
+- `accesorios` (M2M a Accesorio, con tabla intermedia explícita y `on_delete=PROTECT` para que nada se borre en cascada; no cambia la API), `otros_accesorios` (máx. 200).
 - `estado` (ver 6.2), `prioridad` (`normal`, `urgente`).
 - `fecha_recepcion` (automática), `fecha_entrega_estimada` (fecha, no anterior a hoy), `fecha_entrega` (la fija el flujo).
-- `costo_final` (decimal de 0 a 100,000, opcional), `metodo_pago` (`efectivo`, `tarjeta`, `transferencia`; opcional).
+- `costo_final` (decimal de 0 a 100,000, opcional; al terminar, por defecto es el total de la cotización, que ya incluye el cargo de diagnóstico, y solo se ajusta con una explicación en las notas), `metodo_pago` (`efectivo`, `tarjeta`, `transferencia`; opcional).
 - `garantia_dias` (30 por defecto), `orden_original` (FK a sí misma, para órdenes de garantía).
 - Propiedades: `es_de_garantia`, `esta_cerrada` (entregada o devuelta), `en_garantia` (entregada y dentro de los días de garantía; una orden devuelta nunca tiene garantía).
 
@@ -618,8 +620,8 @@ Lo escribe el agente de base de datos. Se conserva lo que ya funcionaba en la ve
 - Propiedad: `total`.
 
 **`ordenes.HistorialEstado`** (bitácora)
-- `orden`, `estado_anterior`, `estado_nuevo`, `usuario`, `fecha`, `comentario`.
-- Solo se crea desde `flujo.cambiar_estado`. No tiene endpoints de escritura.
+- `orden`, `estado_anterior` (vacío en el registro inicial), `estado_nuevo`, `usuario`, `fecha`, `comentario` (máx. 500).
+- Solo se crea desde `flujo.py`: `cambiar_estado` para cada transición y, al crear la orden, un registro inicial de «sin estado» a `recibido`. No tiene endpoints de escritura. (Excepción: fábricas y datos de demostración, 9.2.)
 
 **`ordenes.EvidenciaFoto`**
 - `orden`, `imagen` (JPG/PNG, máx. 5 MB), `momento` (`recepcion`, `entrega`), `fecha`.
@@ -646,12 +648,15 @@ Lo escribe el agente de base de datos. Se conserva lo que ya funcionaba en la ve
 
 ### 6.3 Reglas del agente de base de datos
 
-- Restricciones en la base, no solo en Python: `UniqueConstraint`, `CheckConstraint` (montos entre 0 y 100,000, puntuación entre 1 y 5).
+- Restricciones en la base, no solo en Python: `UniqueConstraint`, `CheckConstraint` (montos entre 0 y 100,000, puntuación entre 1 y 5). Además: valores válidos de cada lista de opciones, número de serie en mayúsculas, correos únicos sin distinguir mayúsculas, `garantia_dias` no negativo, una orden no puede ser su propia orden original, y coherencia por estado (por ejemplo, una orden entregada o devuelta exige fecha de entrega, método de pago y costo final). Sin expresiones regulares en la base: los formatos los validan los serializers.
+- **Folio:** se asigna con una tabla contador interna de una fila, sin API. Por eso las órdenes no se crean con `bulk_create`.
+- **Usuarios:** todas las llaves foráneas a `Usuario` usan `PROTECT`; los usuarios no se borran, se desactivan. `first_name`, `last_name` y `username` se ajustan en la base a los límites de la API (60, 80 y 30), con una migración nueva encima de la 0001.
+- **Longitudes que no fija 6.1:** nombre del accesorio 60; `objeto_tipo` 100, `objeto_id` 64 y `usuario_texto` 150 en `RegistroAuditoria`.
 - Índices en lo que se filtra seguido: `OrdenServicio(estado)`, `OrdenServicio(tecnico, estado)`, `OrdenServicio(fecha_recepcion)`, `HistorialEstado(orden, fecha)`, `RegistroAuditoria(fecha)`, `RegistroAuditoria(accion, fecha)`.
 - `on_delete=PROTECT` en todo lo que cuelga de una orden o un cliente: nada de borrados en cascada de información histórica.
 - Los grupos de roles se crean con una **migración de datos** en `cuentas`, no con un comando aparte.
 - Cada migración se revisa antes de aplicarse (`python manage.py sqlmigrate`) y nunca se editan migraciones ya subidas a GitHub. La migración del usuario mínimo que deja el arquitecto también se respeta: el usuario se completa con migraciones nuevas encima.
-- **Panel de administración:** todos los modelos aparecen con búsqueda y filtros útiles. Son de solo lectura (ni edición ni borrado) el `estado` de `OrdenServicio`, `HistorialEstado` y `RegistroAuditoria`, para que nadie se salte la máquina de estados ni borre el rastro. Ninguna cuenta de demostración tiene acceso al panel: quien lo necesite crea su superusuario con `createsuperuser`.
+- **Panel de administración:** todos los modelos aparecen con búsqueda y filtros útiles. Son de solo lectura (ni edición ni borrado) la orden completa, su cotización, su calificación, sus evidencias, `HistorialEstado` y `RegistroAuditoria`, para que nadie se salte la máquina de estados ni borre el rastro. Servicios y accesorios no se borran desde el panel. Clientes y equipos se pueden editar. Ninguna cuenta de demostración tiene acceso al panel: quien lo necesite crea su superusuario con `createsuperuser`.
 - **Lo que no va en la base:** las reglas que dependen del rol o del día actual no se pueden proteger con restricciones. La especialidad obligatoria para técnicos y el «un solo grupo por usuario» los valida autenticación; la fecha estimada no anterior a hoy, el flujo de órdenes (los datos de demostración tienen órdenes de hace 90 días).
 - **Fábricas y datos de demostración:** ver 3.1 y 14.1. Las fábricas y los comandos de demostración son la única excepción a la regla del estado (9.2).
 
@@ -687,7 +692,7 @@ C = Cliente, R = Recepcionista, T = Técnico, A = Administrador.
 | `ordenes:editar` | | ✔ | | ✔ | Técnico, prioridad y fecha estimada; solo si no está cerrada |
 | `ordenes:diagnosticar` | | | ✔ | ✔ | Incluye marcar "sin reparación" |
 | `ordenes:cotizar` | | | ✔ | ✔ | |
-| `ordenes:aprobar` | ✔ | | | | Aprobar o rechazar. Solo el dueño |
+| `ordenes:aprobar` | ✔ | | | | Aprobar o rechazar. Solo el dueño, desde su portal. Recepción no registra la respuesta en nombre del cliente: si el cliente no tiene cuenta, el administrador se la crea (8.5) |
 | `ordenes:terminar` | | | ✔ | ✔ | |
 | `ordenes:entregar` | | ✔ | | ✔ | |
 | `ordenes:devolver` | | ✔ | | ✔ | Devolver sin reparar y cobrar el diagnóstico |
@@ -1012,7 +1017,7 @@ Detalle (forma completa):
     "fechaCreacion": "2026-12-02T09:40:00-06:00",
     "fechaRespuesta": "2026-12-02T13:05:00-06:00"
   },
-  "costoFinal": 1250.0,
+  "costoFinal": 1400.0,
   "metodoPago": null,
   "garantiaDias": 30,
   "enGarantia": false,
@@ -1142,7 +1147,7 @@ Responsables: cada agente en su módulo; el agente de QA y seguridad lo verifica
 - Para probar CSRF: `APIClient(enforce_csrf_checks=True)`.
 - Datos de prueba con las fábricas de `apps/<app>/tests/fabricas.py` (sin factory_boy), que escribe el agente de base de datos y usan todos los demás (3.1).
 - Contraseña de usuarios de prueba: `prueba1234`.
-- Los tests usan `config.settings.test` (hasher MD5). Con eso, la suite que antes tardaba 90-120 s baja a segundos.
+- Los tests usan `config.settings.test` (hasher MD5). Con eso, la suite que antes tardaba 90-120 s baja a segundos. En pruebas, `MEDIA_ROOT` apunta a una carpeta temporal, para que las fotos de prueba nunca se escriban en `backend/media/`.
 - En local se pueden correr contra SQLite en memoria (`DB_ENGINE=sqlite`) para ir rápido, pero **la CI y la aprobación de fase siempre son contra PostgreSQL**: `select_for_update`, las restricciones y las agregaciones con fechas se comportan distinto en SQLite.
 
 ### 13.3 Comandos
@@ -1177,11 +1182,13 @@ bandit -r apps -x "*/tests/*"
 - Las mismas cuentas de siempre (contraseña `demo1234`): `roberto` (Administrador), `ana` (Recepcionista), `luis` (Técnico, celulares), `jorge` (Técnico, laptops y tablets), `maria`, `joseluis`, `anakaren` (Clientes; `maria` con una cotización pendiente).
 - Al menos 25 clientes, 35 equipos y 40 órdenes repartidas en todos los estados y en los últimos 90 días, para que el dashboard y los reportes tengan datos.
 - Catálogo con al menos 12 servicios y los accesorios base.
-- Datos verosímiles en español de México.
+- Datos verosímiles en español de México e inventados: el personal usa correos `@tecnofix.mx`, como los ejemplos de este documento; los clientes, `@example.com`, un dominio reservado para ejemplos.
+- Los clientes cuyas órdenes pasaron por aprobación tienen cuenta, aunque sean más que las tres del guion; las cuentas documentadas siguen siendo `maria`, `joseluis` y `anakaren`.
+- Se construye con las fábricas de datos de prueba, así que respeta las mismas reglas (historial coherente, folio automático). Al reiniciar borra los datos del negocio, la bitácora de seguridad y sus propias cuentas; conserva a los demás usuarios, como un superusuario creado a mano. Los eventos de auditoría de ejemplo quedan con la fecha de la carga.
 
 **Estas mismas credenciales las usan los datos simulados del frontend**, para que cambiar de mocks a la API real no cambie cómo se entra.
 
-`python manage.py preparar_demo` (dueño: base de datos) deja la base lista justo antes de la revisión: borra todo, migra, crea la tabla de caché, corre `seed_demo` y garantiza estos casos para el guion:
+`python manage.py preparar_demo` (dueño: base de datos) deja la base lista justo antes de la revisión: borra todo, migra, crea la tabla de caché, corre `seed_demo` y garantiza estos casos para el guion, con folios fijos del 1001 al 1006. Pide confirmación antes de borrar, salvo con `--no-input`, que es como se corre dentro del contenedor:
 
 | Caso | Para mostrar |
 |---|---|
@@ -1239,7 +1246,7 @@ Dueño: agente de despliegue, en su **segundo tiempo** (B5). La revisión es en 
 
 ```bash
 podman compose -f deploy/compose.yaml up -d --build
-podman compose -f deploy/compose.yaml exec api python manage.py preparar_demo
+podman compose -f deploy/compose.yaml exec api python manage.py preparar_demo --no-input
 ```
 
 | URL | Qué es |
@@ -1667,4 +1674,4 @@ Tomadas al escribir los agentes de la plataforma, el orquestador y al revisar lo
 | QA | Escala de gravedad, regresión completa tras cada corrección, `check --deploy` en la pasada final | 15.7 |
 | Despliegue | Dos tiempos (paso 0 y B5), revisión en la computadora de Cristian, secretos generados en la revisión, ensayo general | 14.2, 14.3, 15.8 |
 | Coordinación | Orquestador único, tres áreas, una bitácora por área, `main` como puerta entre pasos | 15.0, 15.9 |
-
+| Base de datos (paso 2) | Folio con tabla contador; accesorios y usuarios con `PROTECT`; restricciones y panel ampliados; registro inicial del historial; costo final igual al total; aprobación solo desde el portal; correos y reinicio de la demostración | 6.1, 6.3, 7.2, 9.4, 13.2, 14.1 |
