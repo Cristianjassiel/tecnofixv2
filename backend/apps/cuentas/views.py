@@ -1,17 +1,24 @@
-"""MARCADOR PROVISIONAL del arquitecto (fase B1).
+"""Endpoints de la sección 8: sesión, recuperación, usuarios, técnicos y bitácora.
 
-Cada endpoint de la sección 8 responde 501 («no implementado») para que el
-contrato salga completo. Pasa al agente de autenticación en la fase B3.
+Las vistas reciben, llaman al servicio y responden. La lógica vive en
+``services.py``; las consultas, en ``selectors.py``.
 """
 
+from typing import ClassVar
+
+from django.middleware.csrf import get_token
+from django.utils.decorators import method_decorator
+from django.views.decorators.csrf import csrf_protect
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
-from rest_framework import viewsets
+from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import AllowAny
+from rest_framework.response import Response
+from rest_framework.settings import api_settings
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
-from apps.core.errores import NoImplementado
 from apps.core.esquema import (
     descripcion_con_permiso,
     errores,
@@ -19,7 +26,19 @@ from apps.core.esquema import (
     errores_publicos,
 )
 
+from . import selectors, services
 from . import serializers as s
+from .filtros import FiltroAuditoria, FiltroUsuarios
+from .permisos import TienePermiso
+
+
+class ConLimiteDeAlcance:
+    """Agrega el límite propio de la vista (``throttle_scope``) a los generales."""
+
+    def get_throttles(self):
+        clases = [*api_settings.DEFAULT_THROTTLE_CLASSES, ScopedRateThrottle]
+        return [clase() for clase in clases]
+
 
 ETIQUETA_AUTENTICACION = "autenticacion"
 ETIQUETA_USUARIOS = "usuarios"
@@ -48,11 +67,16 @@ class VistaCsrf(APIView):
         extensions={"x-permiso": "publico"},
     )
     def get(self, request):
-        raise NoImplementado()
+        get_token(request._request)  # El middleware deja la cookie csrftoken.
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
-class VistaLogin(APIView):
+@method_decorator(csrf_protect, name="dispatch")
+class VistaLogin(ConLimiteDeAlcance, APIView):
+    """El login se protege a mano con CSRF aunque no haya sesión (8.1)."""
+
     permission_classes = (AllowAny,)
+    throttle_scope = "login"
 
     @extend_schema(
         tags=[ETIQUETA_AUTENTICACION],
@@ -77,7 +101,9 @@ class VistaLogin(APIView):
         extensions={"x-permiso": "publico"},
     )
     def post(self, request):
-        raise NoImplementado()
+        datos = _validar(s.CredencialesSerializer, request.data)
+        sesion = services.iniciar_sesion(request, datos["usuario"], datos["contrasena"])
+        return Response(s.SesionSerializer(sesion).data)
 
 
 class VistaLogout(APIView):
@@ -90,7 +116,8 @@ class VistaLogout(APIView):
         extensions={"x-permiso": "sesion"},
     )
     def post(self, request):
-        raise NoImplementado()
+        services.cerrar_sesion(request)
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class VistaMe(APIView):
@@ -102,11 +129,12 @@ class VistaMe(APIView):
         extensions={"x-permiso": "sesion"},
     )
     def get(self, request):
-        raise NoImplementado()
+        return Response(s.SesionSerializer(services.sesion_de(request)).data)
 
 
-class VistaRecuperar(APIView):
+class VistaRecuperar(ConLimiteDeAlcance, APIView):
     permission_classes = (AllowAny,)
+    throttle_scope = "recuperar"
 
     @extend_schema(
         tags=[ETIQUETA_AUTENTICACION],
@@ -120,7 +148,9 @@ class VistaRecuperar(APIView):
         extensions={"x-permiso": "publico"},
     )
     def post(self, request):
-        raise NoImplementado()
+        datos = _validar(s.RecuperarSerializer, request.data)
+        services.solicitar_recuperacion(request, datos["correo"])
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class VistaConfirmarRecuperacion(APIView):
@@ -138,7 +168,21 @@ class VistaConfirmarRecuperacion(APIView):
         extensions={"x-permiso": "publico"},
     )
     def post(self, request):
-        raise NoImplementado()
+        datos = _validar(s.ConfirmarRecuperacionSerializer, request.data)
+        services.confirmar_recuperacion(
+            request,
+            datos["uid"],
+            datos["token"],
+            datos["contrasena"],
+            datos["confirmar_contrasena"],
+        )
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+def _validar(serializador, datos, **opciones):
+    serializer = serializador(data=datos, **opciones)
+    serializer.is_valid(raise_exception=True)
+    return serializer.validated_data
 
 
 # ---------------------------------------------------------------------------
@@ -168,7 +212,12 @@ PARAMETRO_ID = OpenApiParameter("id", OpenApiTypes.INT, OpenApiParameter.PATH)
                 enum=["nombre", "-nombre", "usuario", "-usuario", "rol", "-rol"],
             ),
         ],
-        responses={200: s.UsuarioSerializer(many=True), **errores_con_sesion()},
+        responses={
+            200: s.UsuarioSerializer(many=True),
+            **errores_con_sesion(
+                400, e400="Si la búsqueda, un filtro o el orden no son válidos."
+            ),
+        },
         extensions={"x-permiso": "usuarios:ver"},
     ),
     create=extend_schema(
@@ -191,11 +240,18 @@ PARAMETRO_ID = OpenApiParameter("id", OpenApiTypes.INT, OpenApiParameter.PATH)
     partial_update=extend_schema(
         summary="Editar un usuario",
         description=descripcion_con_permiso(
-            "usuarios:editar", "Nunca cambia `usuario` ni `contrasena`."
+            "usuarios:editar",
+            "Nunca cambia `usuario` ni `contrasena`. 409 si el usuario intenta "
+            "cambiarse su propio rol.",
         ),
         parameters=[PARAMETRO_ID],
         request=s.UsuarioEditarSerializer,
-        responses={200: s.UsuarioSerializer, **errores_con_sesion(400, 404)},
+        responses={
+            200: s.UsuarioSerializer,
+            **errores_con_sesion(
+                400, 404, 409, e409="Si intenta cambiarse su propio rol."
+            ),
+        },
         extensions={"x-permiso": "usuarios:editar"},
     ),
     activar=extend_schema(
@@ -221,29 +277,48 @@ PARAMETRO_ID = OpenApiParameter("id", OpenApiTypes.INT, OpenApiParameter.PATH)
         extensions={"x-permiso": "usuarios:editar"},
     ),
 )
-class UsuarioViewSet(viewsets.GenericViewSet):
-    filter_backends = ()
+class UsuarioViewSet(
+    mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet
+):
+    permission_classes = (TienePermiso,)
+    permisos: ClassVar[dict[str, str]] = {
+        "list": "usuarios:ver",
+        "retrieve": "usuarios:ver",
+        "create": "usuarios:crear",
+        "partial_update": "usuarios:editar",
+        "activar": "usuarios:editar",
+        "desactivar": "usuarios:editar",
+    }
+    serializer_class = s.UsuarioSerializer
+    filterset_class = FiltroUsuarios
     lookup_value_converter = "int"
 
-    def list(self, request):
-        raise NoImplementado()
+    def get_queryset(self):
+        return selectors.usuarios_administrables()
+
+    def _responder(self, usuario, estado=status.HTTP_200_OK):
+        return Response(s.UsuarioSerializer(usuario).data, status=estado)
 
     def create(self, request):
-        raise NoImplementado()
-
-    def retrieve(self, request, pk=None):
-        raise NoImplementado()
+        datos = _validar(s.UsuarioCrearSerializer, request.data)
+        usuario = services.crear_usuario(datos, request.user, request)
+        return self._responder(usuario, status.HTTP_201_CREATED)
 
     def partial_update(self, request, pk=None):
-        raise NoImplementado()
+        usuario = self.get_object()
+        datos = _validar(s.UsuarioEditarSerializer, request.data, partial=True)
+        usuario = services.editar_usuario(usuario, datos, request.user, request)
+        return self._responder(usuario)
 
     @action(detail=True, methods=["post"])
     def activar(self, request, pk=None):
-        raise NoImplementado()
+        usuario = services.activar_usuario(self.get_object(), request.user, request)
+        return self._responder(usuario)
 
     @action(detail=True, methods=["post"])
     def desactivar(self, request, pk=None):
-        raise NoImplementado()
+        usuario = services.desactivar_usuario(self.get_object(), request.user, request)
+        return self._responder(usuario)
 
 
 @extend_schema_view(
@@ -258,11 +333,14 @@ class UsuarioViewSet(viewsets.GenericViewSet):
         extensions={"x-permiso": "tecnicos:ver"},
     ),
 )
-class TecnicoViewSet(viewsets.GenericViewSet):
+class TecnicoViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
+    permission_classes = (TienePermiso,)
+    permisos: ClassVar[dict[str, str]] = {"list": "tecnicos:ver"}
+    serializer_class = s.TecnicoSerializer
     filter_backends = ()
 
-    def list(self, request):
-        raise NoImplementado()
+    def get_queryset(self):
+        return selectors.tecnicos_activos()
 
 
 @extend_schema_view(
@@ -291,8 +369,11 @@ class TecnicoViewSet(viewsets.GenericViewSet):
         extensions={"x-permiso": "auditoria:ver"},
     ),
 )
-class AuditoriaViewSet(viewsets.GenericViewSet):
-    filter_backends = ()
+class AuditoriaViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
+    permission_classes = (TienePermiso,)
+    permisos: ClassVar[dict[str, str]] = {"list": "auditoria:ver"}
+    serializer_class = s.RegistroAuditoriaSerializer
+    filterset_class = FiltroAuditoria
 
-    def list(self, request):
-        raise NoImplementado()
+    def get_queryset(self):
+        return selectors.registros_de_auditoria()
