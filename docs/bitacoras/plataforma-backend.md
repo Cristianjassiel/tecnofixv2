@@ -4,7 +4,7 @@ Responsable: Cristian. Solo la escribe el orquestador de esta área.
 
 ## Sesión del 8 de diciembre de 2026
 
-**Paso:** 0 (despliegue, primer tiempo). **Estado:** entregado y revisado; sin cerrar, con comprobaciones y decisiones pendientes.
+**Paso:** 0 (despliegue, primer tiempo). **Estado:** cerrado por el orquestador; el paso se da por terminado cuando Cristian fusione `backend-plataforma` en main.
 
 ### Puerta
 Abierta: los documentos del backend y del frontend están en main (revisado en el commit 13f41b2, igual a origin/main). No había bitácoras de ninguna área.
@@ -32,11 +32,15 @@ Decisiones del agente que Cristian debe revisar: Mailpit solo en la propia compu
 ### Defectos
 Ninguno.
 
-### Pendiente para cerrar el paso
-- Ejecutar el comando oficial con Podman en la computadora de Cristian, con el socket encendido y el puerto 5432 libre.
+### Comprobaciones y pendientes del paso
+- ~~Ejecutar el comando oficial con Podman en la computadora de Cristian.~~ **Hecho por Cristian:** pasó; `db` y `mailpit` quedaron `healthy` y la base escucha en 127.0.0.1:5432.
 - Probar PostgreSQL y Mailpit con Docker en Windows. **Decidió Cristian:** la hace Bryan; no frena el paso 1, pero debe pasar antes de abrir el paso 3.
-- Ver la primera ejecución de la revisión automática en GitHub. No se usó un validador de flujos de GitHub: el control de permisos rechazó el comando del agente que incluía la descarga.
-- Revisión y commit de Cristian, y fusión en main.
+- ~~Ver la primera ejecución de la revisión automática en GitHub.~~ **Comprobado por Cristian:** la ejecución #1 en `backend-plataforma` salió en verde, con backend y frontend omitidos. No se usó un validador de flujos de GitHub: el control de permisos rechazó el comando del agente que incluía la descarga.
+- Fusión de `backend-plataforma` en main, a cargo de Cristian.
+
+### Cierre
+- Criterios del primer tiempo (15.8): los contenedores se levantan con Podman en Fedora y la base solo se alcanza desde la propia computadora (comprobado por Cristian). La revisión automática corre en cada subida y no falla por lo que todavía no existe (ejecución #1 en GitHub). Falta la prueba con Docker en Windows: la hace Bryan antes del paso 3, según decidió Cristian.
+- El paso 1 (arquitecto) se abre en otra sesión, cuando el paso 0 y el documento técnico 1.4.1 estén en main. No se abrió en esta sesión.
 
 ### Para el arquitecto (paso 1)
 - Los datos de conexión del ejemplo de variables del backend deben coincidir con los de `deploy/.env.example`.
