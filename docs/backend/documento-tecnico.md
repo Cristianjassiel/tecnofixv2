@@ -2,8 +2,10 @@
 
 **Stack:** Django 5.2 LTS + Django REST Framework
 **Para quién:** los integrantes del equipo que van a escribir los agentes de OpenCode del backend (y los agentes del frontend que consumen la API).
-**Versión del documento:** 1.4 — 8 de diciembre de 2026
+**Versión del documento:** 1.4.1 — 8 de diciembre de 2026
 **Va junto con:** `docs/frontend/documento-proyecto.md`, que define pantallas y tablas de formularios.
+
+**Cambios en la 1.4.1:** Django REST Framework sube de 3.17 a 3.18.2 o posterior (dentro de 3.18), porque las versiones anteriores a la 3.18.2 tienen fallas de seguridad de negación de servicio que afectan a una API que recibe JSON (GHSA-33wh-fxxf-88vv y GHSA-3547-9m27-7rxg). Lo detectó el agente de despliegue en el paso 0.
 
 **Cambios en la 1.4:** integra las decisiones tomadas al escribir los agentes (antes en `cambios-documento-tecnico-1.4.md`): fábricas de datos de prueba del agente de base de datos; folio asignado por el modelo; excepción del estado para datos de demostración y fábricas; panel de administración de solo lectura en lo histórico; código de error `TOKEN_SEGURIDAD_INVALIDO`; bloqueo por IP a los 20 fallos; respuestas a las dudas de los agentes de funcionalidades; escala de gravedad de QA; despliegue en dos tiempos y paso 0; revisión en la computadora de Cristian; orquestador, áreas y bitácoras de ejecución (15.0 y 15.9).
 
@@ -35,7 +37,7 @@ No se discuten sin un motivo fuerte:
 |---|---|
 | Lenguaje | Python 3.12 o 3.13 |
 | Framework | Django 5.2 LTS (soporte de seguridad hasta abril de 2028) |
-| API | Django REST Framework 3.17 |
+| API | Django REST Framework 3.18 (3.18.2 o posterior) |
 | Contrato de la API | OpenAPI 3 generado con drf-spectacular |
 | Base de datos | **PostgreSQL 16 en todos los entornos** (desarrollo, demo y CI). SQLite solo como plan B si fallan los contenedores, y en memoria para correr las pruebas rápido en local |
 | Revisión final | Una sola computadora con internet. Todo (base de datos, API, front y correo) se levanta ahí con un comando |
@@ -55,7 +57,7 @@ No se discuten sin un motivo fuerte:
 
 ```text
 Django>=5.2,<5.3
-djangorestframework>=3.17,<3.18
+djangorestframework>=3.18.2,<3.19
 drf-spectacular>=0.28
 django-filter>=25.1
 djangorestframework-camel-case>=1.4.2
@@ -1658,3 +1660,4 @@ Tomadas al escribir los agentes de la plataforma, el orquestador y al revisar lo
 | QA | Escala de gravedad, regresión completa tras cada corrección, `check --deploy` en la pasada final | 15.7 |
 | Despliegue | Dos tiempos (paso 0 y B5), revisión en la computadora de Cristian, secretos generados en la revisión, ensayo general | 14.2, 14.3, 15.8 |
 | Coordinación | Orquestador único, tres áreas, una bitácora por área, `main` como puerta entre pasos | 15.0, 15.9 |
+
