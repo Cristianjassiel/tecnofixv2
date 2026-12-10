@@ -490,6 +490,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/PaginatedClienteList'
           description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorValidacion'
+          description: 'Datos inválidos: `VALIDACION`, con `errores` por campo. Si
+            la búsqueda, un filtro o el orden no son válidos.'
         '401':
           content:
             application/json:
@@ -959,6 +966,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/PaginatedEquipoList'
           description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorValidacion'
+          description: 'Datos inválidos: `VALIDACION`, con `errores` por campo. Si
+            la búsqueda, un filtro o el orden no son válidos.'
         '401':
           content:
             application/json:
@@ -2947,6 +2961,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/PaginatedServicioList'
           description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorValidacion'
+          description: 'Datos inválidos: `VALIDACION`, con `errores` por campo. Si
+            la búsqueda, un filtro o el orden no son válidos.'
         '401':
           content:
             application/json:
@@ -3409,6 +3430,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/PaginatedUsuarioList'
           description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorValidacion'
+          description: 'Datos inválidos: `VALIDACION`, con `errores` por campo. Si
+            la búsqueda, un filtro o el orden no son válidos.'
         '401':
           content:
             application/json:
@@ -3535,7 +3563,7 @@ paths:
       description: |-
         **Permiso:** `usuarios:editar`.
 
-        Nunca cambia `usuario` ni `contrasena`.
+        Nunca cambia `usuario` ni `contrasena`. 409 si el usuario intenta cambiarse su propio rol.
       summary: Editar un usuario
       parameters:
       - in: path
@@ -3587,6 +3615,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: 'No existe o no es del usuario: `NO_ENCONTRADO`.'
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Choca con el estado actual: `CONFLICTO`. Si intenta cambiarse
+            su propio rol.'
         '429':
           content:
             application/json:
@@ -3703,6 +3738,7 @@ components:
   schemas:
     Accesorio:
       type: object
+      description: Accesorio que el cliente deja con su equipo.
       properties:
         id:
           type: integer
@@ -3850,6 +3886,9 @@ components:
         * `otro` - Otro
     Cliente:
       type: object
+      description: |-
+        Cliente del taller. `id`, `fechaRegistro`, `numeroEquipos` y `tieneCuenta`
+        son de solo lectura: si llegan, se ignoran.
       properties:
         id:
           type: integer
@@ -3919,6 +3958,9 @@ components:
       - telefono
     ClienteRequest:
       type: object
+      description: |-
+        Cliente del taller. `id`, `fechaRegistro`, `numeroEquipos` y `tieneCuenta`
+        son de solo lectura: si llegan, se ignoran.
       properties:
         nombreCompleto:
           type: string
@@ -3950,8 +3992,10 @@ components:
       properties:
         id:
           type: integer
+          readOnly: true
         nombreCompleto:
           type: string
+          readOnly: true
       required:
       - id
       - nombreCompleto
@@ -4112,6 +4156,7 @@ components:
       - usuario
     Equipo:
       type: object
+      description: Equipo de un cliente, con su número de órdenes.
       properties:
         id:
           type: integer
@@ -4190,6 +4235,7 @@ components:
       - tipo
     EquipoEscrituraRequest:
       type: object
+      description: Alta y edición de un equipo. El número de serie se guarda en mayúsculas.
       properties:
         cliente:
           type: integer
@@ -4438,6 +4484,9 @@ components:
         valor:
           type: number
           format: double
+          nullable: true
+          description: '`null` si no se puede calcular (un promedio sin datos); un
+            conteo o una suma sin datos es 0.'
         unidad:
           $ref: '#/components/schemas/UnidadEnum'
         variacion:
@@ -4882,6 +4931,9 @@ components:
           type: integer
     PatchedClienteRequest:
       type: object
+      description: |-
+        Cliente del taller. `id`, `fechaRegistro`, `numeroEquipos` y `tieneCuenta`
+        son de solo lectura: si llegan, se ignoran.
       properties:
         nombreCompleto:
           type: string
@@ -4907,6 +4959,7 @@ components:
           maxLength: 250
     PatchedEquipoEscrituraRequest:
       type: object
+      description: Alta y edición de un equipo. El número de serie se guarda en mayúsculas.
       properties:
         cliente:
           type: integer
@@ -4944,6 +4997,7 @@ components:
           description: No anterior a hoy.
     PatchedServicioRequest:
       type: object
+      description: 'Servicio del catálogo. `id` es de solo lectura: si llega, se ignora.'
       properties:
         nombre:
           type: string
@@ -5264,6 +5318,7 @@ components:
       - ordenesPorEstado
     Servicio:
       type: object
+      description: 'Servicio del catálogo. `id` es de solo lectura: si llega, se ignora.'
       properties:
         id:
           type: integer
@@ -5295,6 +5350,7 @@ components:
       - tipoEquipo
     ServicioRequest:
       type: object
+      description: 'Servicio del catálogo. `id` es de solo lectura: si llega, se ignora.'
       properties:
         nombre:
           type: string
@@ -5322,6 +5378,7 @@ components:
       - tipoEquipo
     ServicioResumen:
       type: object
+      description: 'Servicio del catálogo dentro de una cotización: `id` y `nombre`.'
       properties:
         id:
           type: integer
@@ -5444,6 +5501,7 @@ components:
         * `estrellas` - Estrellas
     Usuario:
       type: object
+      description: Respuesta de un usuario. La contraseña nunca sale.
       properties:
         id:
           type: integer

@@ -1,19 +1,26 @@
-"""MARCADOR PROVISIONAL del arquitecto (fase B1).
+"""Endpoints de clientes y equipos (documento técnico, sección 10).
 
-Cada endpoint de clientes y equipos (sección 10) responde 501. Pasa al agente
-CRUD de clientes en la fase B3.
+Las vistas reciben, llaman al servicio o al selector y responden. El permiso
+por rol lo revisa ``TienePermiso`` con el diccionario ``permisos`` de cada
+viewset; el historial de órdenes parte de ``ordenes_visibles()``.
 """
+
+from typing import ClassVar
 
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
-from rest_framework import viewsets
+from rest_framework import status, viewsets
 from rest_framework.decorators import action
+from rest_framework.response import Response
 
-from apps.core.errores import NoImplementado
+from apps.catalogo.models import TipoEquipo
 from apps.core.esquema import descripcion_con_permiso, errores_con_sesion
+from apps.cuentas.permisos import TienePermiso
 from apps.ordenes.serializers import OrdenCortaSerializer
 
+from . import selectors, services
 from . import serializers as s
+from .filtros import FiltroClientes, FiltroEquipos
 
 PARAMETRO_ID = OpenApiParameter("id", OpenApiTypes.INT, OpenApiParameter.PATH)
 
@@ -41,7 +48,12 @@ def _orden(*campos):
             _parametro("q", OpenApiTypes.STR, "Busca en nombre, teléfono y correo."),
             _orden("nombreCompleto", "fechaRegistro"),
         ],
-        responses={200: s.ClienteSerializer(many=True), **errores_con_sesion()},
+        responses={
+            200: s.ClienteSerializer(many=True),
+            **errores_con_sesion(
+                400, e400="Si la búsqueda, un filtro o el orden no son válidos."
+            ),
+        },
         extensions={"x-permiso": "clientes:ver"},
     ),
     create=extend_schema(
@@ -99,30 +111,68 @@ def _orden(*campos):
     ),
 )
 class ClienteViewSet(viewsets.GenericViewSet):
-    filter_backends = ()
+    permission_classes = (TienePermiso,)
+    permisos: ClassVar[dict[str, str]] = {
+        "list": "clientes:ver",
+        "retrieve": "clientes:ver",
+        "create": "clientes:crear",
+        "update": "clientes:editar",
+        "partial_update": "clientes:editar",
+        "destroy": "clientes:eliminar",
+        "ordenes": "clientes:ver",
+    }
+    serializer_class = s.ClienteSerializer
+    filterset_class = FiltroClientes
     lookup_value_converter = "int"
 
+    def get_queryset(self):
+        return selectors.clientes_con_totales()
+
+    def _respuesta_de(self, cliente, estado=status.HTTP_200_OK):
+        cliente = self.get_queryset().get(pk=cliente.pk)
+        return Response(self.get_serializer(cliente).data, status=estado)
+
     def list(self, request):
-        raise NoImplementado()
+        consulta = self.filter_queryset(self.get_queryset())
+        pagina = self.paginate_queryset(consulta)
+        return self.get_paginated_response(self.get_serializer(pagina, many=True).data)
 
     def create(self, request):
-        raise NoImplementado()
+        entrada = self.get_serializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        cliente = services.crear_cliente(datos=entrada.validated_data)
+        return self._respuesta_de(cliente, status.HTTP_201_CREATED)
 
     def retrieve(self, request, pk=None):
-        raise NoImplementado()
+        return Response(self.get_serializer(self.get_object()).data)
 
     def update(self, request, pk=None):
-        raise NoImplementado()
+        return self._editar(request, parcial=False)
 
     def partial_update(self, request, pk=None):
-        raise NoImplementado()
+        return self._editar(request, parcial=True)
+
+    def _editar(self, request, *, parcial):
+        cliente = self.get_object()
+        entrada = self.get_serializer(cliente, data=request.data, partial=parcial)
+        entrada.is_valid(raise_exception=True)
+        cliente = services.actualizar_cliente(cliente, datos=entrada.validated_data)
+        return self._respuesta_de(cliente)
 
     def destroy(self, request, pk=None):
-        raise NoImplementado()
+        services.eliminar_cliente(self.get_object())
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
-    @action(detail=True, methods=["get"])
+    @action(detail=True, methods=["get"], filterset_class=None)
     def ordenes(self, request, pk=None):
-        raise NoImplementado()
+        cliente = self.get_object()
+        consulta = selectors.ordenes_de_cliente(request.user, cliente)
+        pagina = self.paginate_queryset(consulta)
+        return self.get_paginated_response(
+            OrdenCortaSerializer(
+                pagina, many=True, context=self.get_serializer_context()
+            ).data
+        )
 
 
 @extend_schema_view(
@@ -138,11 +188,16 @@ class ClienteViewSet(viewsets.GenericViewSet):
                 "tipo",
                 OpenApiTypes.STR,
                 "Tipo de equipo.",
-                enum=[valor for valor, _ in s.OPCIONES_TIPO_EQUIPO],
+                enum=TipoEquipo.values,
             ),
             _orden("marca"),
         ],
-        responses={200: s.EquipoSerializer(many=True), **errores_con_sesion()},
+        responses={
+            200: s.EquipoSerializer(many=True),
+            **errores_con_sesion(
+                400, e400="Si la búsqueda, un filtro o el orden no son válidos."
+            ),
+        },
         extensions={"x-permiso": "equipos:ver"},
     ),
     create=extend_schema(
@@ -198,27 +253,70 @@ class ClienteViewSet(viewsets.GenericViewSet):
     ),
 )
 class EquipoViewSet(viewsets.GenericViewSet):
-    filter_backends = ()
+    permission_classes = (TienePermiso,)
+    permisos: ClassVar[dict[str, str]] = {
+        "list": "equipos:ver",
+        "retrieve": "equipos:ver",
+        "create": "equipos:crear",
+        "update": "equipos:editar",
+        "partial_update": "equipos:editar",
+        "destroy": "equipos:eliminar",
+        "ordenes": "equipos:ver",
+    }
+    serializer_class = s.EquipoSerializer
+    filterset_class = FiltroEquipos
     lookup_value_converter = "int"
 
+    def get_queryset(self):
+        return selectors.equipos_con_totales()
+
+    def get_serializer_class(self):
+        if self.action in ("create", "update", "partial_update"):
+            return s.EquipoEscrituraSerializer
+        return s.EquipoSerializer
+
+    def _respuesta_de(self, equipo, estado=status.HTTP_200_OK):
+        equipo = self.get_queryset().get(pk=equipo.pk)
+        return Response(s.EquipoSerializer(equipo).data, status=estado)
+
     def list(self, request):
-        raise NoImplementado()
+        consulta = self.filter_queryset(self.get_queryset())
+        pagina = self.paginate_queryset(consulta)
+        return self.get_paginated_response(self.get_serializer(pagina, many=True).data)
 
     def create(self, request):
-        raise NoImplementado()
+        entrada = self.get_serializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        equipo = services.crear_equipo(datos=entrada.validated_data)
+        return self._respuesta_de(equipo, status.HTTP_201_CREATED)
 
     def retrieve(self, request, pk=None):
-        raise NoImplementado()
+        return Response(self.get_serializer(self.get_object()).data)
 
     def update(self, request, pk=None):
-        raise NoImplementado()
+        return self._editar(request, parcial=False)
 
     def partial_update(self, request, pk=None):
-        raise NoImplementado()
+        return self._editar(request, parcial=True)
+
+    def _editar(self, request, *, parcial):
+        equipo = self.get_object()
+        entrada = self.get_serializer(equipo, data=request.data, partial=parcial)
+        entrada.is_valid(raise_exception=True)
+        equipo = services.actualizar_equipo(equipo, datos=entrada.validated_data)
+        return self._respuesta_de(equipo)
 
     def destroy(self, request, pk=None):
-        raise NoImplementado()
+        services.eliminar_equipo(self.get_object())
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
-    @action(detail=True, methods=["get"])
+    @action(detail=True, methods=["get"], filterset_class=None)
     def ordenes(self, request, pk=None):
-        raise NoImplementado()
+        equipo = self.get_object()
+        consulta = selectors.ordenes_de_equipo(request.user, equipo)
+        pagina = self.paginate_queryset(consulta)
+        return self.get_paginated_response(
+            OrdenCortaSerializer(
+                pagina, many=True, context=self.get_serializer_context()
+            ).data
+        )

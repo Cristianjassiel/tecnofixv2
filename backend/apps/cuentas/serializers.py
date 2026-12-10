@@ -1,40 +1,20 @@
-"""MARCADOR PROVISIONAL del arquitecto (fase B1).
+"""Forma de las peticiones y respuestas de la sección 8 (autenticación y usuarios).
 
-Fija la forma de las peticiones y respuestas de la sección 8 en el contrato.
-Pasa al agente de autenticación en la fase B3, que lo reemplaza por los
-serializers reales sin cambiar la forma del JSON.
+Los serializers solo validan formato (límites de las tablas 6.1, 6.2, 6.3 y 6.7
+del documento del frontend). Las reglas de negocio (especialidad por rol,
+cliente ligado, unicidad, validadores de contraseña) viven en ``services.py``.
 """
 
+from django.core.exceptions import ObjectDoesNotExist
 from django.core.validators import RegexValidator
 from rest_framework import serializers
 
-OPCIONES_ROL = [
-    ("cliente", "Cliente"),
-    ("recepcionista", "Recepcionista"),
-    ("tecnico", "Técnico"),
-    ("administrador", "Administrador"),
-]
-OPCIONES_ESPECIALIDAD = [
-    ("celulares", "Celulares"),
-    ("laptops_tablets", "Laptops y tablets"),
-    ("general", "General"),
-]
-OPCIONES_ACCION_AUDITORIA = [
-    ("login_correcto", "Inicio de sesión correcto"),
-    ("login_fallido", "Inicio de sesión fallido"),
-    ("cuenta_bloqueada", "Cuenta bloqueada"),
-    ("logout", "Cierre de sesión"),
-    ("recuperacion_solicitada", "Recuperación de contraseña solicitada"),
-    ("contrasena_cambiada", "Contraseña cambiada"),
-    ("usuario_creado", "Usuario creado"),
-    ("usuario_editado", "Usuario editado"),
-    ("usuario_activado", "Usuario activado"),
-    ("usuario_desactivado", "Usuario desactivado"),
-    ("precio_cambiado", "Precio cambiado"),
-    ("servicio_activado", "Servicio activado"),
-    ("servicio_desactivado", "Servicio desactivado"),
-    ("reporte_exportado", "Reporte exportado"),
-]
+from apps.core.models import AccionAuditoria
+from apps.cuentas.models import Especialidad, Rol, rol_de
+
+OPCIONES_ROL = [(rol.value, rol.label) for rol in Rol]
+OPCIONES_ESPECIALIDAD = [(opcion.value, opcion.label) for opcion in Especialidad]
+OPCIONES_ACCION_AUDITORIA = [(opcion.value, opcion.label) for opcion in AccionAuditoria]
 
 solo_letras = RegexValidator(
     r"^[A-Za-zÁÉÍÓÚÜÑáéíóúüñ ]+$", "Usa solo letras y espacios."
@@ -43,6 +23,18 @@ formato_usuario = RegexValidator(
     r"^[a-z0-9._]+$", "Usa solo minúsculas, dígitos, punto y guion bajo."
 )
 formato_telefono = RegexValidator(r"^\d{10}$", "Teléfono debe tener 10 dígitos.")
+
+
+def nombre_completo(usuario):
+    return usuario.get_full_name() or usuario.get_username()
+
+
+def id_de_cliente_ligado(usuario):
+    """``id`` del cliente ligado a la cuenta, o ``None`` si no tiene."""
+    try:
+        return usuario.cliente.pk
+    except ObjectDoesNotExist:
+        return None
 
 
 # ---------------------------------------------------------------------------
@@ -54,7 +46,9 @@ class CredencialesSerializer(serializers.Serializer):
     usuario = serializers.CharField(
         min_length=3, max_length=150, help_text="Nombre de usuario o correo."
     )
-    contrasena = serializers.CharField(min_length=1, max_length=128, write_only=True)
+    contrasena = serializers.CharField(
+        min_length=1, max_length=128, write_only=True, trim_whitespace=False
+    )
 
 
 class UsuarioDeSesionSerializer(serializers.Serializer):
@@ -79,9 +73,11 @@ class RecuperarSerializer(serializers.Serializer):
 class ConfirmarRecuperacionSerializer(serializers.Serializer):
     uid = serializers.CharField()
     token = serializers.CharField()
-    contrasena = serializers.CharField(min_length=8, max_length=128, write_only=True)
+    contrasena = serializers.CharField(
+        min_length=8, max_length=128, write_only=True, trim_whitespace=False
+    )
     confirmar_contrasena = serializers.CharField(
-        min_length=8, max_length=128, write_only=True
+        min_length=8, max_length=128, write_only=True, trim_whitespace=False
     )
 
 
@@ -91,6 +87,8 @@ class ConfirmarRecuperacionSerializer(serializers.Serializer):
 
 
 class UsuarioSerializer(serializers.Serializer):
+    """Respuesta de un usuario. La contraseña nunca sale."""
+
     id = serializers.IntegerField(read_only=True)
     nombre = serializers.CharField(min_length=2, max_length=60)
     apellidos = serializers.CharField(min_length=2, max_length=80)
@@ -105,6 +103,20 @@ class UsuarioSerializer(serializers.Serializer):
         allow_null=True, help_text="`id` del cliente ligado; solo con rol cliente."
     )
     activo = serializers.BooleanField()
+
+    def to_representation(self, usuario):
+        return {
+            "id": usuario.pk,
+            "nombre": usuario.first_name,
+            "apellidos": usuario.last_name,
+            "usuario": usuario.username,
+            "correo": usuario.email,
+            "telefono": usuario.telefono or "",
+            "rol": rol_de(usuario),
+            "especialidad": usuario.especialidad or None,
+            "cliente": id_de_cliente_ligado(usuario),
+            "activo": usuario.is_active,
+        }
 
 
 class UsuarioCrearSerializer(serializers.Serializer):
@@ -133,7 +145,9 @@ class UsuarioCrearSerializer(serializers.Serializer):
         allow_null=True,
         help_text="`id` de un cliente sin cuenta; solo si el rol es cliente.",
     )
-    contrasena = serializers.CharField(min_length=8, max_length=128, write_only=True)
+    contrasena = serializers.CharField(
+        min_length=8, max_length=128, write_only=True, trim_whitespace=False
+    )
 
 
 class UsuarioEditarSerializer(serializers.Serializer):
@@ -162,6 +176,14 @@ class TecnicoSerializer(serializers.Serializer):
         help_text="Órdenes asignadas que no están entregadas ni devueltas."
     )
 
+    def to_representation(self, usuario):
+        return {
+            "id": usuario.pk,
+            "nombre": nombre_completo(usuario),
+            "especialidad": usuario.especialidad,
+            "ordenes_abiertas": usuario.ordenes_abiertas,
+        }
+
 
 # ---------------------------------------------------------------------------
 # Bitácora de seguridad (8.6)
@@ -171,6 +193,9 @@ class TecnicoSerializer(serializers.Serializer):
 class UsuarioResumenSerializer(serializers.Serializer):
     id = serializers.IntegerField()
     nombre = serializers.CharField(help_text="Nombre completo.")
+
+    def to_representation(self, usuario):
+        return {"id": usuario.pk, "nombre": nombre_completo(usuario)}
 
 
 class RegistroAuditoriaSerializer(serializers.Serializer):
