@@ -378,6 +378,59 @@ Docker Desktop no corre, así que `tecnofix-db-1` y `tecnofix-mailpit-1` están 
   - si los intentos rechazados por bloqueo o por falta de lugar se registran (duda D);
   - la redacción del mensaje de la fecha límite de reportes.
 
+### Respuestas de Cristian a los pendientes de la vuelta B4 (las transmitió Bryan)
+Numeración del grupo «Decide Cristian» del reporte final:
+
+| # | Asunto | Estado | Quién decidió |
+| --- | --- | --- | --- |
+| 1 | Conectar `panel.py` en `apps/cuentas/admin.py` (QA-03) | Decidido: lo conecta back-base-datos en plataforma | Cristian |
+| 2 | Cambio de contraseña desde la ficha de un usuario en el panel | **Cerrado** | Cristian |
+| 3 | Solo una cuenta del portal activa impide borrar un cliente | Decidido: no se pidió ningún cambio, así que se queda como está | Cristian |
+| 4 | Número de serie | Decidido: es único **por cliente**. La restricción `(cliente, numero_serie)` y su migración las hace back-base-datos en plataforma. Aquí solo cambian la validación y su mensaje | Cristian |
+| 5 | Duda F (`rol: null`) | Decidido: el login de la API rechaza las cuentas que no tienen exactamente un rol, con 401 `CREDENCIALES_INVALIDAS`. Va en la vista o el flujo del login, no en `services.autenticar()`. `/api/auth/me/` sin rol responde 401 `SESION_EXPIRADA` | Cristian |
+| — | `misAbiertas` | Decidido: `variacion` es `null` en todo indicador que cuente existencias del momento. No se agrega `porCategoria` | Cristian |
+
+### Vuelta corta (agentes lanzados en paralelo)
+- `back-crud` clientes: serie única por cliente (`_revisar_serie_libre`, mensaje y `help_text`).
+- `back-autenticacion`: duda F.
+- `back-reportes`: `variacion: null` en los indicadores que cuentan existencias.
+
+#### Entregas de la vuelta corta
+- **`back-reportes`:** entregado.
+  - Solo `misAbiertas` cambió a `null`: los otros 7 indicadores de existencias ya salían así.
+  - Con variación quedan `ingresos`, `tiempoPromedio`, `calificacionPromedio`, `recibidasHoy`, `cobradoHoy` y `terminadasEnPeriodo`. Los 14 indicadores están clasificados, sin dudosos.
+  - Quitó `contar_abiertas_en` de `selectors.py`.
+  - La descripción de `variacion` en el contrato cambió (solo el texto) y se regeneró `openapi.yaml`.
+  - Agregó pruebas en los 4 periodos, con el administrador, recepción y dos técnicos.
+  - El número de consultas sigue igual (9, 6 y 7).
+  - En PostgreSQL: 47 pruebas, OK. Ruff está limpio.
+- **`back-crud` clientes:** entregado.
+  - `_revisar_serie_libre(numero_serie, *, cliente, excepto=None)` busca solo entre los equipos de ese cliente. En la edición revisa contra el cliente con el que queda el equipo, y el 409 de QA-14 se sigue revisando antes.
+  - Mensaje: «Este cliente ya tiene un equipo con ese número de serie.». `help_text`: «Único por cliente: un cliente no repite número de serie entre sus equipos. Se guarda en mayúsculas.».
+  - Agregó `validators = ()` en `EquipoEscrituraSerializer.Meta`, para que el validador automático de DRF no saque un error general cuando entre la restricción `(cliente, numero_serie)`. Así el error sigue en `numeroSerie`.
+  - Renombró y ajustó dos pruebas suyas que suponían una serie global. **No** agregó la prueba «otro cliente da 201». Comprobó que, mientras la restricción siga siendo global, sale 400 y no 500.
+  - En PostgreSQL: 106 pruebas, OK. Ruff está limpio. Contrato regenerado.
+  - **Aviso para plataforma:** ver más abajo.
+- **`back-autenticacion` (duda F):** entregado.
+  - El rechazo va en `services.iniciar_sesion()`, que solo usa la vista del login, con `tiene_un_solo_rol()`.
+  - `autenticar()` recibe un parámetro opcional nuevo, solo por nombre: `cuenta_admitida=None`. Es compatible con `panel.py`, que no lo pasa. Así, una cuenta sin rol sigue el mismo camino que una contraseña incorrecta: `login_fallido`, el contador, `cuenta_bloqueada` y el 401 con el mismo cuerpo. El contador no se reinicia.
+  - `me/` usa `SesionConRol` y responde 401 `SESION_EXPIRADA`. `logout/` acepta cualquier sesión.
+  - `permisos.md` está actualizado. El contrato solo cambió en texto.
+  - `test_cuentas_sin_rol.py` tiene 9 pruebas: incluye la de dos roles, el bloqueo al quinto intento y el superusuario que entra al panel.
+  - En PostgreSQL: 136 pruebas, OK. Ruff está limpio.
+  - **Dudas que deja abiertas:**
+    - ¿Se cierra la sesión sin rol cuando `me/` responde 401?
+    - Los demás endpoints responden 403 a una sesión sin rol, y esa sesión solo se abre por el panel.
+    - Un rol más otro grupo que no es de rol se rechaza, porque `rol_de` exige exactamente un grupo.
+- **Comprobación del orquestador:** `ruff check` está limpio y `ruff format --check` pasa en 140 archivos. El contrato se regeneró con `--validate --fail-on-warn` (código 0) y sale **idéntico** a `openapi.yaml`.
+  - **Suite completa** (`DB_NAME=tecnofix_qa`, PostgreSQL, módulos y `backend/tests/`): **700 pruebas: 683 pasan, 17 fallan y 0 errores**.
+    - **Rojas esperadas de esta área:** `qa03` (3).
+    - **Rojas de otras áreas:** de back-arquitecto, `qa01` (3), `qa04`, `qa07` (5), `qa10` y `qa12`; de back-base-datos, `qa05` (3).
+    - **Otras fallas:** ninguna.
+  - Los cambios están dentro de `apps/{clientes,cuentas,reportes}/`, más `openapi.yaml`, `permisos.md` y esta bitácora. La rama estaba al día con `origin/backend-funcionalidades`: la vuelta anterior ya tenía commit.
+  - **Vuelta corta cerrada**, lista para que Bryan revise y haga el commit.
+- **Aviso para plataforma (serie):** `apps/clientes/tests/test_modelos.py::test_el_numero_de_serie_es_unico` (de back-base-datos) supone una serie global, así que fallará cuando cambie la restricción. Mientras tanto, el mensaje «Este cliente ya tiene…» no es exacto si la serie la tiene otro cliente.
+
 ### Dudas nuevas
 | De | Duda | Respuesta | Quién decidió |
 | --- | --- | --- | --- |
