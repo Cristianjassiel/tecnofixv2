@@ -203,7 +203,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-          description: 'Usuario o contraseña incorrectos: `CREDENCIALES_INVALIDAS`.'
+          description: 'Usuario o contraseña incorrectos, o cuenta sin exactamente
+            un rol (cuenta como intento fallido): `CREDENCIALES_INVALIDAS`.'
         '403':
           content:
             application/json:
@@ -254,6 +255,7 @@ paths:
     get:
       operationId: auth_me_retrieve
       description: Requiere sesión. Es la fuente de verdad de la sesión para el front.
+        Una sesión de una cuenta sin exactamente un rol responde 401 `SESION_EXPIRADA`.
       summary: Sesión actual
       tags:
       - autenticacion
@@ -998,7 +1000,7 @@ paths:
       description: |-
         **Permiso:** `equipos:crear`.
 
-        400 con mensaje claro si el número de serie ya existe.
+        400 con mensaje claro si el cliente ya tiene un equipo con ese número de serie.
       summary: Registrar un equipo
       tags:
       - equipos
@@ -1099,7 +1101,7 @@ paths:
       description: |-
         **Permiso:** `equipos:editar`.
 
-        409 si el equipo tiene órdenes y la edición cambia su cliente; el mensaje pide dar de alta un equipo nuevo para el otro cliente. Mandar el mismo cliente no cuenta como cambio.
+        409 si el equipo tiene órdenes y la edición cambia su cliente; el mensaje pide dar de alta un equipo nuevo para el otro cliente. Mandar el mismo cliente no cuenta como cambio. Sin órdenes, el cambio de cliente revisa el número de serie contra el cliente nuevo: 400 en `numeroSerie` si ya tiene un equipo con esa serie.
       summary: Reemplazar un equipo
       parameters:
       - in: path
@@ -1171,7 +1173,7 @@ paths:
       description: |-
         **Permiso:** `equipos:editar`.
 
-        409 si el equipo tiene órdenes y la edición cambia su cliente; el mensaje pide dar de alta un equipo nuevo para el otro cliente. Mandar el mismo cliente no cuenta como cambio.
+        409 si el equipo tiene órdenes y la edición cambia su cliente; el mensaje pide dar de alta un equipo nuevo para el otro cliente. Mandar el mismo cliente no cuenta como cambio. Sin órdenes, el cambio de cliente revisa el número de serie contra el cliente nuevo: 400 en `numeroSerie` si ya tiene un equipo con esa serie.
       summary: Editar un equipo
       parameters:
       - in: path
@@ -4201,7 +4203,8 @@ components:
           minLength: 1
         numeroSerie:
           type: string
-          description: Único; se guarda en mayúsculas.
+          description: 'Único por cliente: un cliente no repite número de serie entre
+            sus equipos. Se guarda en mayúsculas.'
           pattern: ^[A-Za-z0-9-]+$
           maxLength: 60
           minLength: 4
@@ -4277,7 +4280,8 @@ components:
         numeroSerie:
           type: string
           minLength: 4
-          description: Único; se guarda en mayúsculas.
+          description: 'Único por cliente: un cliente no repite número de serie entre
+            sus equipos. Se guarda en mayúsculas.'
           pattern: ^[A-Za-z0-9-]+$
           maxLength: 60
         color:
@@ -4518,7 +4522,12 @@ components:
           format: double
           nullable: true
           description: Contra el periodo anterior de la misma duración (0.12 = +12
-            %).
+            %). Solo la llevan los indicadores que cuentan hechos de un periodo (ingresos,
+            tiempoPromedio, calificacionPromedio, recibidasHoy, cobradoHoy, terminadasEnPeriodo);
+            los que cuentan existencias del momento (ordenesAbiertas, cotizacionesPendientes,
+            listasParaEntregar, fechaVencida, misAbiertas, misUrgentes, porDiagnosticar,
+            enReparacion) la tienen siempre en `null`. También es `null` si no hay
+            valor anterior o si el anterior es 0.
       required:
       - etiqueta
       - id
@@ -5001,7 +5010,8 @@ components:
         numeroSerie:
           type: string
           minLength: 4
-          description: Único; se guarda en mayúsculas.
+          description: 'Único por cliente: un cliente no repite número de serie entre
+            sus equipos. Se guarda en mayúsculas.'
           pattern: ^[A-Za-z0-9-]+$
           maxLength: 60
         color:
