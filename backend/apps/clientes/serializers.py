@@ -15,7 +15,8 @@ formato_nombre_completo = RegexValidator(
     r"^[A-Za-zÁÉÍÓÚÜÑáéíóúüñ .']+$",
     "Usa solo letras, espacios, punto y apóstrofo.",
 )
-formato_telefono = RegexValidator(r"^\d{10}$", "Teléfono debe tener 10 dígitos.")
+# Solo dígitos ASCII: ``\d`` aceptaría dígitos de otros alfabetos (QA-11).
+formato_telefono = RegexValidator(r"^[0-9]{10}$", "Teléfono debe tener 10 dígitos.")
 formato_numero_serie = RegexValidator(
     r"^[A-Za-z0-9-]+$", "Usa solo letras, dígitos y guiones."
 )

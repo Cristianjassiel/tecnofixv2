@@ -4,11 +4,14 @@
 - El número de serie del equipo es único y se guarda en mayúsculas.
 - Nada se borra en cascada: un cliente con equipos registrados no se elimina,
   aunque sus equipos no tengan órdenes, y un equipo con órdenes tampoco.
+- Un cliente con cuenta activa del portal no se elimina: primero se desactiva.
+- Un equipo con órdenes no cambia de cliente.
 
 Las funciones no conocen ``request`` ni HTTP: reciben datos ya validados por el
 serializer y lanzan ``ValidationError`` (400) o ``Conflicto`` (409).
 """
 
+from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
 from django.db.models import ProtectedError
 from rest_framework.exceptions import ValidationError
@@ -22,6 +25,14 @@ MENSAJE_SERIE_REPETIDA = "Ya existe un equipo con ese número de serie."
 MENSAJE_CLIENTE_CON_EQUIPOS = (
     "No se puede eliminar el cliente porque tiene equipos registrados. "
     "Elimina primero sus equipos."
+)
+MENSAJE_CLIENTE_CON_CUENTA = (
+    "No se puede eliminar el cliente porque tiene una cuenta activa del portal. "
+    "Desactiva primero su cuenta del portal."
+)
+MENSAJE_EQUIPO_CON_ORDENES_CAMBIA_CLIENTE = (
+    "No se puede cambiar el cliente de este equipo porque tiene órdenes "
+    "registradas. Para el otro cliente, da de alta un equipo nuevo."
 )
 MENSAJE_EQUIPO_CON_ORDENES = (
     "No se puede eliminar el equipo porque tiene órdenes registradas. "
@@ -80,10 +91,21 @@ def actualizar_cliente(cliente, *, datos):
 
 @transaction.atomic
 def eliminar_cliente(cliente):
-    """Elimina un cliente sin equipos. Con equipos, aunque no tengan órdenes: 409."""
+    """Elimina un cliente sin equipos ni cuenta activa del portal; si no, 409.
+
+    Con equipos, aunque no tengan órdenes: 409. Con una cuenta activa del portal:
+    409, primero se desactiva (los usuarios no se borran, sección 6.3).
+    """
     cliente = Cliente.objects.select_for_update().get(pk=cliente.pk)
     if cliente.equipos.exists():
         raise Conflicto(MENSAJE_CLIENTE_CON_EQUIPOS)
+    if cliente.usuario_id is not None:
+        # Se bloquea la cuenta para que no la reactiven mientras se elimina.
+        usuario = (
+            get_user_model().objects.select_for_update().get(pk=cliente.usuario_id)
+        )
+        if usuario.is_active:
+            raise Conflicto(MENSAJE_CLIENTE_CON_CUENTA)
     try:
         with transaction.atomic():
             cliente.delete()
@@ -128,7 +150,21 @@ def crear_equipo(*, datos):
 
 @transaction.atomic
 def actualizar_equipo(equipo, *, datos):
-    """Edita un equipo; solo cambia los campos presentes en ``datos`` (PUT o PATCH)."""
+    """Edita un equipo; solo cambia los campos presentes en ``datos`` (PUT o PATCH).
+
+    Un equipo con órdenes no cambia de cliente (409): el cliente nuevo vería las
+    órdenes y las fotos del anterior. Mandar el mismo cliente no es un cambio.
+    """
+    # El bloqueo detiene una orden que se registre al mismo tiempo para este
+    # equipo hasta que la edición termine, y al revés.
+    equipo = Equipo.objects.select_for_update().get(pk=equipo.pk)
+    cliente_nuevo = datos.get("cliente")
+    if (
+        cliente_nuevo is not None
+        and cliente_nuevo.pk != equipo.cliente_id
+        and equipo.ordenes.exists()
+    ):
+        raise Conflicto(MENSAJE_EQUIPO_CON_ORDENES_CAMBIA_CLIENTE)
     if "numero_serie" in datos:
         _revisar_serie_libre(datos["numero_serie"], excepto=equipo)
     for campo in CAMPOS_DE_EQUIPO:

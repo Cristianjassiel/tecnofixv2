@@ -23,6 +23,12 @@ from . import serializers as s
 from .filtros import FiltroClientes, FiltroEquipos
 
 PARAMETRO_ID = OpenApiParameter("id", OpenApiTypes.INT, OpenApiParameter.PATH)
+AVISO_CAMBIO_DE_CLIENTE = (
+    "409 si el equipo tiene órdenes y la edición cambia su cliente; el mensaje "
+    "pide dar de alta un equipo nuevo para el otro cliente. Mandar el mismo "
+    "cliente no cuenta como cambio."
+)
+E409_CAMBIO_DE_CLIENTE = "Si el equipo tiene órdenes y la edición cambia su cliente."
 
 
 def _parametro(nombre, tipo, descripcion, **opciones):
@@ -91,13 +97,17 @@ def _orden(*campos):
         description=descripcion_con_permiso(
             "clientes:eliminar",
             "409 si el cliente tiene equipos registrados, aunque no tengan órdenes; el "
-            "mensaje pide eliminar primero sus equipos.",
+            "mensaje pide eliminar primero sus equipos. 409 también si tiene una "
+            "cuenta activa del portal; el mensaje pide desactivarla primero.",
         ),
         parameters=[PARAMETRO_ID],
         responses={
             204: None,
             **errores_con_sesion(
-                404, 409, e409="Si el cliente tiene equipos registrados."
+                404,
+                409,
+                e409="Si el cliente tiene equipos registrados o una cuenta activa "
+                "del portal.",
             ),
         },
         extensions={"x-permiso": "clientes:eliminar"},
@@ -218,18 +228,24 @@ class ClienteViewSet(viewsets.GenericViewSet):
     ),
     update=extend_schema(
         summary="Reemplazar un equipo",
-        description=descripcion_con_permiso("equipos:editar"),
+        description=descripcion_con_permiso("equipos:editar", AVISO_CAMBIO_DE_CLIENTE),
         parameters=[PARAMETRO_ID],
         request=s.EquipoEscrituraSerializer,
-        responses={200: s.EquipoSerializer, **errores_con_sesion(400, 404)},
+        responses={
+            200: s.EquipoSerializer,
+            **errores_con_sesion(400, 404, 409, e409=E409_CAMBIO_DE_CLIENTE),
+        },
         extensions={"x-permiso": "equipos:editar"},
     ),
     partial_update=extend_schema(
         summary="Editar un equipo",
-        description=descripcion_con_permiso("equipos:editar"),
+        description=descripcion_con_permiso("equipos:editar", AVISO_CAMBIO_DE_CLIENTE),
         parameters=[PARAMETRO_ID],
         request=s.EquipoEscrituraSerializer,
-        responses={200: s.EquipoSerializer, **errores_con_sesion(400, 404)},
+        responses={
+            200: s.EquipoSerializer,
+            **errores_con_sesion(400, 404, 409, e409=E409_CAMBIO_DE_CLIENTE),
+        },
         extensions={"x-permiso": "equipos:editar"},
     ),
     destroy=extend_schema(

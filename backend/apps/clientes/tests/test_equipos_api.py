@@ -6,7 +6,11 @@ from django.utils import timezone
 from rest_framework.test import APITestCase
 
 from apps.clientes.models import Equipo
-from apps.clientes.services import MENSAJE_EQUIPO_CON_ORDENES, MENSAJE_SERIE_REPETIDA
+from apps.clientes.services import (
+    MENSAJE_EQUIPO_CON_ORDENES,
+    MENSAJE_EQUIPO_CON_ORDENES_CAMBIA_CLIENTE,
+    MENSAJE_SERIE_REPETIDA,
+)
 from apps.clientes.tests.fabricas import crear_cliente, crear_equipo
 from apps.cuentas.tests.fabricas import (
     crear_administrador,
@@ -291,6 +295,75 @@ class EdicionEquipoTests(BaseEquipos):
         self.assertEqual(
             respuesta.json()["errores"], {"numeroSerie": MENSAJE_SERIE_REPETIDA}
         )
+
+    def test_con_ordenes_no_cambia_de_cliente_es_409_y_nada_cambia(self):
+        # QA-14: el cliente nuevo vería las órdenes y fotos del anterior.
+        crear_orden(Estado.ENTREGADO, equipo=self.equipo)
+        otro = crear_cliente()
+        peticiones = {
+            "put": lambda: self.client.put(
+                url_de(self.equipo),
+                self.datos_validos(
+                    cliente=otro.pk, numeroSerie="EDI-0009", color="Rojo"
+                ),
+                format="json",
+            ),
+            "patch": lambda: self.client.patch(
+                url_de(self.equipo),
+                {"cliente": otro.pk, "color": "Rojo"},
+                format="json",
+            ),
+        }
+        for metodo, peticion in peticiones.items():
+            with self.subTest(metodo=metodo):
+                respuesta = peticion()
+                self.assertEqual(respuesta.status_code, 409)
+                self.assertEqual(
+                    respuesta.json(),
+                    {
+                        "mensaje": MENSAJE_EQUIPO_CON_ORDENES_CAMBIA_CLIENTE,
+                        "codigo": "CONFLICTO",
+                    },
+                )
+                self.equipo.refresh_from_db()
+                self.assertEqual(self.equipo.cliente_id, self.dueno.pk)
+                self.assertEqual(self.equipo.numero_serie, "EDI-0001")
+                self.assertNotEqual(self.equipo.color, "Rojo")
+
+    def test_con_ordenes_y_el_mismo_cliente_se_permite(self):
+        crear_orden(equipo=self.equipo)
+        respuesta = self.client.put(
+            url_de(self.equipo),
+            self.datos_validos(cliente=self.dueno.pk, color="Verde"),
+            format="json",
+        )
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(respuesta.json()["cliente"]["id"], self.dueno.pk)
+        respuesta = self.client.patch(
+            url_de(self.equipo),
+            {"cliente": self.dueno.pk, "color": "Azul"},
+            format="json",
+        )
+        self.assertEqual(respuesta.status_code, 200)
+        self.equipo.refresh_from_db()
+        self.assertEqual(self.equipo.color, "Azul")
+
+    def test_con_ordenes_se_editan_los_demas_campos(self):
+        crear_orden(equipo=self.equipo)
+        respuesta = self.client.patch(
+            url_de(self.equipo), {"modelo": "Galaxy S23"}, format="json"
+        )
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(respuesta.json()["modelo"], "Galaxy S23")
+
+    def test_sin_ordenes_patch_puede_cambiar_de_cliente(self):
+        otro = crear_cliente()
+        respuesta = self.client.patch(
+            url_de(self.equipo), {"cliente": otro.pk}, format="json"
+        )
+        self.assertEqual(respuesta.status_code, 200)
+        self.equipo.refresh_from_db()
+        self.assertEqual(self.equipo.cliente_id, otro.pk)
 
     def test_put_incompleto_es_400(self):
         respuesta = self.client.put(
