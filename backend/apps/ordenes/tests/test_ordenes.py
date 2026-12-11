@@ -331,6 +331,100 @@ class PruebaDeConsulta(PruebaDeOrdenes):
         self.assertEqual(self.como(None).get("/api/ordenes/").status_code, 401)
 
 
+class PruebaDePaginacionEstable(PruebaDeOrdenes):
+    """QA-08: con valores repetidos en el criterio de orden, recorrer todas las
+    páginas devuelve cada orden exactamente una vez (sección 5.3)."""
+
+    ORDENES = (
+        "",
+        "fechaRecepcion",
+        "-fechaRecepcion",
+        "folio",
+        "-folio",
+        "prioridad",
+        "-prioridad",
+        "fechaEntregaEstimada",
+        "-fechaEntregaEstimada",
+        "prioridad,fechaEntregaEstimada",
+    )
+
+    def setUp(self):
+        super().setUp()
+        # Misma fecha de recepción y solo dos prioridades y dos fechas
+        # estimadas: casi todas las órdenes empatan en cualquier criterio.
+        recepcion = timezone.now() - timedelta(days=1)
+        self.folios = set()
+        for numero in range(23):
+            orden = self.orden(
+                Estado.DIAGNOSTICO if numero % 2 else Estado.RECIBIDO,
+                prioridad="urgente" if numero % 3 == 0 else "normal",
+                fecha_recepcion=recepcion,
+                fecha_entrega_estimada=hoy() + timedelta(days=numero % 2),
+            )
+            self.folios.add(orden.folio)
+
+    def recorrer(self, usuario, parametros):
+        """Folios de todas las páginas, en el orden en que llegan."""
+        folios, pagina = [], 1
+        while True:
+            respuesta = self.como(usuario).get(
+                "/api/ordenes/", {**parametros, "porPagina": 5, "pagina": pagina}
+            )
+            self.assertEqual(respuesta.status_code, 200, respuesta.json())
+            datos = respuesta.json()
+            folios.extend(orden["folio"] for orden in datos["items"])
+            if len(folios) >= datos["total"]:
+                return folios
+            pagina += 1
+
+    def test_cada_orden_sale_una_sola_vez_en_cualquier_orden(self):
+        for orden in self.ORDENES:
+            with self.subTest(orden=orden or "por defecto"):
+                parametros = {"orden": orden} if orden else {}
+                folios = self.recorrer(self.recepcionista, parametros)
+                self.assertEqual(len(folios), len(self.folios))
+                self.assertEqual(set(folios), self.folios)
+
+    def test_el_orden_es_el_mismo_en_cada_consulta(self):
+        for orden in ("prioridad", "-fechaEntregaEstimada", ""):
+            with self.subTest(orden=orden or "por defecto"):
+                parametros = {"orden": orden} if orden else {}
+                primera = self.recorrer(self.administrador, parametros)
+                self.assertEqual(self.recorrer(self.administrador, parametros), primera)
+
+    def test_el_criterio_principal_se_respeta(self):
+        datos = (
+            self.como(self.recepcionista)
+            .get("/api/ordenes/", {"orden": "-prioridad", "porPagina": 100})
+            .json()
+        )
+        prioridades = [orden["prioridad"] for orden in datos["items"]]
+        self.assertEqual(prioridades, sorted(prioridades, reverse=True))
+
+    def test_panel_del_tecnico_con_filtros_tambien_es_estable(self):
+        en_diagnostico = set(
+            OrdenServicio.objects.filter(estado=Estado.DIAGNOSTICO).values_list(
+                "folio", flat=True
+            )
+        )
+        casos = (
+            ({"tecnico": self.tecnico.pk, "orden": "prioridad"}, self.folios),
+            (
+                {
+                    "estado": ["recibido", "diagnostico"],
+                    "orden": "fechaEntregaEstimada",
+                },
+                self.folios,
+            ),
+            ({"estado": "diagnostico"}, en_diagnostico),
+        )
+        for parametros, esperados in casos:
+            with self.subTest(parametros=parametros):
+                folios = self.recorrer(self.tecnico, parametros)
+                self.assertEqual(len(folios), len(esperados))
+                self.assertEqual(set(folios), esperados)
+
+
 class PruebaDeEdicion(PruebaDeOrdenes):
     def test_edita_tecnico_prioridad_y_fecha(self):
         orden = self.orden(Estado.DIAGNOSTICO)
