@@ -353,7 +353,7 @@ SPECTACULAR_SETTINGS = {
 }
 ```
 
-`MIDDLEWARE` incluye `apps.core.middleware.RevisarCodificacion` antes de los demás: rechaza con 400 una petición cuya codificación declarada no se puede leer, en lugar de dejar que falle más adentro con un 500. Queda un caso conocido que sigue dando 500 (ver la sección 12).
+`MIDDLEWARE` incluye `apps.core.codificacion.RevisarCodificacion` antes de los demás: rechaza con 400 una petición cuya codificación declarada no se puede leer, en lugar de dejar que falle más adentro con un 500. Queda un caso conocido que sigue dando 500 (ver la sección 12).
 
 ### 4.3 Variables de entorno (`backend/.env.example`)
 
