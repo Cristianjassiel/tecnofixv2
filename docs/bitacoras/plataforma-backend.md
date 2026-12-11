@@ -398,3 +398,45 @@ Criterio del orquestador, por confirmar con Cristian: el bloqueo aplica mientras
 
 ### Cierre de la sesión
 El trabajo de plataforma de este paso está corregido y en verde; QA falta de confirmarlo. El paso 4 sigue abierto (no aprobado) hasta que Bryan corrija lo suyo y QA vuelva a revisar, según «Pendientes para la próxima sesión». No se ha hecho ningún commit.
+
+## Sesión del 11 de diciembre de 2026
+
+**Paso:** 4 (QA y seguridad, fase B4). **Estado:** sigue abierto: QA no ha aprobado y Bryan está corrigiendo sus defectos.
+
+### Puerta
+Sigue abierta. main está en e2e245f, que ya contiene el paso 3 (ad0a78e). `backend-plataforma` lleva tres commits más, sin fusionar: bd97847 (correcciones de plataforma) y 93222e5 y 2b997a5 (documento técnico 1.4.5). El último commit de `origin/backend-funcionalidades` sigue siendo 15f533a (bitácora del paso 3): las correcciones de Bryan todavía no están subidas.
+
+### Encargo de Cristian
+Lanzar solo a back-base-datos para impedir en el panel el borrado de un cliente con cuenta del portal y avisarle que el documento ya está en la 1.4.5.
+
+### Revisión antes de lanzar
+**No se lanzó a nadie.** Ese cambio ya estaba hecho y aceptado en la sesión anterior (ver la tercera tanda) y está en bd97847: `ClienteAdmin.get_deleted_objects`, uno por uno y en lote, con 4 pruebas en `apps/clientes/tests/test_modelos.py`. Al leer el código encontré una diferencia: el panel solo bloquea si la cuenta está **activa**, mientras que la 1.4.5 dice «si tiene cuenta del portal» (6.3, 10, el criterio del panel y la tabla de decisiones) y el mensaje pide «desactivar primero la cuenta».
+
+No pude repetir las pruebas: PostgreSQL estaba apagado (5432 rechazaba la conexión) y no levanté los contenedores.
+
+### Dudas y decisiones
+| Duda | Decisión |
+| --- | --- |
+| ¿Se borra un cliente sin equipos con la cuenta del portal desactivada? | **Decidió Cristian:** sí. El bloqueo aplica solo mientras la cuenta está activa; queda como está en bd97847. Cristian aclara «activa» en el documento (6.3, sección 10 y tabla de decisiones) y se lo avisa a Bryan para el 409 de la API |
+
+### Defectos
+Ninguno nuevo.
+
+### Pendientes
+- **Cristian:** aclarar «cuenta activa» en el documento técnico y avisar a Bryan (back-crud, grupo clientes), para que la API y el panel apliquen la misma regla.
+- **Para el próximo agente de plataforma que se lance:** el documento técnico ya está en la 1.4.5, con todas las decisiones del paso 4.
+- Siguen los de la sesión anterior: Bryan corrige su lista; después, back-qa-seguridad vuelve a revisar y emite el veredicto; después se fusiona primero la rama de Bryan y luego la de plataforma con la suite de QA.
+- Al volver a revisar, correr la suite completa con PostgreSQL arriba.
+
+### Cierre de la sesión
+No se lanzó ningún agente y no se modificó ningún archivo fuera de esta bitácora. No hay nada que subir.
+
+### Actualización al cierre (misma sesión)
+**Cristian** dejó el documento técnico en la 1.4.5, con todas las decisiones del paso 4 y la aclaración de que el 409 al borrar un cliente aplica solo si su cuenta del portal está **activa**. El orquestador lo comprobó en la copia de trabajo: está en el resumen de cambios, en 6.3 (criterio del panel), en la sección 10 (con la cuenta desactivada el borrado se permite y el usuario no se borra), en la tabla de decisiones y en los avisos al frontend. Coincide con lo que hace el panel en bd97847. Queda cerrado el pendiente de aclarar «activa». El aviso a Bryan, para que el 409 de su API aplique la misma regla, está a cargo de **Cristian**.
+
+**Pendientes de plataforma:** ninguno de Cristian. El paso 4 sigue abierto y solo espera esto:
+1. Bryan sube sus correcciones (QA-14, QA-02, QA-03, QA-06, QA-08, QA-09, QA-11, la contraseña propia del panel, el 409 del cliente con cuenta activa y el ajuste de `test_la_ip_sale_de_x_forwarded_for`) y Cristian fusiona su rama.
+2. back-qa-seguridad vuelve a revisar todos los defectos con PostgreSQL arriba, agrega la prueba de QA-14, anota el límite conocido del `charset` y emite el veredicto. Hay que decirle que el documento está en la 1.4.5.
+3. Cristian hace el commit de plataforma con la suite de QA y lo fusiona.
+
+Sesión cerrada sin lanzar agentes y sin subir nada.
