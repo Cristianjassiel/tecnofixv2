@@ -112,6 +112,18 @@ def rango_de_reporte(desde=None, hasta=None, hoy=None):
     return Rango(desde, hasta)
 
 
+# Último día que se puede pedir: el rango termina en el primer instante del día
+# siguiente (``Rango.fin``) y ``date`` no llega más allá del 31/12/9999.
+FECHA_MAXIMA = date.max - timedelta(days=1)
+
+
+def error_de_fecha(fecha):
+    """Mensaje de error de una fecha de un reporte, o ``None`` si se puede usar."""
+    if fecha > FECHA_MAXIMA:
+        return f"Escribe una fecha anterior al {date.max:%d/%m/%Y}."
+    return None
+
+
 def error_del_rango(rango):
     """Mensaje de error del rango de un reporte, o ``None`` si es válido (11.2)."""
     if rango.hasta < rango.desde:

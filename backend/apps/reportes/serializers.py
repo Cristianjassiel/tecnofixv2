@@ -188,6 +188,18 @@ class ParametrosReporteSerializer(serializers.Serializer):
         error_messages={"invalid_choice": "Elige json, xlsx o pdf."},
     )
 
+    def _validar_fecha(self, fecha):
+        error = services.error_de_fecha(fecha)
+        if error:
+            raise serializers.ValidationError(error)
+        return fecha
+
+    def validate_desde(self, fecha):
+        return self._validar_fecha(fecha)
+
+    def validate_hasta(self, fecha):
+        return self._validar_fecha(fecha)
+
     def validate(self, datos):
         rango = services.rango_de_reporte(datos.get("desde"), datos.get("hasta"))
         error = services.error_del_rango(rango)
