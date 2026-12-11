@@ -98,6 +98,21 @@ def _activo_y_autenticado(usuario) -> bool:
     )
 
 
+class SesionConRol(BasePermission):
+    """Sesión abierta de una cuenta activa con exactamente un rol.
+
+    Cualquier otra sesión (sin sesión, inactiva, o sin rol o con varios, como
+    la de un superusuario que entró por el panel) responde 401
+    ``SESION_EXPIRADA``: la API nunca entrega una sesión con ``rol: null``.
+    """
+
+    def has_permission(self, request, view):
+        usuario = request.user
+        if not _activo_y_autenticado(usuario) or rol_de(usuario) is None:
+            raise NotAuthenticated()
+        return True
+
+
 class TienePermiso(BasePermission):
     """Primer nivel de permisos: por rol (sección 7.3).
 

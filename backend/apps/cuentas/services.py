@@ -202,13 +202,21 @@ def _segundos_de_espera(usuario_normalizado, ip):
     )
 
 
-def autenticar(request, texto_usuario, contrasena, detalle_extra=None):
+def autenticar(
+    request, texto_usuario, contrasena, detalle_extra=None, *, cuenta_admitida=None
+):
     """Revisa las credenciales con el bloqueo de 8.3 y devuelve el usuario.
 
     Lanza ``Throttled`` (429) o ``AuthenticationFailed`` (401). La usan el
     inicio de sesión de la API y el del panel de administración, así que los
     fallos de los dos cuentan para el mismo bloqueo. ``detalle_extra`` se agrega
     al detalle de los registros de la bitácora (por ejemplo, el origen).
+
+    ``cuenta_admitida`` es una regla opcional de quien llama: si devuelve
+    ``False`` para el usuario de unas credenciales correctas, el intento se trata
+    exactamente como una contraseña incorrecta (``login_fallido``, cuenta para el
+    bloqueo y la misma respuesta), para no revelar que la contraseña era buena.
+    El panel no la pasa: sus superusuarios no tienen rol.
 
     Los fallos y los bloqueos se registran antes de lanzar el error, fuera de
     cualquier transacción, para que la respuesta de error no los deshaga.
@@ -227,6 +235,12 @@ def autenticar(request, texto_usuario, contrasena, detalle_extra=None):
         raise Throttled(wait=_segundos_de_espera(usuario_normalizado, ip))
 
     usuario = authenticate(request, username=usuario_normalizado, password=contrasena)
+    if (
+        usuario is not None
+        and cuenta_admitida is not None
+        and not cuenta_admitida(usuario)
+    ):
+        usuario = None
     if usuario is None:
         registrar_auditoria(
             AccionAuditoria.LOGIN_FALLIDO,
@@ -254,10 +268,22 @@ def autenticar(request, texto_usuario, contrasena, detalle_extra=None):
     return usuario
 
 
+def tiene_un_solo_rol(usuario):
+    """``True`` si la cuenta tiene exactamente un rol (6.1)."""
+    return rol_de(usuario) is not None
+
+
 def iniciar_sesion(request, texto_usuario, contrasena):
     """Inicia la sesión de la API o lanza ``Throttled`` (429) o
-    ``AuthenticationFailed`` (401)."""
-    usuario = autenticar(request, texto_usuario, contrasena)
+    ``AuthenticationFailed`` (401).
+
+    Solo entra una cuenta con exactamente un rol: sin rol (por ejemplo, un
+    superusuario de ``createsuperuser``) o con varios, el intento es un fallo
+    más, igual que una contraseña incorrecta. El panel no aplica esta regla.
+    """
+    usuario = autenticar(
+        request, texto_usuario, contrasena, cuenta_admitida=tiene_un_solo_rol
+    )
     login(request, usuario)
     registrar_auditoria(AccionAuditoria.LOGIN_CORRECTO, usuario, request=request)
     return sesion_de(request)
