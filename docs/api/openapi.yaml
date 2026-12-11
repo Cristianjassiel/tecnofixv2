@@ -743,7 +743,7 @@ paths:
       description: |-
         **Permiso:** `clientes:eliminar`.
 
-        409 si el cliente tiene equipos registrados, aunque no tengan órdenes; el mensaje pide eliminar primero sus equipos.
+        409 si el cliente tiene equipos registrados, aunque no tengan órdenes; el mensaje pide eliminar primero sus equipos. 409 también si tiene una cuenta activa del portal; el mensaje pide desactivarla primero.
       summary: Eliminar un cliente
       parameters:
       - in: path
@@ -783,7 +783,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: 'Choca con el estado actual: `CONFLICTO`. Si el cliente tiene
-            equipos registrados.'
+            equipos registrados o una cuenta activa del portal.'
         '429':
           content:
             application/json:
@@ -1096,7 +1096,10 @@ paths:
       x-permiso: equipos:ver
     put:
       operationId: equipos_update
-      description: '**Permiso:** `equipos:editar`.'
+      description: |-
+        **Permiso:** `equipos:editar`.
+
+        409 si el equipo tiene órdenes y la edición cambia su cliente; el mensaje pide dar de alta un equipo nuevo para el otro cliente. Mandar el mismo cliente no cuenta como cambio.
       summary: Reemplazar un equipo
       parameters:
       - in: path
@@ -1149,6 +1152,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: 'No existe o no es del usuario: `NO_ENCONTRADO`.'
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Choca con el estado actual: `CONFLICTO`. Si el equipo tiene
+            órdenes y la edición cambia su cliente.'
         '429':
           content:
             application/json:
@@ -1158,7 +1168,10 @@ paths:
       x-permiso: equipos:editar
     patch:
       operationId: equipos_partial_update
-      description: '**Permiso:** `equipos:editar`.'
+      description: |-
+        **Permiso:** `equipos:editar`.
+
+        409 si el equipo tiene órdenes y la edición cambia su cliente; el mensaje pide dar de alta un equipo nuevo para el otro cliente. Mandar el mismo cliente no cuenta como cambio.
       summary: Editar un equipo
       parameters:
       - in: path
@@ -1210,6 +1223,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: 'No existe o no es del usuario: `NO_ENCONTRADO`.'
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Choca con el estado actual: `CONFLICTO`. Si el equipo tiene
+            órdenes y la edición cambia su cliente.'
         '429':
           content:
             application/json:
@@ -2619,7 +2639,8 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorValidacion'
           description: 'Datos inválidos: `VALIDACION`, con `errores` por campo. Si
-            `hasta` es anterior a `desde` o el rango pasa de 366 días.'
+            una fecha no es válida o pasa del 30/12/9999, si `hasta` es anterior a
+            `desde` o si el rango pasa de 366 días.'
         '401':
           content:
             application/json:
@@ -2696,7 +2717,8 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorValidacion'
           description: 'Datos inválidos: `VALIDACION`, con `errores` por campo. Si
-            `hasta` es anterior a `desde` o el rango pasa de 366 días.'
+            una fecha no es válida o pasa del 30/12/9999, si `hasta` es anterior a
+            `desde` o si el rango pasa de 366 días.'
         '401':
           content:
             application/json:
@@ -2773,7 +2795,8 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorValidacion'
           description: 'Datos inválidos: `VALIDACION`, con `errores` por campo. Si
-            `hasta` es anterior a `desde` o el rango pasa de 366 días.'
+            una fecha no es válida o pasa del 30/12/9999, si `hasta` es anterior a
+            `desde` o si el rango pasa de 366 días.'
         '401':
           content:
             application/json:
@@ -2850,7 +2873,8 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorValidacion'
           description: 'Datos inválidos: `VALIDACION`, con `errores` por campo. Si
-            `hasta` es anterior a `desde` o el rango pasa de 366 días.'
+            una fecha no es válida o pasa del 30/12/9999, si `hasta` es anterior a
+            `desde` o si el rango pasa de 366 días.'
         '401':
           content:
             application/json:
@@ -3902,7 +3926,7 @@ components:
         telefono:
           type: string
           description: 10 dígitos.
-          pattern: ^\d{10}$
+          pattern: ^[0-9]{10}$
           maxLength: 10
           minLength: 10
         correo:
@@ -3972,7 +3996,7 @@ components:
           type: string
           minLength: 10
           description: 10 dígitos.
-          pattern: ^\d{10}$
+          pattern: ^[0-9]{10}$
           maxLength: 10
         correo:
           type: string
@@ -4945,7 +4969,7 @@ components:
           type: string
           minLength: 10
           description: 10 dígitos.
-          pattern: ^\d{10}$
+          pattern: ^[0-9]{10}$
           maxLength: 10
         correo:
           type: string
