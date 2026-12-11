@@ -13,6 +13,13 @@ Reglas de cálculo (11.1):
   periodo anterior, con 4 decimales. El periodo anterior tiene los mismos días
   y termina justo antes de que empiece el actual. Es ``null`` si el indicador
   no tiene periodo, si no hay valor anterior o si el anterior es cero.
+- Solo llevan variación los indicadores que cuentan hechos de un periodo
+  (``ingresos``, ``tiempoPromedio``, ``calificacionPromedio``,
+  ``recibidasHoy``, ``cobradoHoy``, ``terminadasEnPeriodo``). Los que cuentan
+  existencias del momento (``ordenesAbiertas``, ``cotizacionesPendientes``,
+  ``listasParaEntregar``, ``fechaVencida``, ``misAbiertas``, ``misUrgentes``,
+  ``porDiagnosticar``, ``enReparacion``) siempre la tienen en ``null``
+  (decisión del encargado tras QA B4).
 - Un valor que no se puede calcular (un promedio sin datos) es ``null``; un
   conteo o una suma sin datos es 0.
 """
@@ -250,7 +257,7 @@ def _indicadores_del_administrador(consulta, rango, hoy):
         consulta, actual=rango, anterior=anterior
     )
     return [
-        # Sin variación: es lo que hay ahora, no depende del periodo.
+        # Existencias del momento: sin variación.
         _conteo("ordenesAbiertas", datos["abiertas"]),
         _dinero("ingresos", datos["ingresos"], datos["ingresos_antes"]),
         _indicador(
@@ -297,7 +304,6 @@ def _indicadores_del_tecnico(consulta, rango, hoy):
     datos = consultas.resumir_ordenes(
         consulta,
         abiertas=consultas.contar_abiertas(),
-        abiertas_al_inicio=consultas.contar_abiertas_en(rango.inicio),
         urgentes=consultas.contar_urgentes_abiertas(),
         por_diagnosticar=consultas.contar_en_estados(
             Estado.RECIBIDO, Estado.DIAGNOSTICO
@@ -306,7 +312,7 @@ def _indicadores_del_tecnico(consulta, rango, hoy):
     )
     terminadas = consultas.contar_terminadas(consulta, actual=rango, anterior=anterior)
     return [
-        _conteo("misAbiertas", datos["abiertas"], datos["abiertas_al_inicio"]),
+        _conteo("misAbiertas", datos["abiertas"]),
         _conteo("misUrgentes", datos["urgentes"]),
         _conteo("porDiagnosticar", datos["por_diagnosticar"]),
         _conteo("enReparacion", datos["en_reparacion"]),

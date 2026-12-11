@@ -39,6 +39,22 @@ FILA_DEL_TECNICO = [
     "enReparacion",
     "terminadasEnPeriodo",
 ]
+# Existencias del momento (variación siempre null) y hechos del periodo.
+EXISTENCIAS_DEL_ADMINISTRADOR = ["ordenesAbiertas", "cotizacionesPendientes"]
+EXISTENCIAS_DE_RECEPCION = [
+    "listasParaEntregar",
+    "cotizacionesPendientes",
+    "fechaVencida",
+]
+EXISTENCIAS_DEL_TECNICO = [
+    "misAbiertas",
+    "misUrgentes",
+    "porDiagnosticar",
+    "enReparacion",
+]
+HECHOS_DEL_ADMINISTRADOR = ["ingresos", "tiempoPromedio", "calificacionPromedio"]
+HECHOS_DE_RECEPCION = ["recibidasHoy", "cobradoHoy"]
+HECHOS_DEL_TECNICO = ["terminadasEnPeriodo"]
 UNIDADES = {
     "ingresos": "mxn",
     "cobradoHoy": "mxn",
@@ -87,30 +103,77 @@ class IndicadoresTests(ConDatosDeDemostracion):
                     manual.indicadores_del_administrador(periodo, hoy),
                 )
 
-    def test_abiertas_y_cotizaciones_pendientes_no_tienen_variacion(self):
+    def esperado_de(self, usuario, periodo, hoy):
+        if usuario == self.roberto:
+            return manual.indicadores_del_administrador(periodo, hoy)
+        if usuario == self.ana:
+            return manual.indicadores_de_recepcion(hoy)
+        return manual.indicadores_del_tecnico(usuario, periodo, hoy)
+
+    def test_existencias_del_momento_no_tienen_variacion_en_ningun_periodo(self):
         hoy = timezone.localdate()
-        for usuario in (self.roberto, self.ana):
+        casos = (
+            (self.roberto, EXISTENCIAS_DEL_ADMINISTRADOR),
+            (self.ana, EXISTENCIAS_DE_RECEPCION),
+            (self.luis, EXISTENCIAS_DEL_TECNICO),
+            (self.jorge, EXISTENCIAS_DEL_TECNICO),
+        )
+        for usuario, claves in casos:
             for periodo in ("7d", "30d", "mes", "anio"):
-                esperado = (
-                    manual.indicadores_del_administrador(periodo, hoy)
-                    if usuario == self.roberto
-                    else manual.indicadores_de_recepcion(hoy)
-                )
+                esperado = self.esperado_de(usuario, periodo, hoy)
                 indicadores = {
                     indicador["id"]: indicador
                     for indicador in self.pedir(usuario, periodo).json()["indicadores"]
                 }
-                for clave in ("ordenesAbiertas", "cotizacionesPendientes"):
-                    if clave not in indicadores:
-                        continue
+                for clave in claves:
                     with self.subTest(
                         usuario=usuario.username, periodo=periodo, indicador=clave
                     ):
+                        self.assertIn(clave, indicadores)
                         self.assertIsNone(indicadores[clave]["variacion"])
                         self.assertEqual(
                             indicadores[clave]["valor"], esperado[clave][0]
                         )
-                        self.assertGreater(indicadores[clave]["valor"], 0)
+
+    def test_hechos_del_periodo_conservan_su_variacion(self):
+        hoy = timezone.localdate()
+        casos = (
+            (self.roberto, HECHOS_DEL_ADMINISTRADOR),
+            (self.ana, HECHOS_DE_RECEPCION),
+            (self.luis, HECHOS_DEL_TECNICO),
+            (self.jorge, HECHOS_DEL_TECNICO),
+        )
+        alguna_con_valor = set()
+        for usuario, claves in casos:
+            for periodo in ("7d", "30d", "mes", "anio"):
+                esperado = self.esperado_de(usuario, periodo, hoy)
+                indicadores = {
+                    indicador["id"]: indicador
+                    for indicador in self.pedir(usuario, periodo).json()["indicadores"]
+                }
+                for clave in claves:
+                    with self.subTest(
+                        usuario=usuario.username, periodo=periodo, indicador=clave
+                    ):
+                        self.assertEqual(
+                            indicadores[clave]["variacion"], esperado[clave][1]
+                        )
+                        if indicadores[clave]["variacion"] is not None:
+                            alguna_con_valor.add(clave)
+        # Los datos de demostración dan variación real en los de periodo largo.
+        self.assertLessEqual(
+            {"ingresos", "tiempoPromedio", "terminadasEnPeriodo"}, alguna_con_valor
+        )
+
+    def test_existencias_con_datos_no_triviales(self):
+        """Los valores sin variación no pasan la prueba solo por ser cero."""
+        valores = {}
+        for usuario in (self.roberto, self.ana, self.luis):
+            for indicador in self.pedir(usuario, "mes").json()["indicadores"]:
+                valores[indicador["id"]] = indicador["valor"]
+        for clave in ("ordenesAbiertas", "cotizacionesPendientes", "misAbiertas"):
+            with self.subTest(indicador=clave):
+                self.assertGreater(valores[clave], 0)
 
     def test_sin_periodo_se_usa_el_mes(self):
         sin_periodo = self.pedir(self.roberto).json()
