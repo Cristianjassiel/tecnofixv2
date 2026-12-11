@@ -6,8 +6,10 @@ from django.db.models import ProtectedError
 from django.test import TestCase
 
 from apps.clientes.models import Cliente, Equipo
+from apps.clientes.serializers import ClienteSerializer
 from apps.clientes.tests.fabricas import crear_cliente, crear_equipo, dar_cuenta
 from apps.cuentas.models import Rol, Usuario, rol_de
+from apps.cuentas.tests.fabricas import crear_usuario
 from apps.ordenes.tests.fabricas import crear_orden
 
 
@@ -20,6 +22,17 @@ class ClienteTests(TestCase):
         con_cuenta = crear_cliente(con_cuenta=True)
         self.assertEqual(rol_de(con_cuenta.usuario), Rol.CLIENTE)
         self.assertEqual(con_cuenta.correo, con_cuenta.usuario.email)
+
+    def test_la_fabrica_crea_nombres_distintos_que_la_api_acepta(self):
+        clientes = [crear_cliente() for _ in range(30)]
+        self.assertEqual(len({cliente.nombre_completo for cliente in clientes}), 30)
+        for cliente in clientes:
+            datos = {
+                "nombre_completo": cliente.nombre_completo,
+                "telefono": cliente.telefono,
+            }
+            serializador = ClienteSerializer(data=datos)
+            self.assertTrue(serializador.is_valid(), serializador.errors)
 
     def test_dar_cuenta_liga_una_cuenta_de_cliente(self):
         cliente = dar_cuenta(crear_cliente())
@@ -122,3 +135,154 @@ class PanelDeClientesTests(TestCase):
                 respuesta = self.client.get(ruta)
                 self.assertEqual(respuesta.status_code, 200)
                 self.assertContains(respuesta, 'name="_save"')
+
+    def guardar_cliente(self, cliente, ruta, **campos):
+        return self.client.post(
+            f"/django-admin/clientes/cliente/{ruta}/",
+            {
+                "nombre_completo": cliente.nombre_completo,
+                "telefono": cliente.telefono,
+                "fecha_registro_0": "2026-01-01",
+                "fecha_registro_1": "10:00:00",
+                "equipos-TOTAL_FORMS": 0,
+                "equipos-INITIAL_FORMS": 0,
+                **campos,
+            },
+        )
+
+    def guardar_equipo(self, equipo, cliente):
+        return self.client.post(
+            f"/django-admin/clientes/equipo/{equipo.pk}/change/",
+            {
+                "cliente": cliente.pk,
+                "tipo": equipo.tipo,
+                "marca": "Corregida",
+                "modelo": equipo.modelo,
+                "numero_serie": equipo.numero_serie,
+                "color": equipo.color,
+            },
+        )
+
+    def test_la_cuenta_ligada_no_cambia_al_editar_un_cliente(self):
+        cuenta = crear_usuario(Rol.CLIENTE)
+        sin_cuenta, con_cuenta = crear_cliente(), crear_cliente(con_cuenta=True)
+        original = con_cuenta.usuario
+        for cliente, enviado in (
+            (sin_cuenta, cuenta.pk),
+            (con_cuenta, cuenta.pk),
+            (con_cuenta, ""),
+        ):
+            respuesta = self.guardar_cliente(
+                cliente, f"{cliente.pk}/change", usuario=enviado, direccion="Nueva"
+            )
+            self.assertEqual(respuesta.status_code, 302)
+        sin_cuenta.refresh_from_db()
+        con_cuenta.refresh_from_db()
+        self.assertEqual((sin_cuenta.usuario, con_cuenta.usuario), (None, original))
+        self.assertEqual(sin_cuenta.direccion, "Nueva")
+
+    def test_un_cliente_nuevo_se_da_de_alta_sin_cuenta(self):
+        cuenta = crear_usuario(Rol.CLIENTE)
+        nuevo = Cliente(nombre_completo="Ana Ruiz", telefono="4180000000")
+        respuesta = self.guardar_cliente(nuevo, "add", usuario=cuenta.pk)
+        self.assertEqual(respuesta.status_code, 302)
+        self.assertIsNone(Cliente.objects.get(nombre_completo="Ana Ruiz").usuario)
+
+    def test_un_equipo_con_ordenes_no_cambia_de_cliente(self):
+        """QA-14: con el equipo cambiarían de dueño sus órdenes."""
+        crear_orden(equipo=self.equipo)
+        respuesta = self.guardar_equipo(self.equipo, crear_cliente())
+        self.assertEqual(respuesta.status_code, 302)
+        dueno = self.equipo.cliente_id
+        self.equipo.refresh_from_db()
+        # Lo demás del equipo sí se guardó.
+        self.assertEqual(
+            (self.equipo.cliente_id, self.equipo.marca), (dueno, "Corregida")
+        )
+
+    def test_un_equipo_sin_ordenes_si_cambia_de_cliente(self):
+        otro = crear_cliente()
+        self.guardar_equipo(self.equipo, otro)
+        self.equipo.refresh_from_db()
+        self.assertEqual(self.equipo.cliente_id, otro.pk)
+
+    def test_un_equipo_ajeno_no_se_toma_desde_la_ficha_de_otro_cliente(self):
+        crear_orden(equipo=self.equipo)
+        dueno, otro = self.equipo.cliente_id, crear_cliente()
+        self.guardar_cliente(
+            otro,
+            f"{otro.pk}/change",
+            **{
+                "equipos-TOTAL_FORMS": 1,
+                "equipos-INITIAL_FORMS": 1,
+                "equipos-0-id": self.equipo.pk,
+                "equipos-0-cliente": otro.pk,
+                "equipos-0-tipo": self.equipo.tipo,
+                "equipos-0-marca": self.equipo.marca,
+                "equipos-0-modelo": self.equipo.modelo,
+                "equipos-0-numero_serie": self.equipo.numero_serie,
+            },
+        )
+        self.equipo.refresh_from_db()
+        self.assertEqual(self.equipo.cliente_id, dueno)
+
+    AVISO_DE_CUENTA = "su cuenta del portal está activa. Desactívala primero"
+
+    def borrar(self, *clientes, en_lote=False):
+        ruta = "/django-admin/clientes/cliente/"
+        if not en_lote:
+            return self.client.post(
+                f"{ruta}{clientes[0].pk}/delete/", {"post": "yes"}, follow=True
+            )
+        return self.client.post(
+            ruta,
+            {
+                "action": "delete_selected",
+                "_selected_action": [cliente.pk for cliente in clientes],
+                "post": "yes",
+            },
+            follow=True,
+        )
+
+    def existe(self, cliente):
+        return Cliente.objects.filter(pk=cliente.pk).exists()
+
+    def test_un_cliente_con_cuenta_activa_no_se_borra(self):
+        cliente = crear_cliente(con_cuenta=True)
+        confirmacion = self.client.get(
+            f"/django-admin/clientes/cliente/{cliente.pk}/delete/"
+        )
+        self.assertContains(confirmacion, self.AVISO_DE_CUENTA)
+        for en_lote in (False, True):
+            with self.subTest(en_lote=en_lote):
+                respuesta = self.borrar(cliente, en_lote=en_lote)
+                self.assertContains(respuesta, self.AVISO_DE_CUENTA)
+                self.assertTrue(self.existe(cliente))
+
+    def test_si_uno_del_lote_tiene_cuenta_activa_no_se_borra_ninguno(self):
+        libre, bloqueado = crear_cliente(), crear_cliente(con_cuenta=True)
+        respuesta = self.borrar(libre, bloqueado, en_lote=True)
+        self.assertContains(respuesta, f"{bloqueado}: {self.AVISO_DE_CUENTA}")
+        self.assertNotContains(respuesta, f"{libre}: {self.AVISO_DE_CUENTA}")
+        self.assertTrue(self.existe(libre) and self.existe(bloqueado))
+
+    def test_se_borra_un_cliente_sin_cuenta_o_con_la_cuenta_desactivada(self):
+        for en_lote in (False, True):
+            desactivado = crear_cliente(
+                usuario=crear_usuario("cliente", is_active=False)
+            )
+            for cliente in (crear_cliente(), desactivado):
+                with self.subTest(cliente=str(cliente), en_lote=en_lote):
+                    self.borrar(cliente, en_lote=en_lote)
+                    self.assertFalse(self.existe(cliente))
+            # La cuenta no se va con el cliente.
+            self.assertTrue(Usuario.objects.filter(pk=desactivado.usuario_id).exists())
+
+    def test_con_equipos_no_se_borra_aunque_la_cuenta_este_desactivada(self):
+        cliente = crear_cliente(usuario=crear_usuario("cliente", is_active=False))
+        crear_equipo(cliente)
+        for en_lote in (False, True):
+            with self.subTest(en_lote=en_lote):
+                respuesta = self.borrar(cliente, en_lote=en_lote)
+                self.assertNotContains(respuesta, self.AVISO_DE_CUENTA)
+                self.assertTrue(self.existe(cliente))

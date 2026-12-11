@@ -241,3 +241,160 @@ Falta que Cristian:
 - lo fusione en main.
 
 El paso 3 no se abrió en esta sesión. Al fusionar, Cristian avisa a Bryan y a Daniel según la lista de pendientes.
+
+## Sesión del 10 de diciembre de 2026
+
+**Paso:** 4 (QA y seguridad, fase B4). **Estado:** abierto: QA no aprobó. Faltan correcciones y una nueva revisión.
+
+### Puerta
+Abierta. El paso 3 está en main: ad0a78e es parte de e2e245f, que es igual a origin/main y a `backend-plataforma`. B4 pide que todos los endpoints de B3 aparezcan en `openapi.yaml` (15.0): están las 44 rutas y ya no queda ninguna vista que responda 501. El archivo del agente existe. La bitácora de funcionalidades cierra el paso 3; la del frontend todavía no existe en main.
+
+### Línea base antes de lanzar
+Comprobada por el orquestador en e2e245f: `check` sin problemas con test; **522 pruebas en verde** contra PostgreSQL (`DB_NAME=tecnofix_orquestador`); `ruff check` y `ruff format --check` limpios (136 archivos); el contrato se regenera sin advertencias e idéntico al versionado. PostgreSQL y Mailpit arriba con Podman y sanos.
+
+### Indicaciones a back-qa-seguridad, además de su ficha (15.7)
+Las cinco primeras vienen de la bitácora de Bryan y **las confirmó Cristian** al abrir esta sesión:
+- El administrador no hace las acciones de técnico de 9.1 (cotizar, terminar, marcar sin reparación): solo inicia diagnóstico. Es lo esperado, no un defecto.
+- Un método que no existe en la ruta responde 405 `DESCONOCIDO` con sesión y 401 sin sesión; una acción con ruta y sin permiso, 403. Decisión de Cristian.
+- `Indicador.valor` puede ser `null`; `variacion` es `null` en `ordenesAbiertas` y `cotizacionesPendientes`.
+- El administrador no puede desactivarse ni cambiarse el rol a sí mismo: 409.
+- Las pruebas en paralelo usan un `DB_NAME` propio. `check --deploy` no se revisa en este paso (paso 7).
+- `contratos.md` todavía no recoge las decisiones del paso 3 (su actualización está pendiente de Cristian): esa diferencia ya es conocida y no es un defecto del código.
+- La carpeta `frontend/` todavía no existe en main: la tercera copia de la matriz de permisos no se puede comparar en esta sesión.
+
+### Agentes lanzados
+| Agente | Tarea | Resultado | Revisión del orquestador |
+| --- | --- | --- | --- |
+| back-qa-seguridad | Ficha 15.7 completa, menos la pasada final | Entregó la suite transversal (`backend/tests/`, 135 pruebas) y el reporte (`docs/qa/backend/reporte-b4.md`). **Veredicto: no aprobado**: 0 críticos, 5 altos, 4 medios y 4 bajos | **Entrega aceptada, sin devolver.** Solo escribió en su espacio. Repetí la suite completa en PostgreSQL: 657 pruebas y 28 fallos en 22 pruebas, todas `qaNN`; las 522 de los módulos siguen en verde. También repetí ruff (limpio, 151 archivos), el contrato (idéntico), pip-audit (sin fallas) y bandit (0 altos, 0 medios, 2 bajos). Leí en el código la causa de QA-01 (`obtener_ip`), QA-02 (contador leído y escrito en dos pasos), QA-04 (caché sin `MAX_ENTRIES`) y QA-05 (`UsuarioAdmin` sin restricciones). No repetí la cobertura ni los pasos a mano de los demás defectos |
+
+### Defectos
+Todos abiertos; los pasos están en el reporte de QA. No se ha lanzado a ningún agente para corregirlos: Cristian pidió lanzar solo a QA en esta sesión.
+
+| N.º | Gravedad | Defecto | Dueño | Área |
+| --- | --- | --- | --- | --- |
+| QA-01 | Alto | `X-Forwarded-For` falsa evita el bloqueo por IP y los límites, sin Nginx delante | back-arquitecto | Plataforma |
+| QA-02 | Alto | Los intentos simultáneos evitan el bloqueo de la cuenta | back-autenticacion | Funcionalidades |
+| QA-03 | Alto | El inicio de sesión del panel no tiene bloqueo ni bitácora | back-autenticacion; quizá back-base-datos y back-arquitecto | Funcionalidades y plataforma |
+| QA-04 | Alto | Llenar la caché borra el bloqueo de una cuenta | back-arquitecto | Plataforma |
+| QA-05 | Alto | El panel borra usuarios y cambia roles sin rastro | back-base-datos | Plataforma |
+| QA-06 | Medio | Reportes: 500 con `9999-12-31` | back-reportes | Funcionalidades |
+| QA-07 | Medio | Peticiones mal armadas: 500 en vez de 4xx | back-arquitecto | Plataforma |
+| QA-08 | Medio | Páginas de órdenes que repiten y saltan | back-flujo-ordenes | Funcionalidades |
+| QA-09 | Medio | Reporte con el `Accept` de PDF o Excel: 406 | back-reportes | Funcionalidades |
+| QA-10 | Bajo | El contrato no declara el 404 de 8 listados | back-arquitecto, con los dueños de las vistas | Ambas |
+| QA-11 | Bajo | El teléfono acepta dígitos de otros alfabetos | back-crud (clientes) y back-autenticacion | Funcionalidades |
+| QA-12 | Bajo | «No data provided» en inglés | back-arquitecto | Plataforma |
+| QA-13 | Bajo | La fábrica de clientes pone dígitos en el nombre | back-base-datos | Plataforma |
+
+Aviso para Bryan, que le pasa Cristian: QA-02, QA-03, QA-06, QA-08, QA-09, QA-11 y su parte de QA-10.
+
+### Dudas de QA
+| Duda | Recomendación | Decisión |
+| --- | --- | --- |
+| B. Al cambiar el cliente de un equipo con órdenes, el nuevo ve las órdenes del anterior | 409 si el equipo tiene órdenes. Si se decide que no debe pasar, sería un defecto crítico | Pendiente: **Cristian** |
+| QA-01: 8.6 y `contratos.md` 3.4 no coinciden | Manda 8.6; corregir `contratos.md` y `obtener_ip` | Pendiente: **Cristian** (pieza publicada) |
+| QA-04: la configuración sale de 4.2 | Ampliar 4.2 al corregir | Pendiente: **Cristian** |
+| QA-03: cómo se protege el panel y quién lo corrige | — | Pendiente: **Cristian** |
+| A. `recuperar/` y `recuperar/confirmar/` sin CSRF cuando no hay sesión | Aclararlo en 15.7 como excepción | Pendiente: **Cristian** |
+| C. Un inicio de sesión correcto reinicia el contador de la IP | Reiniciar solo el del usuario (cambia 8.3) | Pendiente: **Cristian** |
+| D. Los intentos durante un bloqueo no se registran | — | Pendiente: **Bryan** |
+| E, F y G (tiempo de la recuperación, `rol: null` del superusuario y tope del costo final) | E y G: dejarlas; F: con QA-03 | Pendiente: **Cristian** |
+
+### Pendientes del paso
+- Si la suite se sube antes de corregir, la revisión automática queda en rojo por las 22 pruebas `qaNN`.
+- La copia de la matriz de permisos del frontend no se pudo comparar: `frontend/` no está en main.
+- El paso 4 no se cierra y el paso 6 del frontend sigue sin abrirse hasta que QA apruebe.
+
+### Decisiones de Cristian sobre el paso 4
+| Asunto | Decisión de **Cristian** |
+| --- | --- |
+| Duda B: equipo que cambia de cliente | No debe pasar. PATCH o PUT que cambie el cliente de un equipo con órdenes responde 409 `CONFLICTO`, con un mensaje que explique que hay que dar de alta un equipo nuevo para el otro cliente. Sin órdenes, se permite. Se registra como defecto **QA-14** |
+| QA-01 | Manda 8.6. `X-Forwarded-For` solo cuenta si una variable de entorno nueva lo habilita, apagada por defecto; sin ella, siempre `REMOTE_ADDR`. En el compose se enciende y `nginx.conf` sobrescribe la cabecera (paso 7, despliegue). back-arquitecto corrige `obtener_ip` y `contratos.md` 3.4; Cristian lo lleva al documento 1.4.5 |
+| QA-03 | Lo hace back-autenticacion: el panel pasa por el mismo bloqueo y deja los eventos de 8.6. Va a la lista de Bryan |
+| QA-04 | `MAX_ENTRIES` a 10000 y `CULL_FREQUENCY` ajustado para que llenar la caché no borre un bloqueo vigente. Cambia 4.2, que Cristian lleva a la 1.4.5 |
+| QA-05 | Los usuarios no se borran desde el panel y los cambios de rol no se hacen ahí: el rol se cambia por la API |
+| Suite de QA | No se sube hasta que estén corregidos también los defectos de Bryan |
+
+**Defecto nuevo, registrado por decisión de Cristian:** QA-14, **crítico**, cambiar el cliente de un equipo con órdenes muestra al cliente nuevo las órdenes del anterior. Dueño: back-crud, grupo clientes. Área: funcionalidades. Con él hay 1 crítico y 5 altos abiertos.
+
+**Lista de Bryan:** QA-14 (crítico); QA-02 y QA-03 (altos); QA-06, QA-08 y QA-09 (medios); QA-11 y su parte de QA-10 (bajos).
+
+Siguen pendientes las dudas A, C, D, E, F y G.
+
+### Correcciones de plataforma
+| Agente | Tarea | Resultado | Revisión del orquestador |
+| --- | --- | --- | --- |
+| back-arquitecto | QA-01, QA-04, QA-07, QA-10 y QA-12 | QA-01: variable `CONFIAR_EN_X_FORWARDED_FOR`, apagada por defecto, que gobierna `obtener_ip` y `NUM_PROXIES`. QA-04: `MAX_ENTRIES` 10,000 y `CULL_FREQUENCY` 1,000,000,000: solo se borran entradas vencidas. QA-07: los cinco casos responden 400. QA-10: el 404 se declara desde `core` en los 8 listados. QA-12: mensaje en español | **Aceptada.** Leí el diff completo: está en su espacio y cumple las decisiones |
+| back-base-datos | QA-05 y QA-13 | Usuarios sin borrado en el panel; grupo y «activo» de solo lectura; grupos de roles de solo lectura. Las fábricas de clientes y de usuarios crean nombres sin dígitos. Sin migraciones | **Aceptada.** Leí el cambio de `admin.py` y de las fábricas: está en su espacio y cumple la decisión |
+
+### Dudas de back-base-datos (pendientes de **Cristian**)
+| Duda | Recomendación del agente |
+| --- | --- |
+| Primer administrador: `createsuperuser` no asigna rol y el panel ya no puede darlo, así que una instalación sin datos de demostración no puede crear su primer administrador | Definir un camino, por ejemplo un comando, y avisar a despliegue |
+| El alta de usuarios en el panel deja cuentas sin rol ni rastro que la API no muestra | Quitar el alta del panel |
+| Otras acciones del panel sin rastro: `is_staff`, `is_superuser`, permisos sueltos, contraseña, usuario, correo y la cuenta ligada a un cliente; y nadie puede desactivar a un superusuario | Decidir cuáles se cierran; no hace falta migración |
+
+### Resultado de las correcciones de plataforma
+Comprobación del orquestador con los dos cambios juntos, contra PostgreSQL:
+- **Suite completa: 687 pruebas; 9 fallan** (15 fallos con subcasos), ninguna de un defecto de plataforma: QA-02 (1), QA-03 (3), QA-06 (1), QA-08 (1), QA-09 (1), QA-11 (1) y `test_la_ip_sale_de_x_forwarded_for`.
+- Las 14 pruebas de QA-01, QA-04, QA-05, QA-07, QA-10 y QA-12 pasan por separado.
+- Cobertura de 98 % o más en cada archivo de 13.4; ruff limpio (156 archivos); `check` en dev y test sin problemas; `makemigrations --check` sin cambios; contrato regenerado idéntico y sin advertencias; pip-audit sin fallas; bandit con 0 altos, 0 medios y 2 bajos.
+
+**Corregidos y en verde:** QA-01, QA-04, QA-05, QA-07, QA-10, QA-12 y QA-13 (QA-13 sin prueba de QA; la cubren las de back-base-datos). QA los confirma en su reporte en la revisión final, junto con los de Bryan.
+
+**Siguen abiertos, todos del área de Bryan:** QA-14 (crítico); QA-02 y QA-03 (altos); QA-06, QA-08 y QA-09 (medios); QA-11 (bajo). QA-10 ya no le toca. Además, back-autenticacion ajusta `test_la_ip_sale_de_x_forwarded_for` con `@override_settings(CONFIAR_EN_X_FORWARDED_FOR=True)`, por la decisión de QA-01. Mientras no lo haga, subir los cambios de plataforma deja la revisión automática en rojo. QA-14 todavía no tiene prueba de QA.
+
+Para el documento 1.4.5 (Cristian): 4.2 (`CACHES` con los valores de QA-04, `NUM_PROXIES`, `LectorJson` en lugar de `CamelCaseJSONParser` y `declarar_404_de_los_listados` entre los dos hooks) y 4.3 (la variable nueva). `MIDDLEWARE` gana `RevisarCodificacion`.
+
+Para despliegue (paso 7): `CONFIAR_EN_X_FORWARDED_FOR=1` en el compose; `proxy_set_header X-Forwarded-For $remote_addr;` en `nginx.conf`; no publicar el puerto de Gunicorn.
+
+Límite conocido (informado por back-arquitecto, sin comprobar): una petición con `charset` que no es de texto y parámetros en la dirección sigue dando 500, porque falla dentro de Django. Pendiente: **Cristian** decide si se corrige en `config/wsgi.py`.
+
+### Segunda tanda de decisiones de Cristian
+| Asunto | Decisión de **Cristian** |
+| --- | --- |
+| Primer administrador | Comando nuevo de back-base-datos: pide usuario, correo y contraseña, con los validadores de Django, y pone la cuenta en el grupo Administrador. Es el único camino fuera de los datos de demostración. Cristian corrige 6.3 |
+| Alta de usuarios en el panel | Se quita |
+| Otros cambios de cuentas en el panel | De solo lectura: contraseña, usuario, correo, `is_staff`, `is_superuser`, permisos sueltos y la cuenta ligada a un cliente. La contraseña se cambia con «¿Olvidaste tu contraseña?»; el comando es la salida de emergencia |
+| 500 por `charset` que no es de texto con parámetros en la dirección | Límite conocido: no se toca `config/wsgi.py`. QA lo anota en su reporte en la revisión final y Cristian lo pone en la 1.4.5 |
+| Orden para subir | Cuando Bryan termine: primero se fusiona su rama y después la de plataforma con la suite de QA. Por ahora no se sube nada |
+
+Aviso para **despliegue** (paso 7): documentar en `deploy/README.md` el comando del primer administrador.
+
+| Agente | Tarea | Resultado | Revisión del orquestador |
+| --- | --- | --- | --- |
+| back-base-datos | Comando del primer administrador y panel de cuentas de solo lectura | Comando `crear_administrador`, interactivo, con las mismas validaciones que el alta de la API, sin acceso al panel y con `usuario_creado` en la bitácora; la cuenta nace como «Administrador Principal» porque la API exige nombre. Usuarios y grupos del panel, de solo lectura, sin alta. Cuenta ligada a un cliente, de solo lectura. El cliente de un equipo con órdenes, de solo lectura (vía del panel de QA-14, indicada por el orquestador). 17 pruebas nuevas | **Aceptada.** Leí el comando y los dos paneles: cumplen las decisiones. No probé el comando a mano en una terminal |
+
+**Comprobación del orquestador tras la segunda vuelta:** 704 pruebas contra PostgreSQL; fallan las mismas 9 de antes, todas del área de Bryan, y las 695 restantes pasan. Cobertura de 98 % o más en cada archivo de 13.4; ruff limpio (158 archivos); `check` en dev y test y `makemigrations --check` sin problemas; contrato idéntico; pip-audit sin fallas; bandit con 0 altos, 0 medios y 2 bajos.
+
+Dudas nuevas, pendientes de **Cristian**:
+- La contraseña propia del panel (`/django-admin/password_change/`) se cambia sin rastro. Recomendación: que back-autenticacion la cierre junto con QA-03.
+- Desde el panel se puede borrar un cliente con cuenta y sin equipos, y su cuenta queda suelta. Va con el pendiente de Bryan y Cristian sobre la cuenta del portal al eliminar un cliente.
+
+Aviso para despliegue (paso 7): `python manage.py crear_administrador` necesita terminal (`docker compose exec -it`); un superusuario solo se puede quitar desde el servidor.
+
+### Pendientes para la próxima sesión
+1. Bryan corrige QA-14, QA-02, QA-03, QA-06, QA-08, QA-09, QA-11 y ajusta `test_la_ip_sale_de_x_forwarded_for`; Cristian fusiona su rama.
+2. Con eso en la rama de plataforma, back-qa-seguridad comprueba todos los defectos, agrega la prueba de QA-14, anota el límite conocido del `charset` y vuelve a emitir el veredicto.
+3. Cristian revisa, hace el commit de plataforma con la suite y la fusiona. Nada se ha subido todavía.
+
+### Tercera tanda de decisiones de Cristian
+| Asunto | Decisión de **Cristian** |
+| --- | --- |
+| Contraseña propia del panel (`/django-admin/password_change/`) | Va a la lista de Bryan junto con QA-03: back-autenticacion la cierra o la cubre con la bitácora de seguridad |
+| Borrar un cliente con cuenta del portal | 409 `CONFLICTO`, con un mensaje que pida desactivar primero la cuenta. Se queda dentro de clientes, sin tocar cuentas. En la API le toca a Bryan (back-crud, grupo clientes); en el panel, a back-base-datos. Resuelve el pendiente de Bryan y Cristian sobre la cuenta del portal |
+
+Criterio del orquestador, por confirmar con Cristian: el bloqueo aplica mientras la cuenta esté **activa**; ya desactivada, el cliente sin equipos se puede borrar.
+
+**Lista de Bryan, completa:**
+- back-crud, grupo clientes: QA-14 (crítico), QA-11 (bajo) y el 409 al borrar un cliente con cuenta activa.
+- back-autenticacion: QA-02 y QA-03 (altos), la contraseña propia del panel, QA-11 en usuarios y el ajuste de `test_la_ip_sale_de_x_forwarded_for`.
+- back-reportes: QA-06 y QA-09 (medios).
+- back-flujo-ordenes: QA-08 (medio).
+
+| Agente | Tarea | Resultado | Revisión del orquestador |
+| --- | --- | --- | --- |
+| back-base-datos | Impedir en el panel el borrado de un cliente con cuenta activa | El panel lo impide, uno por uno y en lote, y pide desactivar primero la cuenta. 4 pruebas nuevas | **Aceptada.** Leí el cambio. Suite completa contra PostgreSQL: 708 pruebas, 699 pasan y fallan las mismas 9 del área de Bryan. ruff, `check`, `makemigrations --check` y el contrato, sin problemas |
+
+### Cierre de la sesión
+El trabajo de plataforma de este paso está corregido y en verde; QA falta de confirmarlo. El paso 4 sigue abierto (no aprobado) hasta que Bryan corrija lo suyo y QA vuelva a revisar, según «Pendientes para la próxima sesión». No se ha hecho ningún commit.

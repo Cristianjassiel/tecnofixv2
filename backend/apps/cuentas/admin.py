@@ -1,17 +1,23 @@
-"""Panel de administración de usuarios (sección 6.3).
+"""Panel de administración de usuarios y grupos de roles (sección 6.3).
 
 Las cuentas de demostración no entran al panel: quien lo necesite crea su
 superusuario con ``createsuperuser``.
+
+Cuentas y grupos (de donde sale el rol) solo se consultan: todo cambio va por la
+API, que lo registra en la bitácora de seguridad (8.6). El primer administrador
+se crea con ``crear_administrador``.
 """
 
 from django.contrib import admin
-from django.contrib.auth.admin import UserAdmin
+from django.contrib.auth.admin import GroupAdmin, UserAdmin
+from django.contrib.auth.models import Group
 
+from apps.core.admin import SoloLecturaAdmin
 from apps.cuentas.models import Usuario
 
 
 @admin.register(Usuario)
-class UsuarioAdmin(UserAdmin):
+class UsuarioAdmin(SoloLecturaAdmin, UserAdmin):
     list_display = (
         "username",
         "first_name",
@@ -24,23 +30,18 @@ class UsuarioAdmin(UserAdmin):
     list_filter = ("groups", "is_active", "especialidad", "is_staff", "is_superuser")
     search_fields = ("username", "first_name", "last_name", "email", "telefono")
     ordering = ("username",)
+    # Sin la contraseña: ni su resumen se muestra.
     fieldsets = (
-        *UserAdmin.fieldsets,
+        (None, {"fields": ["username"]}),
+        *UserAdmin.fieldsets[1:],
         ("Datos del taller", {"fields": ["telefono", "especialidad"]}),
     )
-    add_fieldsets = (
-        (
-            None,
-            {
-                "classes": ["wide"],
-                "fields": [
-                    "username",
-                    "email",
-                    "first_name",
-                    "last_name",
-                    "password1",
-                    "password2",
-                ],
-            },
-        ),
-    )
+
+
+# Django ya registró los grupos con su panel editable.
+admin.site.unregister(Group)
+
+
+@admin.register(Group)
+class GrupoDeRolAdmin(SoloLecturaAdmin, GroupAdmin):
+    pass

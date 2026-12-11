@@ -22,6 +22,16 @@ def grupo_de(rol):
     return grupo
 
 
+def en_letras(numero):
+    """El número escrito solo con letras (1 → A, 26 → Z, 27 → AA): distingue
+    nombres de personas, que en la API no llevan dígitos."""
+    letras = ""
+    while numero > 0:
+        numero, resto = divmod(numero - 1, 26)
+        letras = chr(ord("A") + resto) + letras
+    return letras
+
+
 def crear_usuario(
     rol=Rol.RECEPCIONISTA,
     *,
@@ -49,7 +59,7 @@ def crear_usuario(
         especialidad = None
     datos = {
         "first_name": "Prueba",
-        "last_name": f"Número {numero}",
+        "last_name": f"Usuario {en_letras(numero)}",
         "email": f"{nombre_de_usuario}@example.com",
         "telefono": "",
         **campos,

@@ -1,7 +1,10 @@
 """Panel de administración de clientes y equipos (sección 6.3).
 
 Son editables. Borrar un cliente con equipos, o un equipo con órdenes, lo
-impide la base (``PROTECT``).
+impide la base (``PROTECT``). Tampoco se borra un cliente con su cuenta del
+portal activa. Dos campos solo se consultan: la cuenta ligada a un cliente, que
+se cambia por la API para que deje rastro (8.6), y el cliente de un equipo con
+órdenes, porque con él cambiarían de dueño sus órdenes.
 """
 
 from django.contrib import admin
@@ -27,10 +30,26 @@ class ClienteAdmin(admin.ModelAdmin):
     )
     list_filter = (("usuario", admin.EmptyFieldListFilter), "fecha_registro")
     search_fields = ("nombre_completo", "telefono", "correo")
-    autocomplete_fields = ("usuario",)
+    readonly_fields = ("usuario",)
     date_hierarchy = "fecha_registro"
     list_select_related = ("usuario",)
     inlines = (EquipoEnLinea,)
+
+    def get_deleted_objects(self, objs, request):
+        # Lo usan el borrado de uno y el de lote: si algo está protegido, Django
+        # lo muestra y no borra ninguno.
+        borrados, conteo, permisos, protegidos = super().get_deleted_objects(
+            objs, request
+        )
+        con_cuenta_activa = Cliente.objects.filter(
+            pk__in=[cliente.pk for cliente in objs], usuario__is_active=True
+        )
+        avisos = [
+            f"{cliente}: su cuenta del portal está activa. Desactívala primero "
+            "desde la aplicación."
+            for cliente in con_cuenta_activa
+        ]
+        return borrados, conteo, permisos, [*protegidos, *avisos]
 
 
 @admin.register(Equipo)
@@ -40,3 +59,9 @@ class EquipoAdmin(admin.ModelAdmin):
     search_fields = ("numero_serie", "marca", "modelo", "cliente__nombre_completo")
     autocomplete_fields = ("cliente",)
     list_select_related = ("cliente",)
+
+    def get_readonly_fields(self, request, obj=None):
+        campos = super().get_readonly_fields(request, obj)
+        if obj is not None and obj.ordenes.exists():
+            return (*campos, "cliente")
+        return campos

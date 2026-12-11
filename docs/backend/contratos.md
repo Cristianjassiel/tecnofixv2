@@ -42,7 +42,7 @@ Este documento fija lo que los agentes del backend y del frontend pueden dar por
 
 | `codigo` | HTTP | Cuándo | `mensaje` |
 |---|---|---|---|
-| `VALIDACION` | 400 | Campos inválidos (`ValidationError` de DRF o de Django) o un cuerpo que no se puede leer (JSON mal formado) | «Revisa los campos marcados.» |
+| `VALIDACION` | 400 | Campos inválidos (`ValidationError` de DRF o de Django) o un cuerpo que no se puede leer: JSON mal formado, `null` o demasiado anidado, codificación (`charset`) que no es de texto, o formulario con demasiados campos, archivos o datos | «Revisa los campos marcados.» |
 | `CREDENCIALES_INVALIDAS` | 401 | `AuthenticationFailed` | «Usuario o contraseña incorrectos.» |
 | `SESION_EXPIRADA` | 401 | `NotAuthenticated` (DRF daría 403; aquí es 401) | «Tu sesión terminó. Inicia sesión de nuevo.» |
 | `SIN_PERMISO` | 403 | `PermissionDenied` y `SinPermiso` | «No tienes permiso para realizar esta acción.» (o el mensaje de `SinPermiso`) |
@@ -76,7 +76,7 @@ class SinPermiso(ErrorDeNegocio)       # 403, codigo "SIN_PERMISO"
 
 ### 3.2 Paginación — `apps/core/paginacion.py`
 
-`PaginacionTecnoFix` es la paginación por defecto (`DEFAULT_PAGINATION_CLASS`). Ninguna vista la declara a mano; solo `/api/accesorios/` la apaga con `pagination_class = None`. En el contrato los listados aparecen como `Paginated<Componente>List`.
+`PaginacionTecnoFix` es la paginación por defecto (`DEFAULT_PAGINATION_CLASS`). Ninguna vista la declara a mano; solo `/api/accesorios/` la apaga con `pagination_class = None`. En el contrato los listados aparecen como `Paginated<Componente>List` y todos declaran el 404 de la página que no existe: lo agrega `declarar_404_de_los_listados` (`apps/core/esquema.py`), sin que la vista lo declare.
 
 ### 3.3 Búsqueda libre — `apps/core/filtros.py`
 
@@ -97,7 +97,9 @@ obtener_ip(request) -> str | None
 - `usuario`: el usuario que hizo la acción (se guarda en `usuario` y su nombre de usuario en `usuario_texto`); `None` si no hay; o **el texto tecleado** en un login fallido (se guarda solo en `usuario_texto`, recortado a 150 caracteres). Un `AnonymousUser` cuenta como sin usuario.
 - `objeto`: instancia afectada, opcional. Se guarda `objeto_tipo = "app.modelo"` (por ejemplo `catalogo.servicio`) y `objeto_id = str(pk)`.
 - `detalle`: diccionario. Antes de guardarse se quitan, a cualquier profundidad, las claves que contengan `contrasena`, `contraseña` o `password`, y se convierten fechas, decimales y UUID a texto (`DjangoJSONEncoder`). Ejemplo: `{"antes": {"precio_refaccion": "850.00"}, "despues": {...}}`.
-- `request`: para la IP. `obtener_ip` toma la **última** dirección de `X-Forwarded-For` (la que pone Nginx) y, sin esa cabecera o si no es válida, `REMOTE_ADDR`. El bloqueo de login por IP (8.3) debe usar esta misma función.
+- `request`: para la IP. `obtener_ip` devuelve **`REMOTE_ADDR`** y no mira `X-Forwarded-For`, que cualquiera puede inventar (8.6). El bloqueo de login por IP (8.3) debe usar esta misma función.
+- **`CONFIAR_EN_X_FORWARDED_FOR`** (variable de entorno, apagada por defecto): con `1`, la IP es la **última** dirección de `X-Forwarded-For` y, si falta o no es válida, `REMOTE_ADDR`. La misma variable gobierna los límites de peticiones de DRF (`NUM_PROXIES`: 0 apagada, 1 encendida), así que la bitácora, el bloqueo y los límites ven la misma IP.
+- **Para despliegue (B5):** en el compose se enciende con `CONFIAR_EN_X_FORWARDED_FOR=1`, y `nginx.conf` debe **sobrescribir** la cabecera, sin agregarle valores: `proxy_set_header X-Forwarded-For $remote_addr;` (nunca `$proxy_add_x_forwarded_for`). El puerto de Gunicorn no se publica: quien llegue a él sin pasar por Nginx podría inventar la cabecera. Sin Nginx (desarrollo y plan B) se queda apagada.
 - Campos que escribe en `core.RegistroAuditoria` (el modelo es del agente de base de datos, sección 6.1): `accion`, `usuario` (FK opcional), `usuario_texto`, `objeto_tipo`, `objeto_id`, `detalle` (JSON), `ip` (puede ser nulo). `fecha` la pone el modelo. `objeto_tipo` y `objeto_id` deben aceptar cadena vacía.
 - Se llama dentro de la transacción del servicio, en el momento del evento.
 
@@ -116,6 +118,8 @@ obtener_ip(request) -> str | None
 - `config/settings/base.py`, `dev.py` y `test.py`. `prod.py` es del agente de despliegue y hereda de `base.py`.
 - Variables en `backend/.env.example` (4.3), incluida `DEFAULT_FROM_EMAIL`, el remitente del correo de recuperar contraseña (`settings.DEFAULT_FROM_EMAIL`). Las variables del sistema mandan; `backend/.env` solo completa las que falten (`config/entorno.py`, sin dependencias nuevas).
 - PostgreSQL siempre; SQLite solo con `DB_ENGINE=sqlite` (en `test.py`, en memoria).
+- La caché (bloqueo de login y límites) admite 10,000 entradas. Al pasarse borra las vencidas, pero nunca una vigente: `MAX_ENTRIES` 10,000 y `CULL_FREQUENCY` 1,000,000,000.
+- El cuerpo JSON lo lee `LectorJson` (`apps/core/lectores.py`) y `RevisarCodificacion` (`apps/core/codificacion.py`) revisa el `charset` de cada petición: lo ilegible responde 400.
 - `test.py`: hasher MD5, sin throttling por defecto y correo en memoria.
 
 ---

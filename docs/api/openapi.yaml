@@ -137,6 +137,12 @@ paths:
                 $ref: '#/components/schemas/Error'
           description: 'Sin permiso: `SIN_PERMISO`. En escrituras, si falta o caducó
             el token CSRF: `TOKEN_SEGURIDAD_INVALIDO`.'
+        '404':
+          description: 'No existe la página pedida: `NO_ENCONTRADO`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '429':
           content:
             application/json:
@@ -438,6 +444,12 @@ paths:
                 $ref: '#/components/schemas/Error'
           description: 'Sin permiso: `SIN_PERMISO`. En escrituras, si falta o caducó
             el token CSRF: `TOKEN_SEGURIDAD_INVALIDO`.'
+        '404':
+          description: 'No existe la página pedida: `NO_ENCONTRADO`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '429':
           content:
             application/json:
@@ -510,6 +522,12 @@ paths:
                 $ref: '#/components/schemas/Error'
           description: 'Sin permiso: `SIN_PERMISO`. En escrituras, si falta o caducó
             el token CSRF: `TOKEN_SEGURIDAD_INVALIDO`.'
+        '404':
+          description: 'No existe la página pedida: `NO_ENCONTRADO`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '429':
           content:
             application/json:
@@ -986,6 +1004,12 @@ paths:
                 $ref: '#/components/schemas/Error'
           description: 'Sin permiso: `SIN_PERMISO`. En escrituras, si falta o caducó
             el token CSRF: `TOKEN_SEGURIDAD_INVALIDO`.'
+        '404':
+          description: 'No existe la página pedida: `NO_ENCONTRADO`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '429':
           content:
             application/json:
@@ -1465,6 +1489,12 @@ paths:
                 $ref: '#/components/schemas/Error'
           description: 'Sin permiso: `SIN_PERMISO`. En escrituras, si falta o caducó
             el token CSRF: `TOKEN_SEGURIDAD_INVALIDO`.'
+        '404':
+          description: 'No existe la página pedida: `NO_ENCONTRADO`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '429':
           content:
             application/json:
@@ -2981,6 +3011,12 @@ paths:
                 $ref: '#/components/schemas/Error'
           description: 'Sin permiso: `SIN_PERMISO`. En escrituras, si falta o caducó
             el token CSRF: `TOKEN_SEGURIDAD_INVALIDO`.'
+        '404':
+          description: 'No existe la página pedida: `NO_ENCONTRADO`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '429':
           content:
             application/json:
@@ -3362,6 +3398,12 @@ paths:
                 $ref: '#/components/schemas/Error'
           description: 'Sin permiso: `SIN_PERMISO`. En escrituras, si falta o caducó
             el token CSRF: `TOKEN_SEGURIDAD_INVALIDO`.'
+        '404':
+          description: 'No existe la página pedida: `NO_ENCONTRADO`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '429':
           content:
             application/json:
@@ -3450,6 +3492,12 @@ paths:
                 $ref: '#/components/schemas/Error'
           description: 'Sin permiso: `SIN_PERMISO`. En escrituras, si falta o caducó
             el token CSRF: `TOKEN_SEGURIDAD_INVALIDO`.'
+        '404':
+          description: 'No existe la página pedida: `NO_ENCONTRADO`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '429':
           content:
             application/json:
