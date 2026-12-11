@@ -78,7 +78,15 @@ class EventosTests(APITestCase):
         self.assertSinContrasenas()
 
     def test_recuperacion_solicitada_y_contrasena_cambiada(self):
-        ana = crear_recepcionista(email="ana@tecnofix.mx")
+        # Datos fijos: con el nombre que genera la fábrica («recepcionista179»,
+        # según cuántos usuarios se crearon antes en la corrida), el validador
+        # de parecido rechazaba la contraseña nueva y la prueba dependía del orden.
+        ana = crear_recepcionista(
+            usuario="ana",
+            first_name="Ana",
+            last_name="Ramírez",
+            email="ana@tecnofix.mx",
+        )
         self.client.post(
             "/api/auth/recuperar/", {"correo": "nadie@x.com"}, format="json"
         )
