@@ -188,8 +188,8 @@ class AltaEquipoTests(BaseEquipos):
         self.assertEqual(respuesta.status_code, 201)
         self.assertEqual(respuesta.json()["color"], "")
 
-    def test_serie_repetida_es_400_con_mensaje_claro(self):
-        crear_equipo(numero_serie="R58T90-ABCDE")
+    def test_serie_repetida_en_el_mismo_cliente_es_400_con_mensaje_claro(self):
+        crear_equipo(self.dueno, numero_serie="R58T90-ABCDE")
         respuesta = self.client.post(URL, self.datos_validos(), format="json")
         self.assertEqual(respuesta.status_code, 400)
         self.assertEqual(
@@ -286,8 +286,8 @@ class EdicionEquipoTests(BaseEquipos):
         )
         self.assertEqual(respuesta.status_code, 200)
 
-    def test_serie_de_otro_equipo_es_400(self):
-        crear_equipo(numero_serie="OTRO-0001")
+    def test_serie_de_otro_equipo_del_mismo_cliente_es_400(self):
+        crear_equipo(self.dueno, numero_serie="OTRO-0001")
         respuesta = self.client.patch(
             url_de(self.equipo), {"numeroSerie": "otro-0001"}, format="json"
         )
@@ -295,6 +295,34 @@ class EdicionEquipoTests(BaseEquipos):
         self.assertEqual(
             respuesta.json()["errores"], {"numeroSerie": MENSAJE_SERIE_REPETIDA}
         )
+
+    def test_cambiar_a_un_cliente_que_ya_tiene_esa_serie_es_400(self):
+        # Sin órdenes sí cambia de cliente, pero la serie se revisa contra el nuevo.
+        otro = crear_cliente()
+        crear_equipo(otro, numero_serie="NUEVA-0001")
+        peticiones = {
+            "patch": lambda: self.client.patch(
+                url_de(self.equipo),
+                {"cliente": otro.pk, "numeroSerie": "nueva-0001"},
+                format="json",
+            ),
+            "put": lambda: self.client.put(
+                url_de(self.equipo),
+                self.datos_validos(cliente=otro.pk, numeroSerie="nueva-0001"),
+                format="json",
+            ),
+        }
+        for metodo, peticion in peticiones.items():
+            with self.subTest(metodo=metodo):
+                respuesta = peticion()
+                self.assertEqual(respuesta.status_code, 400)
+                self.assertEqual(
+                    respuesta.json()["errores"],
+                    {"numeroSerie": MENSAJE_SERIE_REPETIDA},
+                )
+                self.equipo.refresh_from_db()
+                self.assertEqual(self.equipo.cliente_id, self.dueno.pk)
+                self.assertEqual(self.equipo.numero_serie, "EDI-0001")
 
     def test_con_ordenes_no_cambia_de_cliente_es_409_y_nada_cambia(self):
         # QA-14: el cliente nuevo vería las órdenes y fotos del anterior.

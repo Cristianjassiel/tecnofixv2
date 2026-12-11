@@ -26,7 +26,9 @@ PARAMETRO_ID = OpenApiParameter("id", OpenApiTypes.INT, OpenApiParameter.PATH)
 AVISO_CAMBIO_DE_CLIENTE = (
     "409 si el equipo tiene órdenes y la edición cambia su cliente; el mensaje "
     "pide dar de alta un equipo nuevo para el otro cliente. Mandar el mismo "
-    "cliente no cuenta como cambio."
+    "cliente no cuenta como cambio. Sin órdenes, el cambio de cliente revisa el "
+    "número de serie contra el cliente nuevo: 400 en `numeroSerie` si ya tiene "
+    "un equipo con esa serie."
 )
 E409_CAMBIO_DE_CLIENTE = "Si el equipo tiene órdenes y la edición cambia su cliente."
 
@@ -213,7 +215,9 @@ class ClienteViewSet(viewsets.GenericViewSet):
     create=extend_schema(
         summary="Registrar un equipo",
         description=descripcion_con_permiso(
-            "equipos:crear", "400 con mensaje claro si el número de serie ya existe."
+            "equipos:crear",
+            "400 con mensaje claro si el cliente ya tiene un equipo con ese "
+            "número de serie.",
         ),
         request=s.EquipoEscrituraSerializer,
         responses={201: s.EquipoSerializer, **errores_con_sesion(400)},

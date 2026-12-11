@@ -1,7 +1,7 @@
 """Reglas de negocio de clientes y equipos (secciones 2.3, 6.1, 6.3 y 10).
 
 - El correo del cliente es opcional, pero único si existe (sin distinguir mayúsculas).
-- El número de serie del equipo es único y se guarda en mayúsculas.
+- El número de serie del equipo es único por cliente y se guarda en mayúsculas.
 - Nada se borra en cascada: un cliente con equipos registrados no se elimina,
   aunque sus equipos no tengan órdenes, y un equipo con órdenes tampoco.
 - Un cliente con cuenta activa del portal no se elimina: primero se desactiva.
@@ -21,7 +21,7 @@ from apps.core.errores import Conflicto
 from .models import Cliente, Equipo
 
 MENSAJE_CORREO_REPETIDO = "Ya existe un cliente con ese correo."
-MENSAJE_SERIE_REPETIDA = "Ya existe un equipo con ese número de serie."
+MENSAJE_SERIE_REPETIDA = "Este cliente ya tiene un equipo con ese número de serie."
 MENSAJE_CLIENTE_CON_EQUIPOS = (
     "No se puede eliminar el cliente porque tiene equipos registrados. "
     "Elimina primero sus equipos."
@@ -119,8 +119,9 @@ def eliminar_cliente(cliente):
 # ---------------------------------------------------------------------------
 
 
-def _revisar_serie_libre(numero_serie, *, excepto=None):
-    otros = Equipo.objects.filter(numero_serie__iexact=numero_serie)
+def _revisar_serie_libre(numero_serie, *, cliente, excepto=None):
+    """El número de serie es único por cliente, no en todo el taller."""
+    otros = Equipo.objects.filter(cliente=cliente, numero_serie__iexact=numero_serie)
     if excepto is not None:
         otros = otros.exclude(pk=excepto.pk)
     if otros.exists():
@@ -141,7 +142,7 @@ def _guardar_equipo(equipo):
 @transaction.atomic
 def crear_equipo(*, datos):
     """Registra un equipo de un cliente. ``datos``: campos validados de 6.5."""
-    _revisar_serie_libre(datos["numero_serie"])
+    _revisar_serie_libre(datos["numero_serie"], cliente=datos["cliente"])
     equipo = Equipo(
         **{campo: datos[campo] for campo in CAMPOS_DE_EQUIPO if campo in datos}
     )
@@ -165,8 +166,14 @@ def actualizar_equipo(equipo, *, datos):
         and equipo.ordenes.exists()
     ):
         raise Conflicto(MENSAJE_EQUIPO_CON_ORDENES_CAMBIA_CLIENTE)
-    if "numero_serie" in datos:
-        _revisar_serie_libre(datos["numero_serie"], excepto=equipo)
+    # Si cambia la serie o el cliente, la serie se revisa contra el cliente con
+    # el que queda el equipo (el nuevo, si se lo cambian).
+    if "numero_serie" in datos or cliente_nuevo is not None:
+        _revisar_serie_libre(
+            datos.get("numero_serie", equipo.numero_serie),
+            cliente=cliente_nuevo if cliente_nuevo is not None else equipo.cliente,
+            excepto=equipo,
+        )
     for campo in CAMPOS_DE_EQUIPO:
         if campo in datos:
             setattr(equipo, campo, datos[campo])
