@@ -677,3 +677,53 @@ La escala de la ficha de QA pone «evitar el bloqueo» como ejemplo de alto. QA-
 2. Cristian avisa a Bryan y a Daniel. El paso 6 del frontend se abre con esto en main y el QA del frontend aprobado con datos simulados.
 
 Sesión cerrada.
+
+## Sesión del 12 de diciembre de 2026
+
+**Paso:** 4, vuelta corta posterior al cierre, pedida por **Cristian**: corregir QA-17, el único defecto abierto de plataforma. **Estado:** terminada, pendiente de fusionar en main.
+
+### Puerta
+Abierta: el paso 4 está en main. `main` y `backend-plataforma` están en el mismo commit (c6e4310), con el documento técnico 1.4.6 y sin cambios locales. PostgreSQL responde.
+
+### Agentes lanzados
+1. back-arquitecto: QA-17 y `contratos.md` al día con la 1.4.6. Sin tocar `backend/tests/`.
+2. back-qa-seguridad, solo cuando se acepte lo anterior: comprobar QA-17, quitar su marca, actualizar el reporte y correr toda la suite.
+
+### Entregas
+| Agente | Tarea | Resultado | Revisión del orquestador |
+| --- | --- | --- | --- |
+| back-arquitecto | QA-17 y `contratos.md` al día con la 1.4.6 | El manejador común (`apps/core/errores.py`) explica en español el medio carácter y el carácter nulo, en cualquier campo. También corrige un **500** con la misma causa que QA no había visto: medio carácter en un campo de opciones (`tipo`, `rol`, `especialidad`). 7 pruebas nuevas. `contratos.md` cita la 1.4.6 y marca QA-15, 16, 18, 19 y 20 como abiertos | **Aceptada.** Leí el código, las pruebas y los cambios de `contratos.md`. Suite contra PostgreSQL: 809 pruebas, 0 fallas, 6 fallas esperadas y el «unexpected success» previsto de QA-17. Ruff limpio, sin migraciones pendientes, contrato idéntico y sin advertencias |
+
+### Decisiones
+| Asunto | Decisión de **Cristian** |
+| --- | --- |
+| Texto del mensaje de QA-17, que el documento no fija | Para los dos casos (medio carácter y carácter nulo): «El texto tiene un carácter que no es válido. Revísalo y escríbelo de nuevo.». Sustituye al propuesto por back-arquitecto («Bórralo y…») |
+| 500 en los campos de opciones | Se anota como corregido junto con QA-17, sin defecto aparte |
+
+Se devuelve a back-arquitecto solo para cambiar el texto. back-qa-seguridad, ya lanzado, comprueba con el texto final.
+
+| Agente | Tarea | Resultado | Revisión del orquestador |
+| --- | --- | --- | --- |
+| back-arquitecto | Cambiar el texto del mensaje de QA-17 | Texto final en `errores.py`, sus pruebas y `contratos.md`. 120 pruebas de `apps.core` pasan contra PostgreSQL | **Aceptada.** Comprobé que el texto anterior ya no aparece en el código ni en `contratos.md`. La suite completa se corre al entregar QA |
+| back-qa-seguridad | Comprobar QA-17 con el texto final | **QA-17 corregido; el veredicto sigue en aprobado.** Mandó las mismas 3,290 peticiones a la versión anterior y a la corregida: antes, 36 respuestas 500 en 12 campos de opciones; ahora, ninguna, y los demás errores no cambian. Quitó la marca de `qa17`, reforzó la prueba y actualizó el reporte. Sin defectos nuevos | **Aceptada.** Leí los dos cambios. Solo tocó `backend/tests/test_errores.py` y `docs/qa/` |
+
+### Comprobación final del orquestador
+- Suite completa contra PostgreSQL: **809 pruebas, 0 fallas, 6 fallas esperadas**, todas de funcionalidades: QA-15 (2), QA-16, QA-18 (2) y QA-20.
+- `ruff check` y `ruff format --check` limpios (166 archivos); `makemigrations --check` sin cambios; contrato idéntico y sin advertencias.
+- No se repitieron el orden al azar, el inverso, la cobertura, `pip-audit` ni `bandit`.
+
+### Defectos abiertos al cerrar
+Ninguno de plataforma. Siguen QA-15, QA-16, QA-18, QA-19 y QA-20, del área de funcionalidades (Bryan). Sin defectos nuevos que enviar.
+
+### Duda resuelta al cerrar
+| Duda | Decisión de **Cristian** |
+| --- | --- |
+| El carácter **nulo** en un campo de opciones (`tipo`, `rol`…) no da el texto de QA-17: responde 400 con «"…" no es una elección válida.» | Se queda así: está en español y con el formato de 5.4 |
+
+### Avisos
+- **Cristian, para el documento técnico:** la sección 21 todavía lista QA-17 como abierto, y 5.4 no recoge el texto del mensaje.
+- **Próxima vuelta de back-arquitecto:** quitar de `contratos.md` los restos de la fase B1 sobre los marcadores 501 (secciones 1 y 6).
+- **Próxima vuelta de QA:** el último párrafo del reporte dice que el documento 1.4.5 no recoge varias decisiones; la 1.4.6 ya las recoge.
+
+### Cierre de la sesión
+El trabajo está terminado y revisado. Falta que Cristian revise, haga los commits y fusione en main. Sin dudas pendientes. La corrección y la prueba de QA sin la marca deben fusionarse juntas. Sesión cerrada.

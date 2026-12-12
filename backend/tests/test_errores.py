@@ -268,6 +268,19 @@ class DefectosDeFormaTests(PruebaTransversal):
         self.assertError(respuesta, 400, "VALIDACION")
         self.assertNotIn("No data provided", respuesta.content.decode())
 
+    def test_qa17_un_caracter_invalido_se_explica_en_espanol(self):
+        """QA-17: los mensajes están en español (5.4)."""
+        respuesta = navegador(self.recepcionista).generic(
+            "POST",
+            "/api/clientes/",
+            '{"nombreCompleto": "Ana Paz", "telefono": "4181234567", '
+            '"direccion": "Calle \\ud800"}',
+            content_type="application/json",
+        )
+        self.assertError(respuesta, 400, "VALIDACION")
+        self.assertEqual(list(respuesta.json()["errores"]), ["direccion"])
+        self.assertNotIn("Surrogate characters", respuesta.content.decode())
+
     # -- Abiertos. ``expectedFailure`` no da por bueno lo que pasa hoy: cuando se
     # corrijan, la suite avisa con «unexpected success» y se quita la marca.
 
@@ -286,15 +299,3 @@ class DefectosDeFormaTests(PruebaTransversal):
     def test_qa15_activo_no_valido_en_usuarios(self):
         """QA-15: un filtro no válido responde 400 (contratos.md, 5.1)."""
         self.revisar_activo_no_valido("/api/usuarios/")
-
-    @expectedFailure
-    def test_qa17_un_caracter_invalido_se_explica_en_espanol(self):
-        """QA-17: los mensajes están en español (5.4)."""
-        respuesta = navegador(self.recepcionista, comparar=False).generic(
-            "POST",
-            "/api/clientes/",
-            '{"nombreCompleto": "Ana Paz", "telefono": "4181234567", '
-            '"direccion": "Calle \\ud800"}',
-            content_type="application/json",
-        )
-        self.assertNotIn("Surrogate characters", respuesta.content.decode())
