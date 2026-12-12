@@ -213,7 +213,12 @@ PARAMETRO_ID = OpenApiParameter("id", OpenApiTypes.INT, OpenApiParameter.PATH)
                 "Rol.",
                 enum=[valor for valor, _ in s.OPCIONES_ROL],
             ),
-            _parametro("activo", OpenApiTypes.BOOL, "Solo activos o inactivos."),
+            _parametro(
+                "activo",
+                OpenApiTypes.BOOL,
+                "Solo activos (`true` o `1`) o inactivos (`false` o `0`). "
+                "Otro valor responde 400.",
+            ),
             _parametro(
                 "orden",
                 OpenApiTypes.STR,

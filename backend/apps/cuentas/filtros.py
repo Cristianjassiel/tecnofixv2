@@ -15,6 +15,12 @@ from apps.core.models import AccionAuditoria, RegistroAuditoria
 from apps.cuentas.models import GRUPO_POR_ROL, Rol, Usuario
 
 MENSAJE_RANGO_INVALIDO = "La fecha final no puede ser anterior a la inicial."
+MENSAJE_ACTIVO_INVALIDO = (
+    "Elige un estado válido: activos (true o 1) o inactivos (false o 0)."
+)
+
+# Valores que acepta el filtro ``activo`` (QA-15): cualquier otro responde 400.
+VALORES_DE_ACTIVO = {"true": True, "1": True, "false": False, "0": False}
 
 # Parámetro de orden -> campos del modelo. El id desempata para que la
 # paginación no repita ni salte usuarios con valores iguales.
@@ -45,7 +51,9 @@ class OrdenDeUsuarios(django_filters.OrderingFilter):
 class FiltroUsuarios(django_filters.FilterSet):
     q = FiltroBusqueda(campos=["first_name", "last_name", "username", "email"])
     rol = django_filters.ChoiceFilter(choices=Rol.choices, method="filtrar_rol")
-    activo = django_filters.BooleanFilter(field_name="is_active")
+    # Texto y no ``BooleanFilter``: su widget convierte un valor desconocido en
+    # «sin filtro» en vez de rechazarlo, y no acepta 1 ni 0.
+    activo = django_filters.CharFilter(method="filtrar_activo")
     orden = OrdenDeUsuarios()
 
     class Meta:
@@ -54,6 +62,12 @@ class FiltroUsuarios(django_filters.FilterSet):
 
     def filtrar_rol(self, queryset, nombre, valor):
         return queryset.filter(groups__name=GRUPO_POR_ROL[Rol(valor)])
+
+    def filtrar_activo(self, queryset, nombre, valor):
+        # Sin el parámetro o vacío, django-filter ni siquiera llama a este método.
+        if valor not in VALORES_DE_ACTIVO:
+            raise ValidationError({"activo": MENSAJE_ACTIVO_INVALIDO})
+        return queryset.filter(is_active=VALORES_DE_ACTIVO[valor])
 
 
 class FiltroAuditoria(django_filters.FilterSet):
