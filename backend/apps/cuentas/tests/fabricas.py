@@ -14,6 +14,10 @@ CONTRASENA_DE_PRUEBA = "prueba1234"
 
 _consecutivo = itertools.count(1)
 
+# Letras que no lleva ninguna contraseña de las pruebas (salvo la «x» suelta de
+# relleno): lo que cambia de un usuario a otro nunca lo acerca a una contraseña.
+LETRAS_DEL_CODIGO = "fhjkxy"
+
 
 def grupo_de(rol):
     """Grupo de Django del rol. Lo crea si alguien vació la tabla (por ejemplo,
@@ -32,6 +36,20 @@ def en_letras(numero):
     return letras
 
 
+def codigo_de(numero):
+    """El número escrito con ``LETRAS_DEL_CODIGO`` (1 → fffffh, 6 → ffffhf).
+
+    Distingue a los usuarios que se generan. Con dígitos o con cualquier letra,
+    el validador de parecido de Django rechazaba contraseñas buenas según cuántos
+    usuarios se hubieran creado antes («recepcionista179»).
+    """
+    codigo = ""
+    while numero > 0:
+        numero, resto = divmod(numero, len(LETRAS_DEL_CODIGO))
+        codigo = LETRAS_DEL_CODIGO[resto] + codigo
+    return codigo.rjust(6, LETRAS_DEL_CODIGO[0])
+
+
 def crear_usuario(
     rol=Rol.RECEPCIONISTA,
     *,
@@ -43,7 +61,8 @@ def crear_usuario(
     """Crea un usuario activo con su rol.
 
     - ``rol``: un valor de ``Rol``; ``None`` crea un usuario sin grupo.
-    - ``usuario``: nombre de usuario; si falta, se genera uno único.
+    - ``usuario``: nombre de usuario; si falta, se genera uno único que no se
+      parece a ninguna contraseña de las pruebas, igual que los nombres y el correo.
     - ``especialidad``: para técnicos; si falta, ``general``. En los demás
       roles se queda vacía.
     - ``campos``: cualquier otro campo del modelo (``first_name``, ``email``,
@@ -51,15 +70,15 @@ def crear_usuario(
 
     Nunca crea cuentas con acceso al panel de administración.
     """
-    numero = next(_consecutivo)
-    nombre_de_usuario = usuario or f"{rol or 'usuario'}{numero}"
+    codigo = codigo_de(next(_consecutivo))
+    nombre_de_usuario = usuario or f"{rol or 'usuario'}_{codigo}"
     if rol == Rol.TECNICO and especialidad is None:
         especialidad = Especialidad.GENERAL
     if rol != Rol.TECNICO:
         especialidad = None
     datos = {
-        "first_name": "Prueba",
-        "last_name": f"Usuario {en_letras(numero)}",
+        "first_name": "Ejemplo",
+        "last_name": f"Usuario {codigo.capitalize()}",
         "email": f"{nombre_de_usuario}@example.com",
         "telefono": "",
         **campos,

@@ -2,13 +2,18 @@
 (secciones 6.1 y 6.3). Las restricciones se prueban contra la base, sin
 pasar por serializers."""
 
+import itertools
+from unittest import mock
+
 from django.contrib.auth.models import AnonymousUser, Group
+from django.contrib.auth.password_validation import UserAttributeSimilarityValidator
 from django.db import IntegrityError, transaction
 from django.db.models import ProtectedError
 from django.test import TestCase
 
 from apps.cuentas.models import GRUPO_POR_ROL, Especialidad, Rol, Usuario, rol_de
-from apps.cuentas.serializers import solo_letras
+from apps.cuentas.serializers import formato_usuario, solo_letras
+from apps.cuentas.tests import fabricas
 from apps.cuentas.tests.fabricas import (
     CONTRASENA_DE_PRUEBA,
     crear_usuario,
@@ -16,6 +21,26 @@ from apps.cuentas.tests.fabricas import (
     grupo_de,
 )
 from apps.ordenes.tests.fabricas import crear_orden
+
+# Las contraseñas que usan las pruebas de todos los agentes. Si una prueba nueva
+# usa otra, se agrega aquí.
+CONTRASENAS_DE_LAS_PRUEBAS = (
+    CONTRASENA_DE_PRUEBA,
+    "demo1234",
+    "clave-larga-9",
+    "tornillo-azul-82",
+    "Secreta.Unica-9931",
+    "Otra.Clave-2026",
+    "Nueva.Clave-2026",
+    "Taller.Dolores-2026",
+    "Taller.Dolores.26",
+    "ana.ramirez1",
+    "12345678901",
+    "password",
+    "secreta",
+    "incorrecta",
+    "equivocada",
+)
 
 
 class GruposDeRolesTests(TestCase):
@@ -95,6 +120,30 @@ class FabricaDeUsuariosTests(TestCase):
         for usuario in usuarios:
             solo_letras(usuario.first_name)
             solo_letras(usuario.last_name)
+
+    def test_nada_se_parece_a_las_contrasenas_con_ningun_contador(self):
+        """El validador tumbaba pruebas según cuántos usuarios se crearon antes."""
+        letras = set(fabricas.LETRAS_DEL_CODIGO)
+        for contrasena in CONTRASENAS_DE_LAS_PRUEBAS:
+            # Sin letras en común, un código más largo solo puede parecerse menos:
+            # por eso basta con probar unos cuantos valores del contador.
+            self.assertFalse(letras & set(contrasena.lower()), contrasena)
+        validador = UserAttributeSimilarityValidator()
+        for inicio in (1, 179, 6**6 - 1, 10**9):
+            with mock.patch.object(fabricas, "_consecutivo", itertools.count(inicio)):
+                usuarios = [crear_usuario(rol) for rol in (*Rol, None)]
+            for usuario, contrasena in itertools.product(
+                usuarios, CONTRASENAS_DE_LAS_PRUEBAS
+            ):
+                with self.subTest(usuario=usuario.username, contrasena=contrasena):
+                    validador.validate(contrasena, usuario)
+
+    def test_el_nombre_de_usuario_es_distinto_y_la_api_lo_acepta(self):
+        nombres = [crear_usuario().username for _ in range(50)]
+        self.assertEqual(len(set(nombres)), 50)
+        for nombre in nombres:
+            formato_usuario(nombre)
+            self.assertLessEqual(len(nombre), 30)
 
     def test_en_letras_no_repite(self):
         self.assertEqual(
@@ -210,7 +259,11 @@ class PanelSinCambiosDeCuentasTests(TestCase):
             with self.subTest(ruta=ruta):
                 respuesta = self.client.post(f"{self.USUARIOS}{ruta}", datos)
                 self.assertEqual(respuesta.status_code, 403)
-        for ruta in ("add/", f"{self.tecnico.pk}/password/"):
+        for ruta in (
+            "add/",
+            f"{self.tecnico.pk}/password/",
+            f"{self.jefe.pk}/password/",
+        ):
             with self.subTest(ruta=ruta, metodo="get"):
                 respuesta = self.client.get(f"{self.USUARIOS}{ruta}")
                 self.assertEqual(respuesta.status_code, 403)

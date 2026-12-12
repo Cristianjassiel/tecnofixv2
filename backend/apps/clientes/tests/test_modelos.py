@@ -1,12 +1,17 @@
 """Pruebas de clientes y equipos: restricciones, borrado protegido y panel
 (secciones 6.1 y 6.3)."""
 
+from django.core.exceptions import ValidationError
 from django.db import IntegrityError, connection, transaction
 from django.db.models import ProtectedError
 from django.test import TestCase
 
-from apps.clientes.models import Cliente, Equipo
-from apps.clientes.serializers import ClienteSerializer
+from apps.clientes.models import (
+    MENSAJE_SERIE_REPETIDA_DEL_CLIENTE,
+    Cliente,
+    Equipo,
+)
+from apps.clientes.serializers import ClienteSerializer, EquipoEscrituraSerializer
 from apps.clientes.tests.fabricas import crear_cliente, crear_equipo, dar_cuenta
 from apps.cuentas.models import Rol, Usuario, rol_de
 from apps.cuentas.tests.fabricas import crear_usuario
@@ -87,10 +92,43 @@ class EquipoTests(TestCase):
         with self.assertRaises(IntegrityError), transaction.atomic():
             Equipo.objects.filter(pk=equipo.pk).update(numero_serie="abc-123")
 
-    def test_el_numero_de_serie_es_unico(self):
+    def test_un_cliente_no_repite_numero_de_serie(self):
+        cliente = crear_equipo(numero_serie="SERIE-1").cliente
+        for serie in ("SERIE-1", "serie-1"):
+            with (
+                self.subTest(serie=serie),
+                self.assertRaises(IntegrityError),
+                transaction.atomic(),
+            ):
+                crear_equipo(cliente, numero_serie=serie)
+        repetido = Equipo(
+            cliente=cliente,
+            tipo="celular",
+            marca="Samsung",
+            modelo="A54",
+            numero_serie="SERIE-1",
+        )
+        with self.assertRaises(ValidationError) as error:
+            repetido.full_clean()
+        self.assertEqual(
+            error.exception.messages,
+            ["Este cliente ya tiene un equipo con ese número de serie."],
+        )
+
+    def test_otro_cliente_si_puede_tener_el_mismo_numero_de_serie(self):
+        """Un aparato vendido se da de alta otra vez con su dueño nuevo."""
         crear_equipo(numero_serie="SERIE-1")
+        crear_equipo(numero_serie="serie-1").full_clean()
+        self.assertEqual(Equipo.objects.filter(numero_serie="SERIE-1").count(), 2)
+
+    def test_un_equipo_no_pasa_a_un_cliente_que_ya_tiene_esa_serie(self):
+        equipo, otro = (crear_equipo(numero_serie="SERIE-1") for _ in range(2))
         with self.assertRaises(IntegrityError), transaction.atomic():
-            crear_equipo(numero_serie="serie-1")
+            Equipo.objects.filter(pk=equipo.pk).update(cliente=otro.cliente)
+
+    def test_la_restriccion_no_agrega_validadores_a_la_api(self):
+        """Con ``fields``, DRF pondría el error fuera de ``numeroSerie``."""
+        self.assertEqual(EquipoEscrituraSerializer().validators, [])
 
     def test_el_tipo_solo_acepta_sus_opciones(self):
         with self.assertRaises(IntegrityError), transaction.atomic():
@@ -225,6 +263,126 @@ class PanelDeClientesTests(TestCase):
         )
         self.equipo.refresh_from_db()
         self.assertEqual(self.equipo.cliente_id, dueno)
+
+    def filas(self, *equipos):
+        """Los equipos en línea de la ficha: ``(equipo o None, serie, extras)``."""
+        datos = {
+            "equipos-TOTAL_FORMS": len(equipos),
+            "equipos-INITIAL_FORMS": sum(1 for fila in equipos if fila[0]),
+        }
+        for numero, (equipo, serie, *extras) in enumerate(equipos):
+            fila = {
+                "id": equipo.pk if equipo else "",
+                "tipo": "celular",
+                "marca": "Samsung",
+                "modelo": "Galaxy A54",
+                "numero_serie": serie,
+                **(extras[0] if extras else {}),
+            }
+            for campo, valor in fila.items():
+                datos[f"equipos-{numero}-{campo}"] = valor
+        return datos
+
+    def assertSerieRepetida(self, respuesta):
+        self.assertContains(respuesta, MENSAJE_SERIE_REPETIDA_DEL_CLIENTE, count=1)
+
+    def test_el_formulario_de_equipo_avisa_de_la_serie_repetida(self):
+        dueno = self.equipo.cliente
+        otro = crear_equipo(dueno, numero_serie="XYZ-10")
+        con_ordenes = crear_equipo(dueno, numero_serie="XYZ-11")
+        # Con órdenes, el cliente es de solo lectura y Django no lo revisa solo.
+        crear_orden(equipo=con_ordenes)
+        for ruta, serie in (
+            ("add", "XYZ-9"),
+            ("add", "xyz-9"),
+            (f"{otro.pk}/change", "XYZ-9"),
+            (f"{con_ordenes.pk}/change", "XYZ-9"),
+        ):
+            with self.subTest(ruta=ruta, serie=serie):
+                respuesta = self.client.post(
+                    f"/django-admin/clientes/equipo/{ruta}/",
+                    {
+                        "cliente": dueno.pk,
+                        "tipo": "celular",
+                        "marca": "Samsung",
+                        "modelo": "Galaxy A54",
+                        "numero_serie": serie,
+                    },
+                )
+                self.assertSerieRepetida(respuesta)
+        self.assertEqual(dueno.equipos.filter(numero_serie="XYZ-9").count(), 1)
+
+    def test_el_formulario_de_equipo_permite_la_serie_con_otro_cliente(self):
+        otro = crear_cliente()
+        respuesta = self.client.post(
+            "/django-admin/clientes/equipo/add/",
+            {
+                "cliente": otro.pk,
+                "tipo": "celular",
+                "marca": "Samsung",
+                "modelo": "Galaxy A54",
+                "numero_serie": "XYZ-9",
+            },
+        )
+        self.assertEqual(respuesta.status_code, 302)
+        self.assertTrue(otro.equipos.filter(numero_serie="XYZ-9").exists())
+
+    def test_un_cambio_al_cliente_que_ya_tiene_la_serie_avisa(self):
+        otro = crear_equipo(numero_serie="XYZ-9").cliente
+        self.assertSerieRepetida(self.guardar_equipo(self.equipo, otro))
+
+    def test_los_equipos_en_linea_avisan_de_la_serie_repetida(self):
+        dueno = self.equipo.cliente
+        segundo = crear_equipo(dueno, numero_serie="XYZ-10")
+        for caso, filas in {
+            "fila nueva con una serie que ya tiene": [
+                (self.equipo, "XYZ-9"),
+                (segundo, "XYZ-10"),
+                (None, "XYZ-9"),
+            ],
+            "fila nueva sin mandar la existente": [(None, "xyz-9")],
+            "dos filas nuevas iguales": [(None, "NUEVA-1"), (None, "NUEVA-1")],
+            "edición a la serie de otra fila": [
+                (self.equipo, "XYZ-9"),
+                (segundo, "XYZ-9"),
+            ],
+        }.items():
+            with self.subTest(caso=caso):
+                respuesta = self.guardar_cliente(
+                    dueno, f"{dueno.pk}/change", **self.filas(*filas)
+                )
+                self.assertSerieRepetida(respuesta)
+        # Intercambiar las series: la base no lo acepta paso a paso.
+        respuesta = self.guardar_cliente(
+            dueno,
+            f"{dueno.pk}/change",
+            **self.filas((self.equipo, "XYZ-10"), (segundo, "XYZ-9")),
+        )
+        self.assertContains(respuesta, MENSAJE_SERIE_REPETIDA_DEL_CLIENTE, count=2)
+        self.assertEqual(
+            list(dueno.equipos.order_by("pk").values_list("numero_serie", flat=True)),
+            ["XYZ-9", "XYZ-10"],
+        )
+
+    def test_un_cliente_nuevo_no_se_guarda_con_dos_equipos_iguales(self):
+        nuevo = Cliente(nombre_completo="Ana Ruiz", telefono="4180000000")
+        respuesta = self.guardar_cliente(
+            nuevo, "add", **self.filas((None, "NUEVA-1"), (None, "NUEVA-1"))
+        )
+        self.assertSerieRepetida(respuesta)
+        self.assertFalse(Cliente.objects.filter(nombre_completo="Ana Ruiz").exists())
+
+    def test_los_equipos_en_linea_se_guardan_si_no_se_repiten(self):
+        nuevo = Cliente(nombre_completo="Ana Ruiz", telefono="4180000000")
+        # La serie es de un equipo de Rosa; una fila borrada tampoco estorba.
+        respuesta = self.guardar_cliente(
+            nuevo,
+            "add",
+            **self.filas((None, "XYZ-9"), (None, "XYZ-9", {"DELETE": "on"})),
+        )
+        self.assertEqual(respuesta.status_code, 302)
+        ana = Cliente.objects.get(nombre_completo="Ana Ruiz")
+        self.assertEqual(ana.equipos.get().numero_serie, "XYZ-9")
 
     AVISO_DE_CUENTA = "su cuenta del portal está activa. Desactívala primero"
 

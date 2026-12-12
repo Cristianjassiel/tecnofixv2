@@ -7,13 +7,60 @@ se cambia por la API para que deje rastro (8.6), y el cliente de un equipo con
 órdenes, porque con él cambiarían de dueño sus órdenes.
 """
 
+from django import forms
 from django.contrib import admin
 
-from apps.clientes.models import Cliente, Equipo
+from apps.clientes.models import (
+    MENSAJE_SERIE_REPETIDA_DEL_CLIENTE,
+    Cliente,
+    Equipo,
+)
+
+
+class EquipoFormulario(forms.ModelForm):
+    """Avisa de una serie repetida del mismo cliente junto a su campo.
+
+    Django no revisa por sí solo una restricción si uno de sus campos no se
+    edita en el formulario: el cliente, en los equipos en línea y en un equipo
+    con órdenes. Sin esto, la base lo rechazaría con un error 500.
+    """
+
+    def clean(self):
+        datos = super().clean()
+        serie = self.cleaned_data.get("numero_serie")
+        if "cliente" in self.fields:
+            cliente = self.cleaned_data.get("cliente")
+        else:
+            cliente = self.instance.cliente
+        if serie and cliente is not None and cliente.pk is not None:
+            repetidos = Equipo.objects.filter(
+                cliente=cliente, numero_serie=serie.upper()
+            ).exclude(pk=self.instance.pk)
+            if repetidos.exists():
+                self.add_error("numero_serie", MENSAJE_SERIE_REPETIDA_DEL_CLIENTE)
+        return datos
+
+
+class EquiposDelCliente(forms.BaseInlineFormSet):
+    """Revisa que dos filas de la misma ficha no lleven la misma serie."""
+
+    def clean(self):
+        super().clean()
+        vistas = set()
+        for formulario in self.forms:
+            datos = getattr(formulario, "cleaned_data", {})
+            serie = datos.get("numero_serie")
+            if not serie or datos.get(forms.formsets.DELETION_FIELD_NAME):
+                continue
+            if serie.upper() in vistas:
+                formulario.add_error("numero_serie", MENSAJE_SERIE_REPETIDA_DEL_CLIENTE)
+            vistas.add(serie.upper())
 
 
 class EquipoEnLinea(admin.TabularInline):
     model = Equipo
+    form = EquipoFormulario
+    formset = EquiposDelCliente
     extra = 0
     show_change_link = True
     fields = ("tipo", "marca", "modelo", "numero_serie", "color")
@@ -54,6 +101,7 @@ class ClienteAdmin(admin.ModelAdmin):
 
 @admin.register(Equipo)
 class EquipoAdmin(admin.ModelAdmin):
+    form = EquipoFormulario
     list_display = ("numero_serie", "tipo", "marca", "modelo", "color", "cliente")
     list_filter = ("tipo", "marca")
     search_fields = ("numero_serie", "marca", "modelo", "cliente__nombre_completo")
