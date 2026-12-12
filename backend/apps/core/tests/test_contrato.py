@@ -42,5 +42,21 @@ class ContratoTests(SimpleTestCase):
         ):
             self.assertIn(campo, reporte)
 
+    def test_todo_listado_paginado_declara_el_404(self):
+        listados = [
+            operacion
+            for metodos in self.esquema["paths"].values()
+            for operacion in metodos.values()
+            if any(p["name"] == "pagina" for p in operacion.get("parameters", ()))
+        ]
+        self.assertTrue(listados)
+        for operacion in listados:
+            with self.subTest(operacion=operacion["operationId"]):
+                respuesta = operacion["responses"]["404"]
+                self.assertEqual(
+                    respuesta["content"]["application/json"]["schema"],
+                    {"$ref": "#/components/schemas/Error"},
+                )
+
     def test_remitente_del_correo(self):
         self.assertTrue(settings.DEFAULT_FROM_EMAIL)

@@ -137,6 +137,12 @@ paths:
                 $ref: '#/components/schemas/Error'
           description: 'Sin permiso: `SIN_PERMISO`. En escrituras, si falta o caducó
             el token CSRF: `TOKEN_SEGURIDAD_INVALIDO`.'
+        '404':
+          description: 'No existe la página pedida: `NO_ENCONTRADO`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '429':
           content:
             application/json:
@@ -203,7 +209,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-          description: 'Usuario o contraseña incorrectos: `CREDENCIALES_INVALIDAS`.'
+          description: 'Usuario o contraseña incorrectos, o cuenta sin exactamente
+            un rol (cuenta como intento fallido): `CREDENCIALES_INVALIDAS`.'
         '403':
           content:
             application/json:
@@ -254,6 +261,7 @@ paths:
     get:
       operationId: auth_me_retrieve
       description: Requiere sesión. Es la fuente de verdad de la sesión para el front.
+        Una sesión de una cuenta sin exactamente un rol responde 401 `SESION_EXPIRADA`.
       summary: Sesión actual
       tags:
       - autenticacion
@@ -438,6 +446,12 @@ paths:
                 $ref: '#/components/schemas/Error'
           description: 'Sin permiso: `SIN_PERMISO`. En escrituras, si falta o caducó
             el token CSRF: `TOKEN_SEGURIDAD_INVALIDO`.'
+        '404':
+          description: 'No existe la página pedida: `NO_ENCONTRADO`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '429':
           content:
             application/json:
@@ -490,6 +504,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/PaginatedClienteList'
           description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorValidacion'
+          description: 'Datos inválidos: `VALIDACION`, con `errores` por campo. Si
+            la búsqueda, un filtro o el orden no son válidos.'
         '401':
           content:
             application/json:
@@ -503,6 +524,12 @@ paths:
                 $ref: '#/components/schemas/Error'
           description: 'Sin permiso: `SIN_PERMISO`. En escrituras, si falta o caducó
             el token CSRF: `TOKEN_SEGURIDAD_INVALIDO`.'
+        '404':
+          description: 'No existe la página pedida: `NO_ENCONTRADO`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '429':
           content:
             application/json:
@@ -736,7 +763,7 @@ paths:
       description: |-
         **Permiso:** `clientes:eliminar`.
 
-        409 si el cliente tiene equipos registrados, aunque no tengan órdenes; el mensaje pide eliminar primero sus equipos.
+        409 si el cliente tiene equipos registrados, aunque no tengan órdenes; el mensaje pide eliminar primero sus equipos. 409 también si tiene una cuenta activa del portal; el mensaje pide desactivarla primero.
       summary: Eliminar un cliente
       parameters:
       - in: path
@@ -776,7 +803,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: 'Choca con el estado actual: `CONFLICTO`. Si el cliente tiene
-            equipos registrados.'
+            equipos registrados o una cuenta activa del portal.'
         '429':
           content:
             application/json:
@@ -959,6 +986,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/PaginatedEquipoList'
           description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorValidacion'
+          description: 'Datos inválidos: `VALIDACION`, con `errores` por campo. Si
+            la búsqueda, un filtro o el orden no son válidos.'
         '401':
           content:
             application/json:
@@ -972,6 +1006,12 @@ paths:
                 $ref: '#/components/schemas/Error'
           description: 'Sin permiso: `SIN_PERMISO`. En escrituras, si falta o caducó
             el token CSRF: `TOKEN_SEGURIDAD_INVALIDO`.'
+        '404':
+          description: 'No existe la página pedida: `NO_ENCONTRADO`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '429':
           content:
             application/json:
@@ -984,7 +1024,7 @@ paths:
       description: |-
         **Permiso:** `equipos:crear`.
 
-        400 con mensaje claro si el número de serie ya existe.
+        400 con mensaje claro si el cliente ya tiene un equipo con ese número de serie.
       summary: Registrar un equipo
       tags:
       - equipos
@@ -1082,7 +1122,10 @@ paths:
       x-permiso: equipos:ver
     put:
       operationId: equipos_update
-      description: '**Permiso:** `equipos:editar`.'
+      description: |-
+        **Permiso:** `equipos:editar`.
+
+        409 si el equipo tiene órdenes y la edición cambia su cliente; el mensaje pide dar de alta un equipo nuevo para el otro cliente. Mandar el mismo cliente no cuenta como cambio. Sin órdenes, el cambio de cliente revisa el número de serie contra el cliente nuevo: 400 en `numeroSerie` si ya tiene un equipo con esa serie.
       summary: Reemplazar un equipo
       parameters:
       - in: path
@@ -1135,6 +1178,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: 'No existe o no es del usuario: `NO_ENCONTRADO`.'
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Choca con el estado actual: `CONFLICTO`. Si el equipo tiene
+            órdenes y la edición cambia su cliente.'
         '429':
           content:
             application/json:
@@ -1144,7 +1194,10 @@ paths:
       x-permiso: equipos:editar
     patch:
       operationId: equipos_partial_update
-      description: '**Permiso:** `equipos:editar`.'
+      description: |-
+        **Permiso:** `equipos:editar`.
+
+        409 si el equipo tiene órdenes y la edición cambia su cliente; el mensaje pide dar de alta un equipo nuevo para el otro cliente. Mandar el mismo cliente no cuenta como cambio. Sin órdenes, el cambio de cliente revisa el número de serie contra el cliente nuevo: 400 en `numeroSerie` si ya tiene un equipo con esa serie.
       summary: Editar un equipo
       parameters:
       - in: path
@@ -1196,6 +1249,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: 'No existe o no es del usuario: `NO_ENCONTRADO`.'
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Choca con el estado actual: `CONFLICTO`. Si el equipo tiene
+            órdenes y la edición cambia su cliente.'
         '429':
           content:
             application/json:
@@ -1451,6 +1511,12 @@ paths:
                 $ref: '#/components/schemas/Error'
           description: 'Sin permiso: `SIN_PERMISO`. En escrituras, si falta o caducó
             el token CSRF: `TOKEN_SEGURIDAD_INVALIDO`.'
+        '404':
+          description: 'No existe la página pedida: `NO_ENCONTRADO`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '429':
           content:
             application/json:
@@ -2605,7 +2671,8 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorValidacion'
           description: 'Datos inválidos: `VALIDACION`, con `errores` por campo. Si
-            `hasta` es anterior a `desde` o el rango pasa de 366 días.'
+            una fecha no es válida o pasa del 30/12/9999, si `hasta` es anterior a
+            `desde` o si el rango pasa de 366 días.'
         '401':
           content:
             application/json:
@@ -2682,7 +2749,8 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorValidacion'
           description: 'Datos inválidos: `VALIDACION`, con `errores` por campo. Si
-            `hasta` es anterior a `desde` o el rango pasa de 366 días.'
+            una fecha no es válida o pasa del 30/12/9999, si `hasta` es anterior a
+            `desde` o si el rango pasa de 366 días.'
         '401':
           content:
             application/json:
@@ -2759,7 +2827,8 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorValidacion'
           description: 'Datos inválidos: `VALIDACION`, con `errores` por campo. Si
-            `hasta` es anterior a `desde` o el rango pasa de 366 días.'
+            una fecha no es válida o pasa del 30/12/9999, si `hasta` es anterior a
+            `desde` o si el rango pasa de 366 días.'
         '401':
           content:
             application/json:
@@ -2836,7 +2905,8 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorValidacion'
           description: 'Datos inválidos: `VALIDACION`, con `errores` por campo. Si
-            `hasta` es anterior a `desde` o el rango pasa de 366 días.'
+            una fecha no es válida o pasa del 30/12/9999, si `hasta` es anterior a
+            `desde` o si el rango pasa de 366 días.'
         '401':
           content:
             application/json:
@@ -2947,6 +3017,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/PaginatedServicioList'
           description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorValidacion'
+          description: 'Datos inválidos: `VALIDACION`, con `errores` por campo. Si
+            la búsqueda, un filtro o el orden no son válidos.'
         '401':
           content:
             application/json:
@@ -2960,6 +3037,12 @@ paths:
                 $ref: '#/components/schemas/Error'
           description: 'Sin permiso: `SIN_PERMISO`. En escrituras, si falta o caducó
             el token CSRF: `TOKEN_SEGURIDAD_INVALIDO`.'
+        '404':
+          description: 'No existe la página pedida: `NO_ENCONTRADO`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '429':
           content:
             application/json:
@@ -3341,6 +3424,12 @@ paths:
                 $ref: '#/components/schemas/Error'
           description: 'Sin permiso: `SIN_PERMISO`. En escrituras, si falta o caducó
             el token CSRF: `TOKEN_SEGURIDAD_INVALIDO`.'
+        '404':
+          description: 'No existe la página pedida: `NO_ENCONTRADO`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '429':
           content:
             application/json:
@@ -3409,6 +3498,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/PaginatedUsuarioList'
           description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorValidacion'
+          description: 'Datos inválidos: `VALIDACION`, con `errores` por campo. Si
+            la búsqueda, un filtro o el orden no son válidos.'
         '401':
           content:
             application/json:
@@ -3422,6 +3518,12 @@ paths:
                 $ref: '#/components/schemas/Error'
           description: 'Sin permiso: `SIN_PERMISO`. En escrituras, si falta o caducó
             el token CSRF: `TOKEN_SEGURIDAD_INVALIDO`.'
+        '404':
+          description: 'No existe la página pedida: `NO_ENCONTRADO`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '429':
           content:
             application/json:
@@ -3535,7 +3637,7 @@ paths:
       description: |-
         **Permiso:** `usuarios:editar`.
 
-        Nunca cambia `usuario` ni `contrasena`.
+        Nunca cambia `usuario` ni `contrasena`. 409 si el usuario intenta cambiarse su propio rol.
       summary: Editar un usuario
       parameters:
       - in: path
@@ -3587,6 +3689,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: 'No existe o no es del usuario: `NO_ENCONTRADO`.'
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Choca con el estado actual: `CONFLICTO`. Si intenta cambiarse
+            su propio rol.'
         '429':
           content:
             application/json:
@@ -3703,6 +3812,7 @@ components:
   schemas:
     Accesorio:
       type: object
+      description: Accesorio que el cliente deja con su equipo.
       properties:
         id:
           type: integer
@@ -3850,6 +3960,9 @@ components:
         * `otro` - Otro
     Cliente:
       type: object
+      description: |-
+        Cliente del taller. `id`, `fechaRegistro`, `numeroEquipos` y `tieneCuenta`
+        son de solo lectura: si llegan, se ignoran.
       properties:
         id:
           type: integer
@@ -3863,7 +3976,7 @@ components:
         telefono:
           type: string
           description: 10 dígitos.
-          pattern: ^\d{10}$
+          pattern: ^[0-9]{10}$
           maxLength: 10
           minLength: 10
         correo:
@@ -3919,6 +4032,9 @@ components:
       - telefono
     ClienteRequest:
       type: object
+      description: |-
+        Cliente del taller. `id`, `fechaRegistro`, `numeroEquipos` y `tieneCuenta`
+        son de solo lectura: si llegan, se ignoran.
       properties:
         nombreCompleto:
           type: string
@@ -3930,7 +4046,7 @@ components:
           type: string
           minLength: 10
           description: 10 dígitos.
-          pattern: ^\d{10}$
+          pattern: ^[0-9]{10}$
           maxLength: 10
         correo:
           type: string
@@ -3950,8 +4066,10 @@ components:
       properties:
         id:
           type: integer
+          readOnly: true
         nombreCompleto:
           type: string
+          readOnly: true
       required:
       - id
       - nombreCompleto
@@ -4112,6 +4230,7 @@ components:
       - usuario
     Equipo:
       type: object
+      description: Equipo de un cliente, con su número de órdenes.
       properties:
         id:
           type: integer
@@ -4132,7 +4251,8 @@ components:
           minLength: 1
         numeroSerie:
           type: string
-          description: Único; se guarda en mayúsculas.
+          description: 'Único por cliente: un cliente no repite número de serie entre
+            sus equipos. Se guarda en mayúsculas.'
           pattern: ^[A-Za-z0-9-]+$
           maxLength: 60
           minLength: 4
@@ -4190,6 +4310,7 @@ components:
       - tipo
     EquipoEscrituraRequest:
       type: object
+      description: Alta y edición de un equipo. El número de serie se guarda en mayúsculas.
       properties:
         cliente:
           type: integer
@@ -4207,7 +4328,8 @@ components:
         numeroSerie:
           type: string
           minLength: 4
-          description: Único; se guarda en mayúsculas.
+          description: 'Único por cliente: un cliente no repite número de serie entre
+            sus equipos. Se guarda en mayúsculas.'
           pattern: ^[A-Za-z0-9-]+$
           maxLength: 60
         color:
@@ -4438,6 +4560,9 @@ components:
         valor:
           type: number
           format: double
+          nullable: true
+          description: '`null` si no se puede calcular (un promedio sin datos); un
+            conteo o una suma sin datos es 0.'
         unidad:
           $ref: '#/components/schemas/UnidadEnum'
         variacion:
@@ -4445,7 +4570,12 @@ components:
           format: double
           nullable: true
           description: Contra el periodo anterior de la misma duración (0.12 = +12
-            %).
+            %). Solo la llevan los indicadores que cuentan hechos de un periodo (ingresos,
+            tiempoPromedio, calificacionPromedio, recibidasHoy, cobradoHoy, terminadasEnPeriodo);
+            los que cuentan existencias del momento (ordenesAbiertas, cotizacionesPendientes,
+            listasParaEntregar, fechaVencida, misAbiertas, misUrgentes, porDiagnosticar,
+            enReparacion) la tienen siempre en `null`. También es `null` si no hay
+            valor anterior o si el anterior es 0.
       required:
       - etiqueta
       - id
@@ -4882,6 +5012,9 @@ components:
           type: integer
     PatchedClienteRequest:
       type: object
+      description: |-
+        Cliente del taller. `id`, `fechaRegistro`, `numeroEquipos` y `tieneCuenta`
+        son de solo lectura: si llegan, se ignoran.
       properties:
         nombreCompleto:
           type: string
@@ -4893,7 +5026,7 @@ components:
           type: string
           minLength: 10
           description: 10 dígitos.
-          pattern: ^\d{10}$
+          pattern: ^[0-9]{10}$
           maxLength: 10
         correo:
           type: string
@@ -4907,6 +5040,7 @@ components:
           maxLength: 250
     PatchedEquipoEscrituraRequest:
       type: object
+      description: Alta y edición de un equipo. El número de serie se guarda en mayúsculas.
       properties:
         cliente:
           type: integer
@@ -4924,7 +5058,8 @@ components:
         numeroSerie:
           type: string
           minLength: 4
-          description: Único; se guarda en mayúsculas.
+          description: 'Único por cliente: un cliente no repite número de serie entre
+            sus equipos. Se guarda en mayúsculas.'
           pattern: ^[A-Za-z0-9-]+$
           maxLength: 60
         color:
@@ -4944,6 +5079,7 @@ components:
           description: No anterior a hoy.
     PatchedServicioRequest:
       type: object
+      description: 'Servicio del catálogo. `id` es de solo lectura: si llega, se ignora.'
       properties:
         nombre:
           type: string
@@ -5264,6 +5400,7 @@ components:
       - ordenesPorEstado
     Servicio:
       type: object
+      description: 'Servicio del catálogo. `id` es de solo lectura: si llega, se ignora.'
       properties:
         id:
           type: integer
@@ -5295,6 +5432,7 @@ components:
       - tipoEquipo
     ServicioRequest:
       type: object
+      description: 'Servicio del catálogo. `id` es de solo lectura: si llega, se ignora.'
       properties:
         nombre:
           type: string
@@ -5322,6 +5460,7 @@ components:
       - tipoEquipo
     ServicioResumen:
       type: object
+      description: 'Servicio del catálogo dentro de una cotización: `id` y `nombre`.'
       properties:
         id:
           type: integer
@@ -5444,6 +5583,7 @@ components:
         * `estrellas` - Estrellas
     Usuario:
       type: object
+      description: Respuesta de un usuario. La contraseña nunca sale.
       properties:
         id:
           type: integer

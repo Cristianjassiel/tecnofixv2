@@ -9,9 +9,11 @@ Toda respuesta de error de la API tiene la forma::
 
 import logging
 
+from django.core.exceptions import BadRequest, SuspiciousOperation
 from django.core.exceptions import PermissionDenied as PermisoDenegadoDeDjango
 from django.core.exceptions import ValidationError as ErrorDeValidacionDeDjango
 from django.http import Http404, JsonResponse
+from django.http.multipartparser import MultiPartParserError
 from rest_framework import exceptions, status
 from rest_framework.response import Response
 from rest_framework.serializers import as_serializer_error
@@ -137,6 +139,15 @@ def _primer_mensaje(detalle):
     return str(detalle)
 
 
+def _es_cuerpo_nulo(detalle):
+    # Cuerpo «null»: DRF responde «No data provided», sin traducción.
+    return (
+        isinstance(detalle, list)
+        and len(detalle) == 1
+        and getattr(detalle[0], "code", None) == "null"
+    )
+
+
 def aplanar_errores_de_validacion(detalle):
     """Un mensaje por campo (el primero). Lo que no es de un campo va en ``general``.
 
@@ -146,8 +157,16 @@ def aplanar_errores_de_validacion(detalle):
         return {"general": _primer_mensaje(detalle) or Mensaje.VALIDACION}
     errores = {}
     for campo, valor in detalle.items():
-        clave = "general" if campo == api_settings.NON_FIELD_ERRORS_KEY else campo
-        mensaje = _primer_mensaje(valor)
+        if campo == api_settings.NON_FIELD_ERRORS_KEY:
+            clave = "general"
+            mensaje = (
+                Mensaje.CUERPO_INVALIDO
+                if _es_cuerpo_nulo(valor)
+                else _primer_mensaje(valor)
+            )
+        else:
+            clave = campo
+            mensaje = _primer_mensaje(valor)
         if mensaje is not None and clave not in errores:
             errores[clave] = mensaje
     return errores or {"general": Mensaje.VALIDACION}
@@ -170,6 +189,11 @@ def manejador_de_errores(excepcion, contexto):
         excepcion = exceptions.NotFound()
     elif isinstance(excepcion, PermisoDenegadoDeDjango):
         excepcion = exceptions.PermissionDenied()
+    elif isinstance(excepcion, (SuspiciousOperation, BadRequest, MultiPartParserError)):
+        # Formulario con demasiados campos, archivos o datos: fuera de DRF,
+        # Django también responde 400 a estas excepciones.
+        registro.warning("Petición rechazada: %s", type(excepcion).__name__)
+        excepcion = exceptions.ParseError()
 
     if not isinstance(excepcion, exceptions.APIException):
         vista = contexto.get("view")

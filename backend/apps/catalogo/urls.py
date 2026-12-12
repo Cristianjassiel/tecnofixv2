@@ -1,4 +1,4 @@
-"""MARCADOR PROVISIONAL del arquitecto (fase B1). Pasa al agente CRUD de catálogo en B3."""
+"""Rutas del catálogo: /api/servicios/ y /api/accesorios/ (sección 10)."""
 
 from rest_framework.routers import SimpleRouter
 

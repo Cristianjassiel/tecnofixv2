@@ -13,7 +13,7 @@ from unittest import mock
 from django.apps import apps
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import AnonymousUser
-from django.test import RequestFactory, SimpleTestCase, TestCase
+from django.test import RequestFactory, SimpleTestCase, TestCase, override_settings
 
 from apps.core.auditoria import obtener_ip, preparar_detalle, registrar_auditoria
 
@@ -39,12 +39,25 @@ class ObtenerIpTests(SimpleTestCase):
             "192.168.1.20",
         )
 
+    def test_no_cree_en_x_forwarded_for_por_defecto(self):
+        peticion = self.fabrica.get(
+            "/", REMOTE_ADDR="192.168.1.20", HTTP_X_FORWARDED_FOR="198.51.100.7"
+        )
+        self.assertEqual(obtener_ip(peticion), "192.168.1.20")
+
+    @override_settings(CONFIAR_EN_X_FORWARDED_FOR=True)
     def test_detras_de_nginx_usa_la_ultima_ip_de_x_forwarded_for(self):
         peticion = self.fabrica.get(
             "/", REMOTE_ADDR="10.89.0.3", HTTP_X_FORWARDED_FOR="1.2.3.4, 172.16.0.9"
         )
         self.assertEqual(obtener_ip(peticion), "172.16.0.9")
 
+    @override_settings(CONFIAR_EN_X_FORWARDED_FOR=True)
+    def test_detras_de_nginx_sin_la_cabecera_usa_remote_addr(self):
+        peticion = self.fabrica.get("/", REMOTE_ADDR="10.0.0.7")
+        self.assertEqual(obtener_ip(peticion), "10.0.0.7")
+
+    @override_settings(CONFIAR_EN_X_FORWARDED_FOR=True)
     def test_x_forwarded_for_invalido_cae_a_remote_addr(self):
         peticion = self.fabrica.get(
             "/", REMOTE_ADDR="10.0.0.7", HTTP_X_FORWARDED_FOR="no-es-ip"

@@ -47,6 +47,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "apps.core.codificacion.RevisarCodificacion",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -156,8 +157,22 @@ CACHES = {
     "default": {
         "BACKEND": "django.core.cache.backends.db.DatabaseCache",
         "LOCATION": "cache_tecnofix",
+        # Al pasar de MAX_ENTRIES, cada escritura borra las entradas vencidas.
+        # Si aún sobran, Django borraría entradas vigentes por orden
+        # alfabético (total / CULL_FREQUENCY), y las de bloqueo van primero.
+        # Con un divisor mayor que cualquier total posible borra cero; con 0
+        # vaciaría la caché completa.
+        "OPTIONS": {"MAX_ENTRIES": 10_000, "CULL_FREQUENCY": 1_000_000_000},
     }
 }
+
+# ---------------------------------------------------------------------------
+# IP del cliente (sección 8.6): la usan la bitácora, el bloqueo de login y los
+# límites de peticiones. X-Forwarded-For la puede inventar cualquiera, así que
+# solo se cree detrás de un proxy que la sobrescriba (Nginx en el compose).
+# ---------------------------------------------------------------------------
+
+CONFIAR_EN_X_FORWARDED_FOR = leer_booleano("CONFIAR_EN_X_FORWARDED_FOR", False)
 
 # ---------------------------------------------------------------------------
 # Correo (Mailpit en desarrollo) y enlace del frontend
@@ -188,7 +203,7 @@ REST_FRAMEWORK = {
         "djangorestframework_camel_case.render.CamelCaseJSONRenderer",
     ],
     "DEFAULT_PARSER_CLASSES": [
-        "djangorestframework_camel_case.parser.CamelCaseJSONParser",
+        "apps.core.lectores.LectorJson",
         "djangorestframework_camel_case.parser.CamelCaseMultiPartParser",
     ],
     "DEFAULT_PAGINATION_CLASS": "apps.core.paginacion.PaginacionTecnoFix",
@@ -208,6 +223,8 @@ REST_FRAMEWORK = {
         "login": "10/min",
         "recuperar": "5/hour",
     },
+    # 0: siempre REMOTE_ADDR. 1: la última dirección de X-Forwarded-For.
+    "NUM_PROXIES": 1 if CONFIAR_EN_X_FORWARDED_FOR else 0,
     "COERCE_DECIMAL_TO_STRING": False,
     "URL_FORMAT_OVERRIDE": None,
 }
@@ -223,6 +240,7 @@ SPECTACULAR_SETTINGS = {
     },
     "POSTPROCESSING_HOOKS": [
         "drf_spectacular.hooks.postprocess_schema_enums",
+        "apps.core.esquema.declarar_404_de_los_listados",
         "drf_spectacular.contrib.djangorestframework_camel_case.camelize_serializer_fields",
     ],
 }

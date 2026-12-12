@@ -11,6 +11,10 @@ from django.utils import timezone
 
 from apps.catalogo.models import TipoEquipo
 
+MENSAJE_SERIE_REPETIDA_DEL_CLIENTE = (
+    "Este cliente ya tiene un equipo con ese número de serie."
+)
+
 
 class Cliente(models.Model):
     usuario = models.OneToOneField(
@@ -59,7 +63,7 @@ class Equipo(models.Model):
     numero_serie = models.CharField(
         "número de serie",
         max_length=60,
-        help_text="Único; se guarda en mayúsculas.",
+        help_text="Único por cliente; se guarda en mayúsculas.",
     )
     color = models.CharField(max_length=30, blank=True)
 
@@ -68,10 +72,15 @@ class Equipo(models.Model):
         verbose_name_plural = "equipos"
         ordering = ("marca", "modelo", "id")
         constraints = (
+            # Por cliente y no en todo el taller: un aparato vendido se da de alta
+            # otra vez con su dueño nuevo. Va con expresiones y no con ``fields``
+            # a propósito: con ``fields``, DRF agrega por su cuenta un validador
+            # a los serializers y el error sale fuera de ``numeroSerie``.
             models.UniqueConstraint(
-                fields=["numero_serie"],
-                name="equipo_numero_serie_unico",
-                violation_error_message="Ya existe un equipo con ese número de serie.",
+                models.F("cliente"),
+                models.F("numero_serie"),
+                name="equipo_serie_unica_por_cliente",
+                violation_error_message=MENSAJE_SERIE_REPETIDA_DEL_CLIENTE,
             ),
             models.CheckConstraint(
                 condition=models.Q(numero_serie=Upper("numero_serie")),
