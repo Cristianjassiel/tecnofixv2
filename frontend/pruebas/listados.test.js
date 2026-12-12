@@ -31,12 +31,14 @@ describe("paginación (técnico 5.3)", () => {
 });
 
 describe("búsqueda, filtros y orden", () => {
-  it("órdenes: más recientes primero; q sin acentos; varios estados; vencidas", async () => {
+  it("órdenes: más recientes primero; q con acentos; varios estados; vencidas", async () => {
     const { casosDeUso: c } = await comoRoberto();
     const todas = (await c.ordenes.listarOrdenes({ porPagina: 100 })).items;
     const fechas = todas.map((o) => Date.parse(o.fechaRecepcion));
     expect([...fechas].sort((a, b) => b - a)).toEqual(fechas);
-    expect((await c.ordenes.listarOrdenes({ q: "maria lopez" })).total).toBe(4);
+    // q no distingue mayúsculas pero sí acentos, como icontains (contratos.md 3.3).
+    expect((await c.ordenes.listarOrdenes({ q: "MARÍA LÓPEZ" })).total).toBe(4);
+    expect((await c.ordenes.listarOrdenes({ q: "maria lopez" })).total).toBe(0);
     expect((await c.ordenes.listarOrdenes({ q: "1004" })).items[0].folio).toBe(1004);
     const abiertas = await c.ordenes.listarOrdenes({ estado: ["recibido", "diagnostico"], porPagina: 100 });
     expect(abiertas.items.every((o) => ["recibido", "diagnostico"].includes(o.estado))).toBe(true);

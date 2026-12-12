@@ -40,12 +40,17 @@ describe("inicio de sesión", () => {
 });
 
 describe("bloqueo tras cinco intentos (técnico 8.3)", () => {
-  it("el quinto fallo aún es 401; el sexto intento es 429 con la espera en segundos", async () => {
+  // Antes: «el quinto fallo aún es 401». La API responde 429 desde el quinto
+  // fallo (registrar_fallo de cuentas/services.py; test_sesion.py, líneas 211-255).
+  it("el quinto fallo ya es 429 con la espera en segundos, aunque después la contraseña sea correcta", async () => {
     const { casosDeUso: c, reloj } = crearEntorno();
-    for (let i = 0; i < 5; i += 1) expect((await fallar(c)).codigo).toBe(CODIGOS_ERROR.CREDENCIALES_INVALIDAS);
+    for (let i = 0; i < 4; i += 1) expect((await fallar(c)).codigo).toBe(CODIGOS_ERROR.CREDENCIALES_INVALIDAS);
+    const quinto = await fallar(c);
+    expect(quinto.codigo).toBe(CODIGOS_ERROR.DEMASIADAS_SOLICITUDES);
+    expect(quinto.estadoHttp).toBe(429);
+    expect(quinto.reintentarEn).toBe(900);
     const bloqueo = await capturar(c.sesion.iniciarSesion({ usuario: "ana", contrasena: "demo1234" }));
     expect(bloqueo.codigo).toBe(CODIGOS_ERROR.DEMASIADAS_SOLICITUDES);
-    expect(bloqueo.estadoHttp).toBe(429);
     expect(bloqueo.reintentarEn).toBe(900);
     reloj.adelantar(10 * MINUTO);
     expect((await capturar(entrar(c, "ana"))).reintentarEn).toBe(300);
@@ -58,6 +63,31 @@ describe("bloqueo tras cinco intentos (técnico 8.3)", () => {
     for (let i = 0; i < 5; i += 1) await fallar(c, i % 2 ? "ANA" : " ana ");
     expect((await capturar(entrar(c, "ana"))).codigo).toBe(CODIGOS_ERROR.DEMASIADAS_SOLICITUDES);
     expect((await entrar(c, "luis")).usuario.rol).toBe("tecnico");
+  });
+
+  it("el correo y el nombre de usuario comparten el contador", async () => {
+    const { casosDeUso: c } = crearEntorno();
+    for (let i = 0; i < 4; i += 1) await fallar(c, i % 2 ? "ana@tecnofix.mx" : "Ana");
+    expect((await fallar(c, "ANA@TECNOFIX.MX")).codigo).toBe(CODIGOS_ERROR.DEMASIADAS_SOLICITUDES);
+    expect((await capturar(entrar(c, "ana"))).codigo).toBe(CODIGOS_ERROR.DEMASIADAS_SOLICITUDES);
+  });
+
+  it("20 fallos de la misma IP bloquean a todos; un acceso correcto no reinicia ese contador", async () => {
+    const { casosDeUso: c, reloj } = crearEntorno();
+    // 4 fallos de cada cuenta (sin llegar al bloqueo por usuario), en ventanas de un minuto.
+    for (const usuario of ["ana", "luis", "jorge", "maria"]) {
+      for (let i = 0; i < 4; i += 1) await fallar(c, usuario);
+      reloj.adelantar(MINUTO);
+    }
+    // 16 fallos. Un acceso correcto reinicia el contador de Roberto, no el de la IP.
+    await entrar(c, "roberto");
+    await c.sesion.cerrarSesion();
+    for (let i = 0; i < 3; i += 1) expect((await fallar(c, "joseluis")).codigo).toBe(CODIGOS_ERROR.CREDENCIALES_INVALIDAS);
+    const vigesimo = await fallar(c, "anakaren");
+    expect(vigesimo.codigo).toBe(CODIGOS_ERROR.DEMASIADAS_SOLICITUDES);
+    expect(vigesimo.reintentarEn).toBe(900);
+    reloj.adelantar(MINUTO);
+    expect((await capturar(entrar(c, "roberto"))).reintentarEn).toBe(840);
   });
 
   it("un acceso correcto reinicia el contador", async () => {
@@ -74,6 +104,22 @@ describe("bloqueo tras cinco intentos (técnico 8.3)", () => {
     await entrar(c, "roberto");
     const acciones = (await c.bitacoras.listarAuditoria({ porPagina: 10 })).items.map((r) => r.accion);
     expect(acciones.slice(0, 3)).toEqual(["login_correcto", "cuenta_bloqueada", "login_fallido"]);
+  });
+
+  it("detalle como services.py; los intentos durante el bloqueo no se registran", async () => {
+    const { casosDeUso: c } = crearEntorno();
+    for (let i = 0; i < 5; i += 1) await fallar(c, " Ana ");
+    await fallar(c, "ana");
+    await fallar(c, "ana");
+    await entrar(c, "roberto");
+    const registros = (await c.bitacoras.listarAuditoria({ porPagina: 20 })).items;
+    // La semilla ya trae fallos de otras cuentas: se cuentan solo los de «Ana».
+    expect(registros.filter((r) => r.accion === "login_fallido" && r.usuarioTexto === "Ana")).toHaveLength(5);
+    const fallido = registros.find((r) => r.accion === "login_fallido");
+    expect(fallido).toMatchObject({ usuarioTexto: "Ana", detalle: { usuario_tecleado: "Ana" } });
+    const bloqueada = registros.find((r) => r.accion === "cuenta_bloqueada");
+    expect(bloqueada.detalle).toMatchObject({ usuario_tecleado: "Ana", motivo: "usuario" });
+    expect(bloqueada.detalle.hasta).toBe("2026-12-09T12:15:00-06:00");
   });
 
   it("límite de 10 intentos por minuto", async () => {
@@ -110,7 +156,10 @@ describe("recuperar contraseña (técnico 8.4)", () => {
 
     expect(await confirmar({ contrasena: "Taller-Dolores-7", confirmarContrasena: "Taller-Dolores-7" })).toBeNull();
     const reusado = await capturar(confirmar({ contrasena: "Otra-Clave-88", confirmarContrasena: "Otra-Clave-88" }));
-    expect(reusado.errores.token).toBe("El enlace no es válido o ya venció. Pide uno nuevo.");
+    // Mensaje de confirmar_recuperacion (cuentas/services.py); antes «El enlace no es válido o ya venció».
+    expect(reusado.errores.token).toBe(
+      "El enlace para recuperar la contraseña no es válido o ya se usó. Pide uno nuevo.",
+    );
 
     expect((await capturar(entrar(c, "maria"))).codigo).toBe(CODIGOS_ERROR.CREDENCIALES_INVALIDAS);
     expect((await entrar(c, "maria", "Taller-Dolores-7")).usuario.rol).toBe("cliente");

@@ -19,10 +19,24 @@ import { conflicto, noEncontrado } from "./contexto.js";
 
 const CAMPOS_EDITABLES = ["nombre", "apellidos", "correo", "telefono", "rol", "especialidad", "cliente"];
 
+/** Mensajes de backend/apps/cuentas/services.py. */
+export const MENSAJES_USUARIOS = Object.freeze({
+  usuarioRepetido: "Ya existe un usuario con ese nombre.",
+  correoRepetido: "Ya existe un usuario con ese correo.",
+  especialidadSoloTecnico: "Solo los técnicos tienen especialidad.",
+  clienteSoloRolCliente: "Solo una cuenta con rol cliente se liga a un cliente.",
+  clienteNoDisponible: "Elige un cliente que exista y no tenga cuenta.",
+  noDesactivarse: "No puedes desactivar tu propia cuenta.",
+  noCambiarPropioRol: "No puedes cambiar tu propio rol. Pide a otro administrador que lo haga.",
+});
+
+/** Usuarios con un rol del sistema (usuarios_administrables): uno sin rol no aparece. */
+const tieneRol = (usuario) => valoresDe(ROLES).includes(usuario.rol);
+
 /** @param {ReturnType<import("./contexto.js").crearContexto>} ctx */
 export function crearUsuariosSimulados(ctx) {
   const buscar = (id) => {
-    const usuario = ctx.datos.usuarios.find((u) => u.id === leerIdDeRuta(id));
+    const usuario = ctx.datos.usuarios.find((u) => u.id === leerIdDeRuta(id) && tieneRol(u));
     if (!usuario) throw noEncontrado();
     return usuario;
   };
@@ -33,7 +47,7 @@ export function crearUsuariosSimulados(ctx) {
       datos.usuario !== undefined &&
       ctx.datos.usuarios.some((u) => u.id !== idPropio && u.usuario === datos.usuario)
     ) {
-      throw errorDeValidacion({ usuario: "Ya existe un usuario con este nombre de usuario." });
+      throw errorDeValidacion({ usuario: MENSAJES_USUARIOS.usuarioRepetido });
     }
     if (
       datos.correo !== undefined &&
@@ -41,7 +55,7 @@ export function crearUsuariosSimulados(ctx) {
         (u) => u.id !== idPropio && u.correo.toLowerCase() === datos.correo.toLowerCase(),
       )
     ) {
-      throw errorDeValidacion({ correo: "Ya existe un usuario con este correo." });
+      throw errorDeValidacion({ correo: MENSAJES_USUARIOS.correoRepetido });
     }
   }
 
@@ -50,7 +64,7 @@ export function crearUsuariosSimulados(ctx) {
     if (clienteId === null || clienteId === undefined) return null;
     const cliente = ctx.datos.clientes.find((c) => c.id === clienteId);
     if (!cliente || (cliente.usuarioId !== null && cliente.usuarioId !== idPropio)) {
-      throw errorDeValidacion({ cliente: "Elige un cliente que no tenga cuenta." });
+      throw errorDeValidacion({ cliente: MENSAJES_USUARIOS.clienteNoDisponible });
     }
     return cliente;
   }
@@ -61,18 +75,33 @@ export function crearUsuariosSimulados(ctx) {
     if (clienteId) ctx.datos.clientes.find((c) => c.id === clienteId).usuarioId = usuario.id;
   }
 
+  /**
+   * Especialidad o cliente mandados de forma explícita con un rol que no los
+   * admite: 400, como _validar_rol_y_extras. (La regla del formulario los
+   * vacía antes de mandarlos; esto cubre una petición armada a mano.)
+   */
+  function revisarExtrasExplicitos(cuerpo, rol) {
+    if (cuerpo.especialidad && rol !== "tecnico") {
+      throw errorDeValidacion({ especialidad: MENSAJES_USUARIOS.especialidadSoloTecnico });
+    }
+    if (cuerpo.cliente !== undefined && cuerpo.cliente !== null && cuerpo.cliente !== "" && rol !== "cliente") {
+      throw errorDeValidacion({ cliente: MENSAJES_USUARIOS.clienteSoloRolCliente });
+    }
+  }
+
+  /** Activa o desactiva. Si ya estaba así, no cambia nada ni deja registro. */
   function cambiarActivo(id, activo) {
     const actual = ctx.exigir("usuarios:editar");
     const usuario = buscar(id);
-    if (!activo && usuario.id === actual.id) {
-      throw conflicto("No puedes desactivar tu propia cuenta.");
+    if (!activo && usuario.id === actual.id) throw conflicto(MENSAJES_USUARIOS.noDesactivarse);
+    if (usuario.activo !== activo) {
+      usuario.activo = activo;
+      ctx.auditar(activo ? "usuario_activado" : "usuario_desactivado", actual, [
+        "cuentas.usuario",
+        String(usuario.id),
+      ]);
+      ctx.guardar();
     }
-    usuario.activo = activo;
-    ctx.auditar(activo ? "usuario_activado" : "usuario_desactivado", actual, [
-      "cuentas.usuario",
-      String(usuario.id),
-    ]);
-    ctx.guardar();
     return aUsuario(ctx.datos, usuario);
   }
 
@@ -84,6 +113,7 @@ export function crearUsuariosSimulados(ctx) {
         const rol = leerOpcion(filtros, "rol", valoresDe(ROLES));
         const activo = leerBooleano(filtros, "activo");
         const filtrados = ctx.datos.usuarios
+          .filter(tieneRol)
           .filter((u) => (q ? coincide(q, [u.nombre, u.apellidos, u.usuario, u.correo]) : true))
           .filter((u) => (rol ? u.rol === rol : true))
           .filter((u) => (activo === null ? true : u.activo === activo));
@@ -104,6 +134,7 @@ export function crearUsuariosSimulados(ctx) {
         const actual = ctx.exigir("usuarios:crear");
         const datos = ctx.validar(FORMULARIO_USUARIO, cuerpo);
         revisarUnicos(datos, null);
+        revisarExtrasExplicitos(cuerpo, datos.rol);
         revisarCliente(datos.cliente, null);
         const usuario = {
           id: ctx.siguienteId("usuario"),
@@ -121,9 +152,9 @@ export function crearUsuariosSimulados(ctx) {
         ctx.datos.usuarios.push(usuario);
         ctx.estado.contrasenas.set(usuario.id, datos.contrasena);
         ligarCliente(usuario, datos.cliente);
-        ctx.auditar("usuario_creado", actual, ["cuentas.usuario", String(usuario.id)], {
-          despues: { usuario: usuario.usuario, rol: usuario.rol },
-        });
+        // Detalle como _foto de services.py: todos los campos, sin contraseña.
+        const { id: _id, ...foto } = aUsuario(ctx.datos, usuario);
+        ctx.auditar("usuario_creado", actual, ["cuentas.usuario", String(usuario.id)], { despues: foto });
         ctx.guardar();
         return aUsuario(ctx.datos, usuario);
       },
@@ -139,8 +170,13 @@ export function crearUsuariosSimulados(ctx) {
           ...cuerpo,
         };
         const datos = ctx.validar(FORMULARIO_USUARIO, valores, { modo: "editar", parcial: true });
+        // Nadie se cambia su propio rol (409); mandar el mismo rol no es un cambio.
+        if ("rol" in cuerpo && datos.rol !== usuario.rol && usuario.id === actual.id) {
+          throw conflicto(MENSAJES_USUARIOS.noCambiarPropioRol);
+        }
         revisarUnicos(datos, usuario.id);
         const rolFinal = datos.rol;
+        revisarExtrasExplicitos(cuerpo, rolFinal);
         const clienteFinal =
           rolFinal !== "cliente" ? null : "cliente" in cuerpo ? datos.cliente : clienteLigado(usuario)?.id ?? null;
         revisarCliente(clienteFinal, usuario.id);
@@ -175,9 +211,13 @@ export function crearUsuariosSimulados(ctx) {
     tecnicos: {
       listar(paginacion = {}) {
         ctx.exigir("tecnicos:ver");
-        const tecnicos = ctx.datos.usuarios
-          .filter((u) => u.rol === "tecnico" && u.activo)
-          .sort((a, b) => nombreCompletoDe(a).localeCompare(nombreCompletoDe(b), "es"));
+        // first_name, last_name, id (tecnicos_activos).
+        const tecnicos = ordenar(
+          ctx.datos.usuarios.filter((u) => u.rol === "tecnico" && u.activo),
+          undefined,
+          { nombre: nombreCompletoDe },
+          "nombre",
+        );
         const pagina = paginar(tecnicos, paginacion);
         return { ...pagina, items: pagina.items.map((u) => aTecnico(ctx.datos, u)) };
       },

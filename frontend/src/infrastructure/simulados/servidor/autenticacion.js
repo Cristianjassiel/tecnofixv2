@@ -2,10 +2,18 @@
 //
 // Reproduce lo que Autenticación necesita probar sin backend:
 // - Inicio de sesión con usuario o correo; mismo mensaje exista o no la cuenta.
-// - Bloqueo: 5 fallos seguidos del mismo usuario (normalizado) o 20 en total
-//   (la «misma IP») bloquean 15 minutos; responde 429 con reintentarEn en
-//   segundos. El sexto intento ya ve la cuenta regresiva. Un acceso correcto
-//   reinicia los contadores. Límite de 10 intentos por minuto.
+//   Una cuenta sin exactamente un rol recibe el mismo 401 CREDENCIALES_INVALIDAS
+//   y cuenta como fallo (técnico 8.2; rol nunca llega null en la sesión).
+// - Bloqueo (técnico 8.3 y services.py de cuentas): 5 fallos del mismo usuario
+//   normalizado (minúsculas, sin espacios; un correo cuenta como su nombre de
+//   usuario) o 20 de la «misma IP» bloquean 15 minutos. El intento que llega al
+//   límite ya responde 429 con reintentarEn en segundos (900), y los siguientes
+//   también, aunque la contraseña sea correcta. Un acceso correcto reinicia solo
+//   el contador de ese usuario, no el de la IP (técnico 1.4.6, 8.3). Los intentos
+//   rechazados durante un bloqueo no se registran. Límite de 10 por minuto.
+// - Sesión abierta en el panel por un superusuario sin rol (controles.
+//   abrirSesionDelPanel): me/ responde 401 SESION_EXPIRADA sin cerrarla, los
+//   endpoints con permiso 403 y logout 204.
 // - Recuperar contraseña: siempre 204, exista o no el correo; límite de 5 por
 //   hora. El enlace es de un solo uso, vence a los 3 días (como Django) y se
 //   muestra en la consola (no hay Mailpit en modo simulado).
@@ -19,7 +27,8 @@ import {
   FORMULARIO_RECUPERAR,
 } from "../../../domain/rules/formularios.js";
 import { ACCIONES_AUDITORIA, valoresDe } from "../../../domain/entidades/opciones.js";
-import { fechaEnMexico } from "../../../domain/rules/fechas.js";
+import { aIsoMexico, fechaEnMexico } from "../../../domain/rules/fechas.js";
+import { CONTRASENA_DEMO } from "../semilla.js";
 import { aRegistroAuditoria, aSesion } from "../serializar.js";
 import {
   coincide,
@@ -37,6 +46,20 @@ export const MINUTOS_DE_BLOQUEO = 15;
 export const LOGINS_POR_MINUTO = 10;
 export const RECUPERACIONES_POR_HORA = 5;
 export const DIAS_DE_VIGENCIA_DEL_ENLACE = 3;
+/** Cuenta sin rol de controles.abrirSesionDelPanel. */
+export const USUARIO_DEL_PANEL = "raiz";
+
+/** Mensaje de token inválido de confirmar_recuperacion (services.py de cuentas). */
+export const MENSAJE_TOKEN_INVALIDO =
+  "El enlace para recuperar la contraseña no es válido o ya se usó. Pide uno nuevo.";
+
+const ROLES_DEL_SISTEMA = ["cliente", "recepcionista", "tecnico", "administrador"];
+const tieneUnSoloRol = (usuario) => ROLES_DEL_SISTEMA.includes(usuario.rol);
+
+/** normalizar_usuario: minúsculas y sin espacios. */
+export function normalizarUsuario(texto) {
+  return String(texto ?? "").replace(/\s+/g, "").toLowerCase();
+}
 
 const CONTRASENAS_COMUNES = new Set([
   "12345678",
@@ -117,12 +140,6 @@ export function crearAutenticacionSimulada(ctx) {
     lista.push(ahora);
   }
 
-  function buscarPorUsuarioOCorreo(texto) {
-    return ctx.datos.usuarios.find(
-      (u) => u.usuario.toLowerCase() === texto || u.correo.toLowerCase() === texto,
-    );
-  }
-
   function crearEnlace(usuario, venceEn) {
     const token = tokenAleatorio();
     const uid = codificarUid(usuario.id);
@@ -138,43 +155,60 @@ export function crearAutenticacionSimulada(ctx) {
         limitar(estado.peticionesDeLogin, LOGINS_POR_MINUTO, 60_000);
         const datos = ctx.validar(FORMULARIO_INICIAR_SESION, cuerpo);
         const ahora = ctx.ahoraMs();
-        const clave = datos.usuario; // ya en minúsculas y sin espacios
+        const tecleado = String(cuerpo.usuario).trim(); // lo que se registra en la bitácora
+        // _nombre_de_usuario_de: un correo de una cuenta cuenta como su nombre de usuario.
+        const normalizado = normalizarUsuario(datos.usuario);
+        const delCorreo = normalizado.includes("@")
+          ? ctx.datos.usuarios.find((u) => u.correo.toLowerCase() === normalizado)
+          : null;
+        const clave = delCorreo ? delCorreo.usuario : normalizado;
         const { intentos } = estado;
         const registro = intentos.porUsuario.get(clave) ?? { fallos: 0, bloqueadoHasta: 0 };
-        if (registro.bloqueadoHasta > ahora) {
-          throw demasiadasSolicitudes((registro.bloqueadoHasta - ahora) / 1000);
-        }
-        if (intentos.bloqueoGlobalHasta > ahora) {
-          throw demasiadasSolicitudes((intentos.bloqueoGlobalHasta - ahora) / 1000);
-        }
+        const restantes = Math.max(registro.bloqueadoHasta, intentos.bloqueoGlobalHasta) - ahora;
+        if (restantes > 0) throw demasiadasSolicitudes(restantes / 1000);
 
-        const usuario = buscarPorUsuarioOCorreo(clave);
+        const usuario = ctx.datos.usuarios.find((u) => u.usuario === clave);
         const correcta =
-          usuario && usuario.activo && estado.contrasenas.get(usuario.id) === datos.contrasena;
+          usuario &&
+          usuario.activo &&
+          estado.contrasenas.get(usuario.id) === datos.contrasena &&
+          tieneUnSoloRol(usuario);
         if (!correcta) {
+          ctx.auditar("login_fallido", tecleado, null, { usuario_tecleado: tecleado });
           registro.fallos += 1;
-          ctx.auditar("login_fallido", clave);
+          intentos.fallosGlobales += 1;
+          let motivo = null;
+          let hasta = 0;
           if (registro.fallos >= FALLOS_PARA_BLOQUEAR_USUARIO) {
             registro.fallos = 0;
             registro.bloqueadoHasta = ahora + MINUTOS_DE_BLOQUEO * 60_000;
-            ctx.auditar("cuenta_bloqueada", clave, null, {
-              hasta: new Date(registro.bloqueadoHasta).toISOString(),
-            });
+            motivo = "usuario";
+            hasta = registro.bloqueadoHasta;
           }
-          intentos.porUsuario.set(clave, registro);
-          intentos.fallosGlobales += 1;
           if (intentos.fallosGlobales >= FALLOS_PARA_BLOQUEAR_IP) {
             intentos.fallosGlobales = 0;
             intentos.bloqueoGlobalHasta = ahora + MINUTOS_DE_BLOQUEO * 60_000;
+            if (!motivo) {
+              motivo = "ip";
+              hasta = intentos.bloqueoGlobalHasta;
+            }
           }
+          intentos.porUsuario.set(clave, registro);
           ctx.guardar();
+          if (motivo) {
+            ctx.auditar("cuenta_bloqueada", tecleado, null, {
+              usuario_tecleado: tecleado,
+              motivo,
+              hasta: aIsoMexico(new Date(hasta)),
+            });
+            ctx.guardar();
+            throw demasiadasSolicitudes(MINUTOS_DE_BLOQUEO * 60);
+          }
           throw crearErrorApi(CODIGOS_ERROR.CREDENCIALES_INVALIDAS);
         }
 
+        // Solo el contador de ese usuario; el de la IP no se reinicia (8.3).
         intentos.porUsuario.delete(clave);
-        intentos.porUsuario.delete(usuario.usuario.toLowerCase());
-        intentos.porUsuario.delete(usuario.correo.toLowerCase());
-        intentos.fallosGlobales = 0;
         estado.sesion = { usuarioId: usuario.id, expiraEn: ahora + ctx.duracionSesionMs };
         ctx.auditar("login_correcto", usuario);
         ctx.guardar();
@@ -191,15 +225,22 @@ export function crearAutenticacionSimulada(ctx) {
 
       obtenerSesion() {
         const usuario = ctx.usuarioActual();
+        // Sesión sin exactamente un rol (abierta en el panel): 401 sin cerrarla.
+        if (!tieneUnSoloRol(usuario)) throw crearErrorApi(CODIGOS_ERROR.SESION_EXPIRADA);
         return aSesion(usuario, estado.sesion.expiraEn);
       },
 
       pedirRecuperacion(cuerpo) {
         limitar(estado.peticionesDeRecuperacion, RECUPERACIONES_POR_HORA, 3_600_000);
         const datos = ctx.validar(FORMULARIO_RECUPERAR, cuerpo);
-        ctx.auditar("recuperacion_solicitada", null, null, { correo: datos.correo });
         const usuario = ctx.datos.usuarios.find(
           (u) => u.activo && u.correo.toLowerCase() === datos.correo,
+        );
+        ctx.auditar(
+          "recuperacion_solicitada",
+          null,
+          usuario ? ["cuentas.usuario", String(usuario.id)] : null,
+          { correo: datos.correo },
         );
         if (usuario) {
           const { enlace } = crearEnlace(
@@ -215,20 +256,26 @@ export function crearAutenticacionSimulada(ctx) {
       },
 
       confirmarRecuperacion(cuerpo = {}) {
+        // Como la API: primero los campos (uid, token y las contraseñas, con la
+        // regla cruzada), después el enlace y al final los validadores de Django.
         const errores = {};
         if (!cuerpo.uid) errores.uid = "Este campo es obligatorio.";
         if (!cuerpo.token) errores.token = "Este campo es obligatorio.";
+        let datos = null;
+        try {
+          datos = ctx.validar(FORMULARIO_NUEVA_CONTRASENA, cuerpo);
+        } catch (error) {
+          Object.assign(errores, error.errores);
+        }
         if (Object.keys(errores).length > 0) throw errorDeValidacion(errores);
 
         const registro = estado.tokensDeRecuperacion.find(
           (t) => t.uid === cuerpo.uid && t.token === cuerpo.token,
         );
-        if (!registro || registro.usado || registro.venceEn <= ctx.ahoraMs()) {
-          throw errorDeValidacion({
-            token: "El enlace no es válido o ya venció. Pide uno nuevo.",
-          });
+        const usuarioDelEnlace = registro && ctx.datos.usuarios.find((u) => u.id === registro.usuarioId);
+        if (!registro || registro.usado || registro.venceEn <= ctx.ahoraMs() || !usuarioDelEnlace?.activo) {
+          throw errorDeValidacion({ token: MENSAJE_TOKEN_INVALIDO });
         }
-        const datos = ctx.validar(FORMULARIO_NUEVA_CONTRASENA, cuerpo);
         const usuario = ctx.datos.usuarios.find((u) => u.id === registro.usuarioId);
         const problema = revisarContrasena(datos.contrasena, usuario);
         if (problema) throw errorDeValidacion({ contrasena: problema });
@@ -237,9 +284,8 @@ export function crearAutenticacionSimulada(ctx) {
         for (const token of estado.tokensDeRecuperacion) {
           if (token.usuarioId === usuario.id) token.usado = true;
         }
-        estado.intentos.porUsuario.delete(usuario.usuario.toLowerCase());
-        estado.intentos.porUsuario.delete(usuario.correo.toLowerCase());
-        ctx.auditar("contrasena_cambiada", usuario);
+        estado.intentos.porUsuario.delete(usuario.usuario);
+        ctx.auditar("contrasena_cambiada", usuario, ["cuentas.usuario", String(usuario.id)]);
         ctx.guardar();
         return null;
       },
@@ -253,13 +299,25 @@ export function crearAutenticacionSimulada(ctx) {
         const usuarioId = leerEntero(filtros, "usuario");
         const desde = leerFecha(filtros, "desde");
         const hasta = leerFecha(filtros, "hasta");
+        if (desde && hasta && hasta < desde) {
+          throw errorDeValidacion({ hasta: "La fecha final no puede ser anterior a la inicial." });
+        }
         const items = ctx.datos.auditoria
           .filter((r) => (accion ? r.accion === accion : true))
           .filter((r) => (usuarioId ? r.usuarioId === usuarioId : true))
           .filter((r) => (desde ? fechaEnMexico(new Date(r.fecha)) >= desde : true))
           .filter((r) => (hasta ? fechaEnMexico(new Date(r.fecha)) <= hasta : true))
           .filter((r) =>
-            q ? coincide(q, [r.usuarioTexto, r.accion, r.objetoTipo, r.objetoId, r.ip]) : true,
+            // Campos de FiltroAuditoria: usuario tecleado, nombre y apellidos, objeto.
+            q
+              ? coincide(q, [
+                  r.usuarioTexto,
+                  ctx.datos.usuarios.find((u) => u.id === r.usuarioId)?.nombre,
+                  ctx.datos.usuarios.find((u) => u.id === r.usuarioId)?.apellidos,
+                  r.objetoTipo,
+                  r.objetoId,
+                ])
+              : true,
           )
           .sort((a, b) => Date.parse(b.fecha) - Date.parse(a.fecha) || b.id - a.id);
         const pagina = paginar(items, filtros);
@@ -274,6 +332,33 @@ export function crearAutenticacionSimulada(ctx) {
         if (estado.sesion) estado.sesion.expiraEn = 0;
       },
       ultimoEnlaceDeRecuperacion: () => estado.ultimoEnlaceDeRecuperacion,
+      /**
+       * Abre la sesión de un superusuario sin rol, como si hubiera entrado por el
+       * panel de administración (comparten la cookie; técnico 8.2). La cuenta no
+       * aparece en /usuarios/ y su contraseña es la de demostración. Devuelve
+       * su nombre de usuario, para probar que el login de la API la rechaza.
+       */
+      abrirSesionDelPanel() {
+        let raiz = ctx.datos.usuarios.find((u) => u.usuario === USUARIO_DEL_PANEL);
+        if (!raiz) {
+          raiz = {
+            id: ctx.siguienteId("usuario"),
+            usuario: USUARIO_DEL_PANEL,
+            nombre: "Superusuario",
+            apellidos: "del panel",
+            correo: "raiz@tecnofix.mx",
+            telefono: "",
+            rol: null,
+            especialidad: null,
+            activo: true,
+          };
+          ctx.datos.usuarios.push(raiz);
+          estado.contrasenas.set(raiz.id, CONTRASENA_DEMO);
+        }
+        estado.sesion = { usuarioId: raiz.id, expiraEn: ctx.ahoraMs() + ctx.duracionSesionMs };
+        ctx.guardar();
+        return USUARIO_DEL_PANEL;
+      },
       /** Crea un enlace ya vencido para el correo dado (para probar P4). */
       crearEnlaceVencido(correo) {
         const usuario = ctx.datos.usuarios.find((u) => u.correo === correo);

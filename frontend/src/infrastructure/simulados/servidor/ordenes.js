@@ -1,16 +1,18 @@
 // Órdenes simuladas: alta, edición, las acciones de la tabla 9.1, historial,
 // evidencias y bitácora global (técnico 9, contratos.md 5.4). Dueño: front-arquitecto.
 //
-// Orden de las revisiones, igual en todas las acciones:
-//   1. permiso del rol (401 sin sesión, 403 sin permiso);
-//   2. la orden existe y el usuario la ve; es el dueño o el técnico asignado
-//      (o el administrador) cuando la acción lo pide (404 si no);
-//   3. el cuerpo cumple la regla de la sección 6 (400);
-//   4. la transición y las condiciones de estado (409).
+// Orden de las revisiones, igual que la API (views.py y services.py de órdenes):
+//   1. permiso del rol (401 sin sesión, 403 sin permiso; TienePermiso);
+//   2. el cuerpo cumple la regla de la sección 6 (400; el serializer corre en
+//      la vista, antes del servicio);
+//   3. la orden existe y el usuario la ve (404; ordenes_visibles);
+//   4. en las transiciones, validar_accion: estado de origen (409) y condición
+//      de propiedad (403 «Solo el técnico asignado puede hacer este paso.»);
+//      en las demás acciones, sus condiciones de estado (409).
 // Así, una acción aparece en accionesPermitidas si y solo si se puede ejecutar
 // (pruebas/flujo.test.js lo comprueba orden por orden y usuario por usuario).
 
-import { errorDeValidacion } from "../../../domain/entidades/errores.js";
+import { crearErrorApi, errorDeValidacion } from "../../../domain/entidades/errores.js";
 import { ESTADOS_ORDEN, PRIORIDADES, valoresDe } from "../../../domain/entidades/opciones.js";
 import {
   FORMULARIO_CALIFICAR,
@@ -28,14 +30,16 @@ import {
 import { fechaEnMexico, sumarDias } from "../../../domain/rules/fechas.js";
 import { IMAGEN_NO_DISPONIBLE } from "../estado.js";
 import {
+  MENSAJE_TRANSICION_INVALIDA,
   PERMISO_DE_ACCION,
   TRANSICIONES,
   clienteDeOrden,
-  cumplePropiedad,
+  enGarantia,
+  esDueno,
   esVisible,
   estaCerrada,
-  motivoDeConflicto,
   ordenesVisibles,
+  revisarTransicion,
 } from "../flujo.js";
 import {
   aEventoBitacora,
@@ -58,6 +62,20 @@ import {
 import { conflicto, noEncontrado } from "./contexto.js";
 
 const DIAS_ESTIMADOS_GARANTIA = 5;
+
+/** Mensajes de backend/apps/ordenes/services.py. */
+export const MENSAJES_ORDENES = Object.freeze({
+  equipoInexistente: "Elige un equipo registrado.",
+  tecnicoInvalido: "Elige un técnico activo de la lista.",
+  accesoriosInvalidos: "Elige accesorios de la lista.",
+  servicioInvalido: "Elige un servicio activo para este tipo de equipo.",
+  ordenCerrada: "La orden ya está cerrada y no se puede editar.",
+  calificarSinCerrar: "Solo puedes calificar una orden entregada o devuelta.",
+  yaCalificada: "Esta orden ya tiene calificación.",
+  garantiaSinEntregar: "Solo una orden entregada tiene garantía.",
+  garantiaVencida: "La garantía de esta orden ya venció.",
+  rangoInvalido: "La fecha final no puede ser anterior a la inicial.",
+});
 
 /** @param {ReturnType<import("./contexto.js").crearContexto>} ctx */
 export function crearOrdenesSimuladas(ctx) {
@@ -86,9 +104,7 @@ export function crearOrdenesSimuladas(ctx) {
 
   /** cambiar_estado: valida la transición, fija la entrega y escribe el historial. */
   function cambiarEstado(orden, nuevoEstado, usuario, comentario = "") {
-    if (!TRANSICIONES[`${orden.estado}→${nuevoEstado}`]) {
-      throw conflicto("La orden no puede pasar a ese estado desde su estado actual.");
-    }
+    if (!TRANSICIONES[`${orden.estado}→${nuevoEstado}`]) throw conflicto(MENSAJE_TRANSICION_INVALIDA);
     const anterior = orden.estado;
     orden.estado = nuevoEstado;
     if ((nuevoEstado === "entregado" || nuevoEstado === "devuelto") && !orden.fechaEntrega) {
@@ -101,29 +117,38 @@ export function crearOrdenesSimuladas(ctx) {
     if (tecnicoId === null || tecnicoId === undefined) return;
     const tecnico = ctx.datos.usuarios.find((u) => u.id === tecnicoId);
     if (!tecnico || tecnico.rol !== "tecnico" || !tecnico.activo) {
-      throw errorDeValidacion({ tecnico: "Elige un técnico activo." });
+      throw errorDeValidacion({ tecnico: MENSAJES_ORDENES.tecnicoInvalido });
     }
   }
 
   /**
-   * Ejecuta una acción de la tabla 9.2 con las cuatro revisiones.
+   * Ejecuta una acción con las revisiones de la API (ver el encabezado).
    * @param {string} accion
    * @param {number|string} folio
    * @param {Object} cuerpo
    * @param {Object|null} formulario  Regla de la sección 6 del cuerpo.
+   * @param {(orden: Object, usuario: Object) => void} revisar  Revisión 4 (lanza el error).
    * @param {(orden: Object, datos: Object, usuario: Object) => Object|void} aplicar
    */
-  function ejecutar(accion, folio, cuerpo, formulario, aplicar) {
+  function ejecutar(accion, folio, cuerpo, formulario, revisar, aplicar) {
     const usuario = ctx.exigir(PERMISO_DE_ACCION[accion]);
-    const orden = ordenVisible(folio, usuario);
-    if (!cumplePropiedad(ctx.datos, orden, usuario, accion)) throw noEncontrado();
     const datos = formulario ? ctx.validar(formulario, cuerpo) : {};
-    const motivo = motivoDeConflicto(ctx.datos, orden, accion, ctx.ahora());
-    if (motivo) throw conflicto(motivo);
+    const orden = ordenVisible(folio, usuario);
+    revisar(orden, usuario);
     const resultado = aplicar(orden, datos, usuario) ?? orden;
     ctx.guardar();
     return detalle(resultado, usuario);
   }
+
+  /** Revisión de una transición: validar_accion de flujo.py. */
+  const revisarLaTransicion = (accion) => (orden, usuario) => {
+    const problema = revisarTransicion(ctx.datos, orden, accion, usuario);
+    if (problema) throw crearErrorApi(problema.codigo, problema.mensaje);
+  };
+
+  /** Ejecuta una transición de la tabla 9.1. */
+  const transicion = (accion, folio, cuerpo, formulario, aplicar) =>
+    ejecutar(accion, folio, cuerpo, formulario, revisarLaTransicion(accion), aplicar);
 
   return {
     ordenes: {
@@ -138,6 +163,7 @@ export function crearOrdenesSimuladas(ctx) {
         const prioridad = leerOpcion(filtros, "prioridad", valoresDe(PRIORIDADES));
         const desde = leerFecha(filtros, "desde");
         const hasta = leerFecha(filtros, "hasta");
+        if (desde && hasta && hasta < desde) throw errorDeValidacion({ hasta: MENSAJES_ORDENES.rangoInvalido });
         const vencidas = leerOpcion(
           { vencidas: filtros.vencidas === undefined ? undefined : String(filtros.vencidas) },
           "vencidas",
@@ -185,11 +211,11 @@ export function crearOrdenesSimuladas(ctx) {
         const usuario = ctx.exigir("ordenes:crear");
         const datos = ctx.validar(FORMULARIO_NUEVA_ORDEN, cuerpo);
         if (!ctx.datos.equipos.some((e) => e.id === datos.equipo)) {
-          throw errorDeValidacion({ equipo: "Elige un equipo que exista." });
+          throw errorDeValidacion({ equipo: MENSAJES_ORDENES.equipoInexistente });
         }
         revisarTecnico(datos.tecnico);
         if (datos.accesorios.some((id) => !ctx.datos.accesorios.some((a) => a.id === id))) {
-          throw errorDeValidacion({ accesorios: "Elige accesorios de la lista." });
+          throw errorDeValidacion({ accesorios: MENSAJES_ORDENES.accesoriosInvalidos });
         }
         const orden = {
           folio: ctx.siguienteId("folio"),
@@ -222,11 +248,12 @@ export function crearOrdenesSimuladas(ctx) {
 
       editar(folio, cuerpo) {
         const usuario = ctx.exigir("ordenes:editar");
-        const orden = ordenVisible(folio, usuario);
+        // Como la API: el serializer (400), la orden visible (404), cerrada (409)
+        // y después el técnico (400, tecnico_valido).
         const datos = ctx.validar(FORMULARIO_EDITAR_ORDEN, cuerpo, { modo: "editar", parcial: true });
-        revisarTecnico(datos.tecnico);
-        const motivo = motivoDeConflicto(ctx.datos, orden, "editar", ctx.ahora());
-        if (motivo) throw conflicto(motivo);
+        const orden = ordenVisible(folio, usuario);
+        if (estaCerrada(orden)) throw conflicto(MENSAJES_ORDENES.ordenCerrada);
+        if ("tecnico" in datos) revisarTecnico(datos.tecnico);
         if ("tecnico" in datos) orden.tecnicoId = datos.tecnico;
         if ("prioridad" in datos) orden.prioridad = datos.prioridad;
         if ("fechaEntregaEstimada" in datos) orden.fechaEntregaEstimada = datos.fechaEntregaEstimada;
@@ -235,19 +262,17 @@ export function crearOrdenesSimuladas(ctx) {
       },
 
       iniciarDiagnostico: (folio, cuerpo = {}) =>
-        ejecutar("iniciarDiagnostico", folio, cuerpo, FORMULARIO_INICIAR_DIAGNOSTICO, (orden, datos, usuario) =>
+        transicion("iniciarDiagnostico", folio, cuerpo, FORMULARIO_INICIAR_DIAGNOSTICO, (orden, datos, usuario) =>
           cambiarEstado(orden, "diagnostico", usuario, datos.comentario),
         ),
 
       cotizar: (folio, cuerpo) =>
-        ejecutar("cotizar", folio, cuerpo, FORMULARIO_COTIZAR, (orden, datos, usuario) => {
+        transicion("cotizar", folio, cuerpo, FORMULARIO_COTIZAR, (orden, datos, usuario) => {
           const equipo = ctx.datos.equipos.find((e) => e.id === orden.equipoId);
           if (datos.servicio !== null) {
             const servicio = ctx.datos.servicios.find((s) => s.id === datos.servicio);
             if (!servicio || !servicio.activo || servicio.tipoEquipo !== equipo.tipo) {
-              throw errorDeValidacion({
-                servicio: "Elige un servicio activo del tipo de equipo de la orden.",
-              });
+              throw errorDeValidacion({ servicio: MENSAJES_ORDENES.servicioInvalido });
             }
           }
           orden.diagnosticoTecnico = datos.diagnosticoTecnico;
@@ -255,7 +280,7 @@ export function crearOrdenesSimuladas(ctx) {
             servicioId: datos.servicio,
             costoRefaccion: datos.costoRefaccion,
             costoManoObra: datos.costoManoObra,
-            // Regla (e): una orden de garantía siempre lleva cargo de diagnóstico 0.
+            // Una orden de garantía siempre lleva cargo de diagnóstico 0 (técnico 9.3).
             cargoDiagnostico: orden.ordenOriginal !== null ? 0 : datos.cargoDiagnostico,
             aprobada: null,
             fechaCreacion: ctx.ahoraIso(),
@@ -265,39 +290,39 @@ export function crearOrdenesSimuladas(ctx) {
         }),
 
       aprobar: (folio) =>
-        ejecutar("aprobar", folio, {}, null, (orden, _datos, usuario) => {
+        transicion("aprobar", folio, {}, null, (orden, _datos, usuario) => {
           orden.cotizacion.aprobada = true;
           orden.cotizacion.fechaRespuesta = ctx.ahoraIso();
           cambiarEstado(orden, "arreglando", usuario);
         }),
 
       rechazar: (folio, cuerpo = {}) =>
-        ejecutar("rechazar", folio, cuerpo, FORMULARIO_RECHAZAR, (orden, datos, usuario) => {
+        transicion("rechazar", folio, cuerpo, FORMULARIO_RECHAZAR, (orden, datos, usuario) => {
           orden.cotizacion.aprobada = false;
           orden.cotizacion.fechaRespuesta = ctx.ahoraIso();
           cambiarEstado(orden, "rechazado", usuario, datos.comentario);
         }),
 
       terminar: (folio, cuerpo) =>
-        ejecutar("terminar", folio, cuerpo, FORMULARIO_TERMINAR, (orden, datos, usuario) => {
+        transicion("terminar", folio, cuerpo, FORMULARIO_TERMINAR, (orden, datos, usuario) => {
           orden.notasReparacion = datos.notasReparacion;
           orden.costoFinal = datos.costoFinal;
           cambiarEstado(orden, "terminado", usuario);
         }),
 
       entregar: (folio, cuerpo) =>
-        ejecutar("entregar", folio, cuerpo, FORMULARIO_COBRO, (orden, datos, usuario) => {
+        transicion("entregar", folio, cuerpo, FORMULARIO_COBRO, (orden, datos, usuario) => {
           orden.metodoPago = datos.metodoPago;
           cambiarEstado(orden, "entregado", usuario);
         }),
 
       marcarSinReparacion: (folio, cuerpo) =>
-        ejecutar("marcarSinReparacion", folio, cuerpo, FORMULARIO_SIN_REPARACION, (orden, datos, usuario) =>
+        transicion("marcarSinReparacion", folio, cuerpo, FORMULARIO_SIN_REPARACION, (orden, datos, usuario) =>
           cambiarEstado(orden, "rechazado", usuario, datos.comentario),
         ),
 
       devolver: (folio, cuerpo) =>
-        ejecutar("devolver", folio, cuerpo, FORMULARIO_COBRO, (orden, datos, usuario) => {
+        transicion("devolver", folio, cuerpo, FORMULARIO_COBRO, (orden, datos, usuario) => {
           orden.metodoPago = datos.metodoPago;
           // costoFinal = cargo de diagnóstico de la cotización, o 0 si no hubo (9.1).
           orden.costoFinal = orden.cotizacion ? orden.cotizacion.cargoDiagnostico : 0;
@@ -305,52 +330,75 @@ export function crearOrdenesSimuladas(ctx) {
         }),
 
       calificar: (folio, cuerpo) =>
-        ejecutar("calificar", folio, cuerpo, FORMULARIO_CALIFICAR, (orden, datos) => {
-          orden.calificacion = {
-            puntuacion: datos.puntuacion,
-            comentario: datos.comentario,
-            fecha: ctx.ahoraIso(),
-          };
-        }),
+        ejecutar(
+          "calificar",
+          folio,
+          cuerpo,
+          FORMULARIO_CALIFICAR,
+          (orden, usuario) => {
+            if (!esDueno(ctx.datos, orden, usuario)) throw noEncontrado();
+            if (!estaCerrada(orden)) throw conflicto(MENSAJES_ORDENES.calificarSinCerrar);
+            if (orden.calificacion) throw conflicto(MENSAJES_ORDENES.yaCalificada);
+          },
+          (orden, datos) => {
+            orden.calificacion = {
+              puntuacion: datos.puntuacion,
+              comentario: datos.comentario,
+              fecha: ctx.ahoraIso(),
+            };
+          },
+        ),
 
       registrarGarantia: (folio, cuerpo) =>
-        ejecutar("registrarGarantia", folio, cuerpo, FORMULARIO_GARANTIA, (original, datos, usuario) => {
-          // Orden nueva ligada a la original, con el mismo equipo y sin técnico:
-          // se asigna con «editar» antes del diagnóstico (regla b).
-          const nueva = {
-            folio: ctx.siguienteId("folio"),
-            equipoId: original.equipoId,
-            tecnicoId: null,
-            recibidaPorId: usuario.id,
-            fallaReportada: datos.fallaReportada,
-            categoriaFalla: datos.categoriaFalla,
-            diagnosticoTecnico: "",
-            notasReparacion: "",
-            accesorios: [],
-            otrosAccesorios: "",
-            estado: "recibido",
-            prioridad: "normal",
-            fechaRecepcion: ctx.ahoraIso(),
-            fechaEntregaEstimada: sumarDias(ctx.hoy(), DIAS_ESTIMADOS_GARANTIA),
-            fechaEntrega: null,
-            costoFinal: null,
-            metodoPago: null,
-            garantiaDias: 30,
-            ordenOriginal: original.folio,
-            cotizacion: null,
-            calificacion: null,
-          };
-          ctx.datos.ordenes.push(nueva);
-          agregarHistorial(nueva, null, "recibido", usuario);
-          return nueva;
-        }),
+        ejecutar(
+          "registrarGarantia",
+          folio,
+          cuerpo,
+          FORMULARIO_GARANTIA,
+          (original) => {
+            // Sin límite de garantías por orden original (técnico 9.3).
+            if (original.estado !== "entregado") throw conflicto(MENSAJES_ORDENES.garantiaSinEntregar);
+            if (!enGarantia(original, ctx.ahora())) throw conflicto(MENSAJES_ORDENES.garantiaVencida);
+          },
+          (original, datos, usuario) => {
+            // Orden nueva ligada a la original: mismo equipo, prioridad normal, sin
+            // técnico y fecha estimada de hoy + 5 días (técnico 9.3).
+            const nueva = {
+              folio: ctx.siguienteId("folio"),
+              equipoId: original.equipoId,
+              tecnicoId: null,
+              recibidaPorId: usuario.id,
+              fallaReportada: datos.fallaReportada,
+              categoriaFalla: datos.categoriaFalla,
+              diagnosticoTecnico: "",
+              notasReparacion: "",
+              accesorios: [],
+              otrosAccesorios: "",
+              estado: "recibido",
+              prioridad: "normal",
+              fechaRecepcion: ctx.ahoraIso(),
+              fechaEntregaEstimada: sumarDias(ctx.hoy(), DIAS_ESTIMADOS_GARANTIA),
+              fechaEntrega: null,
+              costoFinal: null,
+              metodoPago: null,
+              garantiaDias: 30,
+              ordenOriginal: original.folio,
+              cotizacion: null,
+              calificacion: null,
+            };
+            ctx.datos.ordenes.push(nueva);
+            agregarHistorial(nueva, null, "recibido", usuario);
+            return nueva;
+          },
+        ),
 
       listarHistorial(folio, paginacion = {}) {
         const usuario = ctx.exigir("ordenes:ver");
         const orden = ordenVisible(folio, usuario);
         const eventos = ctx.datos.historial
           .filter((e) => e.folio === orden.folio)
-          .sort((a, b) => Date.parse(a.fecha) - Date.parse(b.fecha) || a.id - b.id);
+          // Del más reciente al más antiguo, como historial_de_orden (-fecha, -id).
+          .sort((a, b) => Date.parse(b.fecha) - Date.parse(a.fecha) || b.id - a.id);
         const pagina = paginar(eventos, paginacion);
         return { ...pagina, items: pagina.items.map((e) => aEventoHistorial(ctx.datos, e)) };
       },
@@ -367,9 +415,9 @@ export function crearOrdenesSimuladas(ctx) {
 
       subirEvidencia(folio, cuerpo = {}) {
         const usuario = ctx.exigir("evidencias:subir");
-        const orden = ordenVisible(folio, usuario);
-        // Regla (c): se permite en cualquier estado.
+        // Se permite en cualquier estado (subir_evidencia de services.py).
         const datos = ctx.validar(FORMULARIO_EVIDENCIA, cuerpo);
+        const orden = ordenVisible(folio, usuario);
         let imagen = IMAGEN_NO_DISPONIBLE;
         try {
           imagen = URL.createObjectURL(datos.imagen);
@@ -397,6 +445,7 @@ export function crearOrdenesSimuladas(ctx) {
         const estado = leerOpcion(filtros, "estado", valoresDe(ESTADOS_ORDEN));
         const desde = leerFecha(filtros, "desde");
         const hasta = leerFecha(filtros, "hasta");
+        if (desde && hasta && hasta < desde) throw errorDeValidacion({ hasta: MENSAJES_ORDENES.rangoInvalido });
         const eventos = ctx.datos.historial
           .filter((e) => (folio ? e.folio === folio : true))
           .filter((e) => (usuarioId ? e.usuarioId === usuarioId : true))

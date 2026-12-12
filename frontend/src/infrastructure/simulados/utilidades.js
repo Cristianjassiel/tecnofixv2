@@ -64,8 +64,9 @@ function comparar(a, b) {
  * @param {string|undefined} orden
  * @param {Record<string, (item: Object) => unknown>} campos  Campos permitidos.
  * @param {string} porDefecto
+ * @param {Array<(item: Object) => unknown>} [desempates]  Antes del id (ascendentes).
  */
-export function ordenar(items, orden, campos, porDefecto) {
+export function ordenar(items, orden, campos, porDefecto, desempates = []) {
   const valor = orden === undefined || orden === null || orden === "" ? porDefecto : orden;
   const descendente = valor.startsWith("-");
   const nombre = descendente ? valor.slice(1) : valor;
@@ -73,13 +74,29 @@ export function ordenar(items, orden, campos, porDefecto) {
   if (!leer) {
     throw errorDeValidacion({ orden: "Elige un orden válido." });
   }
-  return [...items].sort((a, b) => (descendente ? -1 : 1) * comparar(leer(a), leer(b)));
+  // Desempate por id (o folio) en la dirección del primer criterio, como la API
+  // (técnico 5.3, defecto QA-08).
+  const desempate = (item) => item.id ?? item.folio;
+  const signo = descendente ? -1 : 1;
+  return [...items].sort((a, b) => {
+    const primero = comparar(leer(a), leer(b));
+    if (primero !== 0) return signo * primero;
+    for (const otro of desempates) {
+      const resultado = comparar(otro(a), otro(b));
+      if (resultado !== 0) return resultado;
+    }
+    return signo * comparar(desempate(a), desempate(b));
+  });
 }
 
-/** Búsqueda libre «q»: sin distinguir mayúsculas ni acentos, en los textos dados. */
+/**
+ * Búsqueda libre «q»: sin distinguir mayúsculas, en los textos dados. Los
+ * acentos sí cuentan, como FiltroBusqueda del backend (icontains; contratos.md
+ * 3.3): «maria» no encuentra «María».
+ */
 export function coincide(q, textos) {
-  const buscado = normalizarTexto(q);
-  return textos.some((texto) => normalizarTexto(texto ?? "").includes(buscado));
+  const buscado = String(q).toLowerCase();
+  return textos.some((texto) => String(texto ?? "").toLowerCase().includes(buscado));
 }
 
 export function normalizarTexto(texto) {

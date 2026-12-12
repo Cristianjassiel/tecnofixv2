@@ -79,11 +79,14 @@ describe("accionesPermitidas ⇔ la acción se puede ejecutar", () => {
             servidor = nuevoServidor(); // la acción cambió los datos: se vuelve a la semilla
           } else {
             expect(error, etiqueta).not.toBeNull();
+            // Visible y con el permiso del rol: 409 si el estado no corresponde o
+            // 403 si falla la condición de propiedad (validar_accion de flujo.py:
+            // el administrador que intenta cotizar, terminar o marcar sin reparación).
             const esperado = !puede(usuario.rol, PERMISO_DE_ACCION[accion])
               ? CODIGOS_ERROR.SIN_PERMISO
               : !visible
                 ? CODIGOS_ERROR.NO_ENCONTRADO
-                : [CODIGOS_ERROR.NO_ENCONTRADO, CODIGOS_ERROR.CONFLICTO];
+                : [CODIGOS_ERROR.CONFLICTO, CODIGOS_ERROR.SIN_PERMISO];
             if (Array.isArray(esperado)) expect(esperado, etiqueta).toContain(error.codigo);
             else expect(error.codigo, etiqueta).toBe(esperado);
           }
@@ -94,25 +97,48 @@ describe("accionesPermitidas ⇔ la acción se puede ejecutar", () => {
   }, 60_000);
 });
 
-describe("reglas de A3", () => {
-  it("(a) el administrador diagnostica, cotiza y termina órdenes de cualquier técnico", async () => {
+// Decisión del 11 de diciembre (técnico 1.4.6, tabla 9.1 y sección 20; documento
+// del frontend 1.3.1, sección 11), que reemplaza la A3 del 9 de diciembre.
+describe("reglas de la tabla 9.1 (decisión del 11 de diciembre)", () => {
+  it("(a) el administrador solo inicia el diagnóstico; cotizar, terminar y sin reparación son del técnico asignado", async () => {
     const { casosDeUso: c } = crearEntorno();
     await entrar(c, "roberto");
     expect((await c.ordenes.obtenerOrden(1002)).accionesPermitidas).toContain("iniciarDiagnostico");
     expect((await c.ordenes.iniciarDiagnostico(1002)).estado).toBe("diagnostico");
-    expect((await c.ordenes.obtenerOrden(1015)).accionesPermitidas).toContain("terminar");
+    // Ya en diagnóstico, el administrador no cotiza ni marca sin reparación.
+    expect((await c.ordenes.obtenerOrden(1002)).accionesPermitidas).toEqual(["editar", "subirEvidencia"]);
+    const cotizar = await capturar(c.ordenes.cotizarOrden(1002, CUERPOS.cotizar()));
+    expect(cotizar).toMatchObject({
+      codigo: CODIGOS_ERROR.SIN_PERMISO,
+      mensaje: "Solo el técnico asignado puede hacer este paso.",
+    });
+    expect((await capturar(c.ordenes.marcarSinReparacion(1002, CUERPOS.marcarSinReparacion()))).codigo).toBe(
+      CODIGOS_ERROR.SIN_PERMISO,
+    );
+    expect((await c.ordenes.obtenerOrden(1015)).accionesPermitidas).not.toContain("terminar");
+    expect((await capturar(c.ordenes.terminarReparacion(1015, CUERPOS.terminar()))).codigo).toBe(
+      CODIGOS_ERROR.SIN_PERMISO,
+    );
+    // En un estado que no corresponde manda el 409, antes que la condición.
+    expect((await capturar(c.ordenes.terminarReparacion(1002, CUERPOS.terminar()))).codigo).toBe(
+      CODIGOS_ERROR.CONFLICTO,
+    );
+    // El técnico asignado (Luis) sí cotiza.
+    await entrar(c, "luis");
+    expect((await c.ordenes.obtenerOrden(1002)).accionesPermitidas).toContain("cotizar");
   });
 
-  it("(b) sin técnico no se inicia el diagnóstico: primero se asigna con «editar»", async () => {
+  it("(b) el administrador inicia el diagnóstico aunque la orden no tenga técnico", async () => {
     const { casosDeUso: c } = crearEntorno();
     await entrar(c, "roberto");
     const sinTecnico = await c.ordenes.obtenerOrden(1007);
     expect(sinTecnico.tecnico).toBeNull();
-    expect(sinTecnico.accionesPermitidas).not.toContain("iniciarDiagnostico");
-    expect(sinTecnico.accionesPermitidas).toContain("editar");
-    expect((await capturar(c.ordenes.iniciarDiagnostico(1007))).codigo).toBe(CODIGOS_ERROR.CONFLICTO);
+    expect(sinTecnico.accionesPermitidas).toEqual(["editar", "iniciarDiagnostico", "subirEvidencia"]);
+    expect((await c.ordenes.iniciarDiagnostico(1007)).estado).toBe("diagnostico");
+    // Para cotizar hace falta un técnico asignado: se asigna con «editar».
     await c.ordenes.editarOrden(1007, { tecnico: 3 });
-    expect((await c.ordenes.obtenerOrden(1007)).accionesPermitidas).toContain("iniciarDiagnostico");
+    await entrar(c, "luis");
+    expect((await c.ordenes.obtenerOrden(1007)).accionesPermitidas).toContain("cotizar");
   });
 
   it("(c) se suben evidencias en cualquier estado, también en órdenes cerradas", async () => {
@@ -122,31 +148,71 @@ describe("reglas de A3", () => {
     await c.ordenes.subirEvidencia(1006, { imagen: foto(), momento: "entrega" });
   });
 
-  it("(d) una sola garantía por orden y ninguna desde una orden de garantía", async () => {
+  it("(d) no hay límite de garantías: se repite, y también desde una orden que ya tiene una", async () => {
     const { casosDeUso: c } = crearEntorno();
     await entrar(c, "ana");
-    expect((await c.ordenes.obtenerOrden(1030)).accionesPermitidas).not.toContain("registrarGarantia");
-    expect((await capturar(c.ordenes.registrarGarantia(1030, CUERPOS.registrarGarantia()))).codigo).toBe(
-      CODIGOS_ERROR.CONFLICTO,
-    );
+    // 1030 ya generó la 1031 y sigue en garantía.
+    expect((await c.ordenes.obtenerOrden(1030)).accionesPermitidas).toContain("registrarGarantia");
+    expect(await c.ordenes.registrarGarantia(1030, CUERPOS.registrarGarantia())).toMatchObject({
+      esDeGarantia: true,
+      ordenOriginal: 1030,
+    });
     const garantia = await c.ordenes.registrarGarantia(1005, CUERPOS.registrarGarantia());
-    expect(garantia).toMatchObject({ estado: "recibido", esDeGarantia: true, ordenOriginal: 1005, tecnico: null });
-    expect((await c.ordenes.obtenerOrden(1005)).accionesPermitidas).not.toContain("registrarGarantia");
-    expect((await capturar(c.ordenes.registrarGarantia(1005, CUERPOS.registrarGarantia()))).codigo).toBe(
-      CODIGOS_ERROR.CONFLICTO,
-    );
-    // 1006: garantía vencida.
+    expect(garantia).toMatchObject({
+      estado: "recibido",
+      esDeGarantia: true,
+      ordenOriginal: 1005,
+      tecnico: null,
+      prioridad: "normal",
+      fechaEntregaEstimada: "2026-12-14",
+    });
+    expect((await c.ordenes.obtenerOrden(1005)).accionesPermitidas).toContain("registrarGarantia");
+    expect((await c.ordenes.registrarGarantia(1005, CUERPOS.registrarGarantia())).ordenOriginal).toBe(1005);
+    // 1006: garantía vencida; 1002: no está entregada (mensajes de services.py).
     expect((await c.ordenes.obtenerOrden(1006)).accionesPermitidas).not.toContain("registrarGarantia");
+    expect(await capturar(c.ordenes.registrarGarantia(1006, CUERPOS.registrarGarantia()))).toMatchObject({
+      codigo: CODIGOS_ERROR.CONFLICTO,
+      mensaje: "La garantía de esta orden ya venció.",
+    });
+    expect(await capturar(c.ordenes.registrarGarantia(1002, CUERPOS.registrarGarantia()))).toMatchObject({
+      codigo: CODIGOS_ERROR.CONFLICTO,
+      mensaje: "Solo una orden entregada tiene garantía.",
+    });
   });
 
   it("(e) una orden de garantía cotizada lleva cargo de diagnóstico 0", async () => {
     const { casosDeUso: c } = crearEntorno();
     await entrar(c, "roberto");
-    await c.ordenes.editarOrden(1031, { tecnico: 3 });
     await c.ordenes.iniciarDiagnostico(1031);
+    await entrar(c, "luis"); // técnico asignado de la 1031
     const cotizada = await c.ordenes.cotizarOrden(1031, { ...CUERPOS.cotizar(), cargoDiagnostico: 150 });
     expect(cotizada.cotizacion.cargoDiagnostico).toBe(0);
     expect(cotizada.cotizacion.total).toBe(200);
+  });
+
+  it("calificar: solo cerrada y una sola vez, con los mensajes de la API", async () => {
+    const { casosDeUso: c } = crearEntorno();
+    await entrar(c, "maria");
+    expect(await capturar(c.ordenes.calificarOrden(1001, { puntuacion: 4 }))).toMatchObject({
+      codigo: CODIGOS_ERROR.CONFLICTO,
+      mensaje: "Solo puedes calificar una orden entregada o devuelta.",
+    });
+    expect(await capturar(c.ordenes.calificarOrden(1027, { puntuacion: 4 }))).toMatchObject({
+      codigo: CODIGOS_ERROR.CONFLICTO,
+      mensaje: "Esta orden ya tiene calificación.",
+    });
+  });
+
+  it("editar: una orden cerrada es 409 antes de revisar el técnico", async () => {
+    const { casosDeUso: c } = crearEntorno();
+    await entrar(c, "ana");
+    expect(await capturar(c.ordenes.editarOrden(1005, { tecnico: 999 }))).toMatchObject({
+      codigo: CODIGOS_ERROR.CONFLICTO,
+    });
+    expect(await capturar(c.ordenes.editarOrden(1002, { tecnico: 999 }))).toMatchObject({
+      codigo: CODIGOS_ERROR.VALIDACION,
+      errores: { tecnico: "Elige un técnico activo de la lista." },
+    });
   });
 });
 
@@ -192,9 +258,10 @@ describe("guion de la demostración (técnico 14.1)", () => {
     expect((await c.ordenes.calificarOrden(1045, { puntuacion: 5, comentario: "Excelente." })).calificacion.puntuacion).toBe(5);
     expect((await c.ordenes.obtenerOrden(1045)).accionesPermitidas).toEqual([]);
 
+    // Del más reciente al más antiguo, como historial_de_orden (-fecha, -id).
     const historial = await c.ordenes.listarHistorial(1045);
     expect(historial.items.map((e) => e.estadoNuevo)).toEqual([
-      "recibido", "diagnostico", "revision", "arreglando", "terminado", "entregado",
+      "entregado", "terminado", "arreglando", "revision", "diagnostico", "recibido",
     ]);
   });
 

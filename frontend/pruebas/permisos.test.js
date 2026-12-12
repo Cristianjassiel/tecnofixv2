@@ -1,17 +1,25 @@
 // La matriz del frontend es copia exacta de la matriz 7.2 del documento técnico
 // (y de docs/backend/permisos.md cuando exista; decisión A1).
 
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import { MATRIZ_DE_PERMISOS, permisosDelRol, puede } from "../src/domain/auth/permisos.js";
 
 const ROLES_POR_COLUMNA = ["cliente", "recepcionista", "tecnico", "administrador"];
 
-/** Lee una tabla «| `permiso` | C | R | T | A | ... |» de un documento Markdown. */
-function leerMatriz(texto) {
+/**
+ * Lee una tabla «| `permiso` | C | R | T | A | ... |» de un documento Markdown.
+ * Solo lee hasta antes de la sección «## Notas» (si existe): la tabla de notas
+ * de docs/backend/permisos.md repite las claves de los permisos y, si se leyera,
+ * pisaría las filas de la matriz con listas vacías. Si no hay «## Notas», lee
+ * todo el texto.
+ */
+export function leerMatriz(texto) {
+  const inicioDeNotas = texto.search(/^## Notas/m);
+  const matrizSola = inicioDeNotas === -1 ? texto : texto.slice(0, inicioDeNotas);
   const matriz = {};
-  for (const linea of texto.split(/\r?\n/)) {
+  for (const linea of matrizSola.split(/\r?\n/)) {
     const coincidencia = /^\|\s*`([a-z]+:[a-z]+)`\s*\|(.*)$/.exec(linea);
     if (!coincidencia) continue;
     const columnas = coincidencia[2].split("|").slice(0, 4);
@@ -29,10 +37,23 @@ describe("matriz de permisos", () => {
     expect(MATRIZ_DE_PERMISOS).toEqual(delBackend);
   });
 
-  const rutaPermisos = new URL("../../docs/backend/permisos.md", import.meta.url);
-  it.runIf(existsSync(rutaPermisos))("es idéntica a docs/backend/permisos.md", () => {
-    const delBackend = leerMatriz(readFileSync(rutaPermisos, "utf8"));
+  // docs/backend/permisos.md ya existe en main: la prueba siempre corre (nunca se omite).
+  it("es idéntica a docs/backend/permisos.md", () => {
+    const texto = readFileSync(new URL("../../docs/backend/permisos.md", import.meta.url), "utf8");
+    const delBackend = leerMatriz(texto);
+    expect(Object.keys(delBackend)).toHaveLength(31);
+    // Ninguna fila quedó pisada con una lista vacía por la tabla de notas.
+    expect(Object.entries(delBackend).filter(([, roles]) => roles.length === 0)).toEqual([]);
     expect(MATRIZ_DE_PERMISOS).toEqual(delBackend);
+  });
+
+  it("leerMatriz corta en «## Notas» y lee todo si no existe", () => {
+    const tabla = "| `ordenes:ver` | ✔ | ✔ | ✔ | ✔ |\n| `bitacora:ver` | | | | ✔ |";
+    const notas = "\n## Notas de la matriz (7.2)\n\n| `ordenes:ver` | El cliente solo ve las suyas |";
+    const esperado = { "ordenes:ver": ["cliente", "recepcionista", "tecnico", "administrador"], "bitacora:ver": ["administrador"] };
+    expect(leerMatriz(tabla + notas)).toEqual(esperado);
+    // Sin «## Notas» no se pierde nada (indexOf -1 habría cortado el último carácter).
+    expect(leerMatriz(tabla)).toEqual(esperado);
   });
 
   it("el administrador tiene todo menos aprobar y calificar", () => {

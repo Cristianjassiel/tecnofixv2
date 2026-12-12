@@ -16,6 +16,21 @@ import {
 } from "../utilidades.js";
 import { conflicto, noEncontrado } from "./contexto.js";
 
+/** Mensajes de backend/apps/clientes/services.py y serializers.py. */
+export const MENSAJES_CLIENTES = Object.freeze({
+  correoRepetido: "Ya existe un cliente con ese correo.",
+  serieRepetida: "Este cliente ya tiene un equipo con ese número de serie.",
+  clienteInexistente: "Selecciona un cliente registrado.",
+  clienteConEquipos:
+    "No se puede eliminar el cliente porque tiene equipos registrados. Elimina primero sus equipos.",
+  clienteConCuenta:
+    "No se puede eliminar el cliente porque tiene una cuenta activa del portal. Desactiva primero su cuenta del portal.",
+  equipoConOrdenesCambiaCliente:
+    "No se puede cambiar el cliente de este equipo porque tiene órdenes registradas. Para el otro cliente, da de alta un equipo nuevo.",
+  equipoConOrdenes:
+    "No se puede eliminar el equipo porque tiene órdenes registradas. Su historial se conserva.",
+});
+
 /** @param {ReturnType<import("./contexto.js").crearContexto>} ctx */
 export function crearClientesSimulados(ctx) {
   const buscarCliente = (id) => {
@@ -34,27 +49,35 @@ export function crearClientesSimulados(ctx) {
     const repetido = ctx.datos.clientes.some(
       (c) => c.id !== idPropio && c.correo && c.correo.toLowerCase() === correo.toLowerCase(),
     );
-    if (repetido) throw errorDeValidacion({ correo: "Ya existe un cliente con este correo." });
+    if (repetido) throw errorDeValidacion({ correo: MENSAJES_CLIENTES.correoRepetido });
   }
 
-  function revisarEquipo(datos, idPropio) {
+  /** El cliente del equipo existe (PrimaryKeyRelatedField del serializer). */
+  function revisarClienteDelEquipo(datos) {
     if (datos.cliente !== undefined && !ctx.datos.clientes.some((c) => c.id === datos.cliente)) {
-      throw errorDeValidacion({ cliente: "Elige un cliente que exista." });
+      throw errorDeValidacion({ cliente: MENSAJES_CLIENTES.clienteInexistente });
     }
-    if (datos.numeroSerie !== undefined) {
-      const repetido = ctx.datos.equipos.some(
-        (e) => e.id !== idPropio && e.numeroSerie.toUpperCase() === datos.numeroSerie.toUpperCase(),
-      );
-      if (repetido) {
-        throw errorDeValidacion({ numeroSerie: "Ya existe un equipo con este número de serie." });
-      }
-    }
+  }
+
+  /**
+   * El número de serie es único por cliente, no en todo el taller (documento
+   * del frontend 6.5, contratos.md 5.2): la misma serie con otro cliente se permite.
+   */
+  function revisarSerieLibre(numeroSerie, clienteId, idPropio) {
+    const repetido = ctx.datos.equipos.some(
+      (e) =>
+        e.id !== idPropio &&
+        e.clienteId === clienteId &&
+        e.numeroSerie.toUpperCase() === numeroSerie.toUpperCase(),
+    );
+    if (repetido) throw errorDeValidacion({ numeroSerie: MENSAJES_CLIENTES.serieRepetida });
   }
 
   function ordenesDeEquipos(idsDeEquipos, paginacion) {
     const items = ctx.datos.ordenes
       .filter((orden) => idsDeEquipos.includes(orden.equipoId))
-      .sort((a, b) => Date.parse(b.fechaRecepcion) - Date.parse(a.fechaRecepcion));
+      // -fecha_recepcion, -folio (selectors.py de clientes).
+      .sort((a, b) => Date.parse(b.fechaRecepcion) - Date.parse(a.fechaRecepcion) || b.folio - a.folio);
     const pagina = paginar(items, paginacion);
     return { ...pagina, items: pagina.items.map((orden) => aOrdenCorta(ctx.datos, orden)) };
   }
@@ -110,8 +133,11 @@ export function crearClientesSimulados(ctx) {
         ctx.exigir("clientes:eliminar");
         const cliente = buscarCliente(id);
         if (ctx.datos.equipos.some((e) => e.clienteId === cliente.id)) {
-          throw conflicto("El cliente tiene equipos registrados. Elimina primero sus equipos.");
+          throw conflicto(MENSAJES_CLIENTES.clienteConEquipos);
         }
+        // Solo una cuenta activa del portal lo impide (técnico 10 y sección 21).
+        const cuenta = ctx.datos.usuarios.find((u) => u.id === cliente.usuarioId);
+        if (cuenta?.activo) throw conflicto(MENSAJES_CLIENTES.clienteConCuenta);
         ctx.datos.clientes = ctx.datos.clientes.filter((c) => c.id !== cliente.id);
         ctx.guardar();
         return null;
@@ -134,7 +160,13 @@ export function crearClientesSimulados(ctx) {
           .filter((e) => (q ? coincide(q, [e.marca, e.modelo, e.numeroSerie]) : true))
           .filter((e) => (clienteId ? e.clienteId === clienteId : true))
           .filter((e) => (tipo ? e.tipo === tipo : true));
-        const ordenados = ordenar(filtrados, filtros.orden, { marca: (e) => e.marca }, "marca");
+        // Sin «orden», como equipos_visibles: marca, modelo e id. Con «orden», el
+        // campo pedido y el desempate por id.
+        const ordenados = filtros.orden
+          ? ordenar(filtrados, filtros.orden, { marca: (e) => e.marca }, "marca")
+          : ordenar(filtrados, undefined, { modelo: (e) => e.modelo }, "modelo").sort((a, b) =>
+              a.marca.localeCompare(b.marca, "es", { sensitivity: "base" }),
+            );
         const pagina = paginar(ordenados, filtros);
         return { ...pagina, items: pagina.items.map((e) => aEquipo(ctx.datos, e)) };
       },
@@ -145,7 +177,8 @@ export function crearClientesSimulados(ctx) {
       crear(cuerpo) {
         ctx.exigir("equipos:crear");
         const datos = ctx.validar(FORMULARIO_EQUIPO, cuerpo);
-        revisarEquipo(datos, null);
+        revisarClienteDelEquipo(datos);
+        revisarSerieLibre(datos.numeroSerie, datos.cliente, null);
         const equipo = {
           id: ctx.siguienteId("equipo"),
           clienteId: datos.cliente,
@@ -163,7 +196,16 @@ export function crearClientesSimulados(ctx) {
         ctx.exigir("equipos:editar");
         const equipo = buscarEquipo(id);
         const datos = ctx.validar(FORMULARIO_EQUIPO, cuerpo, { modo: "editar", parcial: true });
-        revisarEquipo(datos, equipo.id);
+        revisarClienteDelEquipo(datos);
+        // Un equipo con órdenes no cambia de cliente; mandar el mismo no es un cambio.
+        const cambiaCliente = datos.cliente !== undefined && datos.cliente !== equipo.clienteId;
+        if (cambiaCliente && ctx.datos.ordenes.some((o) => o.equipoId === equipo.id)) {
+          throw conflicto(MENSAJES_CLIENTES.equipoConOrdenesCambiaCliente);
+        }
+        // La serie se revisa contra el cliente con el que queda el equipo.
+        if (datos.numeroSerie !== undefined || datos.cliente !== undefined) {
+          revisarSerieLibre(datos.numeroSerie ?? equipo.numeroSerie, datos.cliente ?? equipo.clienteId, equipo.id);
+        }
         const { cliente, ...resto } = datos;
         Object.assign(equipo, resto);
         if (cliente !== undefined) equipo.clienteId = cliente;
@@ -174,7 +216,7 @@ export function crearClientesSimulados(ctx) {
         ctx.exigir("equipos:eliminar");
         const equipo = buscarEquipo(id);
         if (ctx.datos.ordenes.some((o) => o.equipoId === equipo.id)) {
-          throw conflicto("El equipo tiene órdenes registradas y no se puede eliminar.");
+          throw conflicto(MENSAJES_CLIENTES.equipoConOrdenes);
         }
         ctx.datos.equipos = ctx.datos.equipos.filter((e) => e.id !== equipo.id);
         ctx.guardar();

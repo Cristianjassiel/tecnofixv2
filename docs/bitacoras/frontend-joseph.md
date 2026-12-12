@@ -72,3 +72,43 @@ Ninguno por ahora.
   - Filtros que faltan en el contrato (A14) y pruebas del frontend en la revisión automática (B19).
 - Avisar a Bryan (lo hace Cristian): las reglas de A3, el tamaño en bytes y que una garantía cotizada lleva cargo 0. Las implementa back-flujo-ordenes y el simulado del frontend ya las sigue.
 - Avisar a Daniel (Joseph): las decisiones del frontend aceptadas por Joseph y la excepción de `sessionStorage`, que su Integrador API debe dejar desactivada con la API real.
+
+## Sesión del 12 de diciembre de 2026
+
+**Paso:** 2 del frontend, vuelta corta de ajuste pedida por Cristian (no es un paso nuevo; no se relanza diseño UI ni se rehace lo aceptado). **Estado:** cerrada por el orquestador; espera la revisión de Joseph, su commit y la fusión en main por Cristian.
+
+### Puerta
+No se abre paso nuevo. El paso 2 ya se ejecutó y fue aceptado el 9 de diciembre; está subido en `frontend-joseph`, que ya trajo main (c6e4310: documento técnico 1.4.6, documento del frontend 1.3.1, backend aprobado por QA en los pasos 0 a 4, `openapi.yaml`, `contratos.md` y `permisos.md`). La vuelta corrige el trabajo del propio paso 2, así que no adelanta trabajo de otro paso.
+
+### Estado del entorno al empezar
+- Rama `frontend-joseph`. Un cambio local sin commit en `frontend/pruebas/permisos.test.js` (no lo hizo el orquestador): ya corta `permisos.md` antes de «## Notas». Con ese cambio, `npm test` da 230 pruebas en verde y 0 omitidas. Esa es la cifra mínima de la vuelta.
+
+### Encargo
+front-arquitecto, una vuelta: (1) revisar los datos simulados contra `seed_demo.py`, `contratos.md`, `openapi.yaml` y el documento técnico 1.4.6, y corregir las 5 diferencias que encontró Cristian (Joseph conoce 3: serie única por cliente, 6.5; `variacion` null en ocho indicadores, 8.1; 401 de la cuenta sin rol y de `me/`, sección 9); (2) dejar correcta `leerMatriz` en `pruebas/permisos.test.js` (archivo del arquitecto), leyendo solo hasta antes de «## Notas». Decidió **Joseph** (por pedido de Cristian).
+
+### Dudas y decisiones
+| Duda | Respuesta | Decidió |
+| --- | --- | --- |
+| La sección 11 del documento del frontend 1.3.1 contradice la decisión A3 del 9 de diciembre (incisos a y d) | **Reemplaza a la A3 del 9 de diciembre** la decisión del 11 de diciembre (documento técnico 1.4.6, tabla 9.1 y sección 20; documento del frontend 1.3.1, sección 11), porque así lo implementó el backend en el paso 3: el administrador solo puede iniciar el diagnóstico; cotizar, terminar y marcar sin reparación piden ser el técnico asignado, y el administrador no puede aunque tenga el permiso. No hay límite de órdenes de garantía por orden original. La referencia es `acciones_permitidas()` de `backend/apps/ordenes/flujo.py`: los simulados deben dar las mismas acciones por estado y por rol, con una prueba para todos los roles y estados con las 13 cuentas | **Cristian** (lo transmitió Joseph el 12 de diciembre) |
+| **Abierta (arquitecto):** búsqueda `q` que distingue acentos. El backend no encuentra «María» con `q=maria`; el simulado ya lo copia | ¿Es lo esperado o se corrige en el backend? Si cambia, el simulado y su prueba se ajustan | Pendiente: **Cristian** (con Bryan) |
+| **Abierta (arquitecto):** contador de la IP tras un acceso correcto (QA-20). El código del backend lo reinicia; el documento técnico 1.4.6 dice que no | El simulado sigue el documento (manda el documento, AGENTS.md). Es un defecto del backend, de otra área | Pendiente: **Cristian** |
+| **Abierta (arquitecto):** orden del historial de una orden | No está en los documentos; el simulado sigue el código (más reciente primero). Conviene fijarlo en el documento | Pendiente: **Cristian** |
+| **Abierta (arquitecto):** errores por campo del equipo | El backend devuelve juntos los de formato y el de «cliente inexistente»; el simulado da primero los de formato. Diferencia menor, sin cambiar | Pendiente: **Cristian** |
+| **Abierta (arquitecto):** mensaje del formato de descarga | `descargarReporte` (pieza publicada) valida antes y dice «Elige Excel o PDF.»; la API dice «Elige json, xlsx o pdf.». No se tocó por ser publicada | Pendiente: **Cristian** |
+| **Abierta (arquitecto):** filtro `activo` con `1` y `0` (QA-15) | No se sabe si debe aceptarlos; sin cambiar | Pendiente: **Cristian** |
+| **Abierta (arquitecto):** 400 por especialidad o cliente con un rol que no los admite | El simulado ya lo da; el formulario los vacía antes de mandar, así que solo sale con una petición a mano. ¿Basta? | Pendiente: **Cristian** |
+
+### Defectos
+- Enviado a otra área (plataforma o funcionalidades del backend): QA-20, el código reinicia el contador de la IP tras un acceso correcto y el documento técnico 1.4.6 dice que no. Lo avisa Joseph a Cristian.
+
+### Pendientes
+- **Joseph:** revisar la vuelta (los 16 archivos cambiados de `frontend/`, los dos archivos de prueba nuevos y esta bitácora), hacer el commit en `frontend-joseph`, subir la rama y avisar a Cristian para fusionarla en main.
+- **Joseph → Cristian:** las 7 dudas abiertas de arriba y el defecto QA-20.
+- **Joseph → Daniel:** el control nuevo `abrirSesionDelPanel()` de los simulados, la regla del 11 de diciembre (sus pantallas no deben ofrecer cotizar, terminar ni sin reparación al administrador; salen de las acciones de la API) y que el quinto fallo del login ya responde 429.
+
+**Estado de la sesión:** vuelta cerrada por el orquestador; espera la revisión y el commit de Joseph.
+
+### Agentes lanzados
+| Agente | Tarea | Resultado | Revisión del orquestador |
+| --- | --- | --- | --- |
+| front-arquitecto | Vuelta 4 (ajuste): datos simulados contra el backend y `leerMatriz`. Se le señaló además que la sección 11 del documento del frontend 1.3.1 contradice parte de la decisión A3 del 9 de diciembre (administrador solo inicia el diagnóstico; cotizar, terminar y sin reparación piden técnico asignado; sin límite de garantías) y que mandan los documentos vigentes. Ampliación enviada durante la vuelta: aplicar la decisión de Cristian que reemplaza la A3 y agregar una prueba que compare las acciones simuladas con `acciones_permitidas()` de `flujo.py` para todos los roles y estados, con las 13 cuentas, sin quitar ninguna de las 230 | Entregó 13 grupos de correcciones, todas dentro de `frontend/`: (1) acciones de la orden con la regla del 11 de diciembre y el orden de revisiones de la API [Cristian 4]; (2) mensajes de órdenes del backend y 400 si `hasta` < `desde`; (3) historial del más reciente al más antiguo; (4) bloqueo: 429 en el quinto fallo con `reintentarEn: 900`, contador compartido de correo y usuario, bloqueo por IP a los 20 fallos [Cristian 5, según el agente]; (5) recuperación con el mensaje y el orden del backend; (6) cuenta sin rol: 401 `CREDENCIALES_INVALIDAS` en el login, `me/` 401 sin cerrar la sesión, control nuevo `abrirSesionDelPanel()` [Cristian 3]; (7) serie única por cliente, 409 al borrar un cliente con portal activo y al cambiar de cliente un equipo con órdenes [Cristian 1]; (8) usuarios: 409 al cambiarse el propio rol, 400 por especialidad o cliente con rol que no los admite; (9) registros del catálogo; (10) `variacion` null en los ocho indicadores, series y reportes como el backend [Cristian 2]; (11) búsqueda que distingue acentos, empates por id; (12) `Indicador.valor` admite null; (13) `leerMatriz` corta en «## Notas» (o lee todo si no existe) y la prueba ya no es condicional. Pruebas nuevas: `acciones-por-rol.test.js` (13 cuentas × 44 órdenes = 572 casos contra una copia de `acciones_permitidas()`) y `ajustes-backend.test.js` (21). Cambió pruebas que codificaban reglas viejas: A3 en `flujo.test.js`, el quinto fallo (ahora 429), el historial y la búsqueda «maria lopez» (ahora 0). Reporta 261 pruebas aprobadas, 0 omitidas, y el build sin errores | **Aceptada.** Comprobé por mi cuenta, con Node 26: `npm run build` sin errores; `npm test` con 16 archivos y **261 de 261, 0 omitidas** (antes 230); no queda ningún `skip`, `todo`, `only`, `runIf` ni `skipIf`. Ningún archivo de prueba existente perdió casos (acceso 16→19, flujo 10→12, listados 17→17, permisos 4→5). Todos los cambios están en `frontend/` (además de esta bitácora); sin dependencias nuevas. Comparé la copia de la prueba con `flujo.py`: `CONDICION_DE_TRANSICION` y `cumple_condicion` coinciden línea por línea (solo el técnico asignado en diagnóstico→revisión, arreglando→terminado y diagnóstico→rechazado; técnico asignado o administrador solo en recibido→diagnóstico). `leerMatriz` exige 31 permisos y que ninguno quede vacío. El control `abrirSesionDelPanel()` solo agrega a lo publicado; no cambia nada existente |

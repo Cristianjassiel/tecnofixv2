@@ -44,7 +44,9 @@
  * @property {number} id
  * @property {string} nombre  Nombre completo.
  * @property {string} correo
- * @property {"cliente"|"recepcionista"|"tecnico"|"administrador"} rol
+ * @property {"cliente"|"recepcionista"|"tecnico"|"administrador"} rol  Nunca null: una
+ *   cuenta sin exactamente un rol no entra por la API (401 CREDENCIALES_INVALIDAS) y
+ *   GET /api/auth/me/ con una sesión así responde 401 SESION_EXPIRADA (técnico 8.2).
  */
 
 /**
@@ -81,7 +83,7 @@
  * @property {"celular"|"laptop"|"tablet"} tipo
  * @property {string} marca
  * @property {string} modelo
- * @property {string} numeroSerie  En mayúsculas.
+ * @property {string} numeroSerie  En mayúsculas. Único por cliente (no en todo el taller).
  * @property {string} [color]      "" si no tiene.
  * @property {number} numeroOrdenes
  */
@@ -235,9 +237,12 @@
  * @typedef {Object} Indicador  Esquema Indicador.
  * @property {string} id
  * @property {string} etiqueta
- * @property {number} valor
+ * @property {number|null} valor  null: promedio sin datos en el periodo («Sin datos»); 0 es un dato real.
  * @property {"ordenes"|"mxn"|"dias"|"estrellas"} unidad
- * @property {number|null} variacion  0.12 = +12 %.
+ * @property {number|null} variacion  0.12 = +12 %. Siempre null en los ocho
+ *   indicadores de existencias (documento del frontend 8.1): ordenesAbiertas,
+ *   cotizacionesPendientes, listasParaEntregar, fechaVencida, misAbiertas,
+ *   misUrgentes, porDiagnosticar y enReparacion.
  */
 
 /**

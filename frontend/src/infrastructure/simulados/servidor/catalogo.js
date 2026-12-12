@@ -32,15 +32,25 @@ export function crearCatalogoSimulado(ctx) {
     return servicio;
   }
 
+  /** Bitácora de un cambio de activo, con el detalle de services.py de catálogo. */
+  function auditarCambioDeActivo(servicio, activoAntes, usuario) {
+    ctx.auditar(
+      servicio.activo ? "servicio_activado" : "servicio_desactivado",
+      usuario,
+      ["catalogo.servicio", String(servicio.id)],
+      { nombre: servicio.nombre, antes: { activo: activoAntes }, despues: { activo: servicio.activo } },
+    );
+  }
+
+  /** Activa o desactiva. Si ya estaba así, no cambia nada ni deja registro (cambiar_activo). */
   function cambiarActivo(id, activo) {
     const usuario = ctx.exigir("catalogo:editar");
     const servicio = buscarServicio(usuario, id);
-    servicio.activo = activo;
-    ctx.auditar(activo ? "servicio_activado" : "servicio_desactivado", usuario, [
-      "catalogo.servicio",
-      String(servicio.id),
-    ]);
-    ctx.guardar();
+    if (servicio.activo !== activo) {
+      servicio.activo = activo;
+      auditarCambioDeActivo(servicio, !activo, usuario);
+      ctx.guardar();
+    }
     return aServicio(servicio);
   }
 
@@ -65,6 +75,7 @@ export function crearCatalogoSimulado(ctx) {
             precioManoObra: (s) => s.precioManoObra,
           },
           "nombre",
+          [(s) => s.nombre], // desempate por nombre e id (OrdenConDesempate)
         );
         const pagina = paginar(ordenados, filtros);
         return { ...pagina, items: pagina.items.map(aServicio) };
@@ -104,11 +115,9 @@ export function crearCatalogoSimulado(ctx) {
         };
         const objeto = ["catalogo.servicio", String(servicio.id)];
         if (JSON.stringify(antes) !== JSON.stringify(despues)) {
-          ctx.auditar("precio_cambiado", usuario, objeto, { antes, despues });
+          ctx.auditar("precio_cambiado", usuario, objeto, { nombre: servicio.nombre, antes, despues });
         }
-        if (servicio.activo !== activoAntes) {
-          ctx.auditar(servicio.activo ? "servicio_activado" : "servicio_desactivado", usuario, objeto);
-        }
+        if (servicio.activo !== activoAntes) auditarCambioDeActivo(servicio, activoAntes, usuario);
         ctx.guardar();
         return aServicio(servicio);
       },
@@ -119,7 +128,8 @@ export function crearCatalogoSimulado(ctx) {
     accesorios: {
       listar() {
         ctx.exigir("catalogo:ver");
-        return ctx.datos.accesorios.map(aAccesorio);
+        // Por nombre e id, como selectors.accesorios().
+        return ordenar(ctx.datos.accesorios, undefined, { nombre: (a) => a.nombre }, "nombre").map(aAccesorio);
       },
     },
   };

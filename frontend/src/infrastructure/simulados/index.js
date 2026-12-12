@@ -126,6 +126,15 @@ function crearControles({ configuracion, obtenerServidor }) {
     crearEnlaceVencido(correo) {
       return obtenerServidor().controlesDeSesion.crearEnlaceVencido(correo);
     },
+    /**
+     * Abre la sesión de un superusuario sin rol, como una sesión abierta en el
+     * panel de administración (técnico 8.2): GET /api/auth/me/ responde 401 y
+     * los endpoints con permiso, 403. Devuelve el nombre de usuario («raiz»),
+     * cuya contraseña es la de demostración y que el login de la API rechaza.
+     */
+    abrirSesionDelPanel() {
+      return obtenerServidor().controlesDeSesion.abrirSesionDelPanel();
+    },
     /** Acceso de solo lectura para pruebas (copia de los datos simulados). */
     datos() {
       return clonar(obtenerServidor().estado.datos);

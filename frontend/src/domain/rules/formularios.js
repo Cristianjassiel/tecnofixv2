@@ -255,6 +255,10 @@ export const FORMULARIO_EQUIPO = formulario("equipo", "6.5", [
     normalizar: ["recortar", "mayusculas"],
     patron: PATRON_NUMERO_SERIE,
     mensajePatron: "Usa solo letras, dígitos y guiones.",
+    // Único por cliente, no en todo el taller (6.5): lo revisa el servidor y
+    // responde 400 en este campo si el cliente ya tiene un equipo con esa serie.
+    // La misma serie con otro cliente sí se permite.
+    unicoPor: "cliente",
     placeholder: "R58T90ABCDE",
     ayuda: "Viene en la etiqueta del equipo o en Ajustes › Acerca del teléfono.",
   },
