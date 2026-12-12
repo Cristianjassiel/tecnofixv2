@@ -440,3 +440,88 @@ No se lanzó ningún agente y no se modificó ningún archivo fuera de esta bit�
 3. Cristian hace el commit de plataforma con la suite de QA y lo fusiona.
 
 Sesión cerrada sin lanzar agentes y sin subir nada.
+
+## Segunda sesión del 11 de diciembre de 2026
+
+**Paso:** 4, vuelta de correcciones, antes de la segunda vuelta de QA. **Estado:** abierto.
+
+### Puerta
+Abierta: el paso 3 está en main (e2e245f). Las correcciones de Bryan ya están subidas en `origin/backend-funcionalidades` (a612395), pero todavía no en main ni en esta rama.
+
+### Decisiones de Cristian que todavía no están en el documento 1.4.5 y mandan sobre él
+| Asunto | Decisión de **Cristian** | Quién lo hace |
+| --- | --- | --- |
+| Número de serie de un equipo | Único **por cliente** (`cliente`, `numero_serie`), no en todo el taller. Un aparato vendido se da de alta otra vez con su dueño nuevo, sin ver las órdenes del anterior | back-base-datos (restricción) |
+| Cuenta que no tiene exactamente un rol | 401 en el inicio de sesión de la API; `/api/auth/me/` responde 401 `SESION_EXPIRADA` si la sesión no tiene rol. El panel sigue aceptando superusuarios sin rol. Resuelve la duda F | back-autenticacion (Bryan) |
+| `variacion` del dashboard | `null` en todo indicador que cuenta existencias del momento, también `misAbiertas` | back-reportes (Bryan) |
+| Conectar `panel.py` en `admin.py` (QA-03) | Todavía no: está en la rama de Bryan. Va en la siguiente sesión | back-base-datos |
+
+### Línea base antes de lanzar
+En ea37c21 con la suite de QA, contra PostgreSQL y con la configuración de pruebas: 708 pruebas; fallan las mismas 9 de la sesión anterior (15 fallos con subcasos), todas del área de Bryan. ruff limpio y sin migraciones pendientes.
+
+### Hallazgos del orquestador antes de lanzar
+- **Para Bryan (back-crud, grupo clientes):** `_revisar_serie_libre` en `clientes/services.py` busca la serie en todo el taller, también en a612395. Mientras no cambie, la API sigue rechazando la misma serie con otro cliente, aunque la base ya lo permita.
+- DRF agrega un validador propio a los serializers cuando una restricción única tiene varios campos: puede cambiar la respuesta de la API o el contrato. Se le avisa a back-base-datos.
+- Los dos `TransactionTestCase` de back-base-datos ya tienen `serialized_rollback = True`. Los que no lo tienen son dos de QA: `tests/test_bloqueo_y_limites.py` y `tests/test_simultaneas.py`.
+
+### Agentes lanzados
+back-base-datos y back-arquitecto, en paralelo. Resultados más abajo.
+
+| Agente | Tarea | Resultado | Revisión del orquestador |
+| --- | --- | --- | --- |
+| back-arquitecto | Actualizar `contratos.md` | Recoge los seis puntos: 400 de los cuatro listados con su causa, 409 del propio rol, regla del 405, los 409 de la sección 10, número de serie por cliente y 401 de las cuentas sin rol. El encabezado cita la 1.4.5 y las dos decisiones posteriores. Probó con peticiones reales el 400 y el 405; el resto lo comparó con el código y el contrato | **Aceptada.** Leí el diff completo: solo tocó `contratos.md` y cumple las decisiones |
+
+### Dudas de back-arquitecto (pendientes de **Cristian**)
+| Duda | Nota |
+| --- | --- |
+| Código del 401 en el inicio de sesión de una cuenta sin rol | La tabla 5.4 solo tiene `CREDENCIALES_INVALIDAS` y `SESION_EXPIRADA`. `contratos.md` dice solo «401». Recomendación del orquestador: `CREDENCIALES_INVALIDAS`, el único que 8.2 prevé para esa ruta |
+| Qué responde el resto de la API a una sesión sin rol (un superusuario que entró por el panel) | Hoy, 403 en los endpoints con permiso |
+| `?activo=x` en servicios y usuarios se ignora y responde 200, aunque el contrato dice que un filtro no válido da 400 | Si debe ser 400, lo corrige Bryan |
+| `contratos.md` 5.5 no dice que `valor` admite `null` ni cuándo `variacion` es `null` | No estaba en el encargo; el agente espera autorización |
+
+Avisos de back-arquitecto:
+- **Bryan:** al corregir `_revisar_serie_libre`, revisar también la edición que solo cambia el `cliente`; el texto de ayuda de `numeroSerie` en `clientes/serializers.py` dice «Único» y sale en el contrato.
+- **Cristian, para el documento técnico:** 6.1, 8.2 y la sección 10 no recogen las decisiones nuevas; la tabla de equipos del documento del frontend dice «Único».
+- Al fusionar las dos ramas hay que regenerar `openapi.yaml`.
+
+### Respuestas de Cristian a las dudas de back-arquitecto
+| Duda | Decisión de **Cristian** |
+| --- | --- |
+| Código del 401 de una cuenta sin rol | `CREDENCIALES_INVALIDAS`, con el mismo mensaje de siempre |
+| Sesión sin rol en el resto de la API | 403 `SIN_PERMISO`. Se queda así |
+| Filtro `activo` no válido (servicios y usuarios) | Debe dar 400, como dice el contrato. **Defecto bajo para Bryan**; no bloquea esta vuelta: se corrige después de la segunda vuelta de QA, con lo que QA encuentre |
+| `contratos.md` 5.5 | Autorizado: `valor` admite `null`; `variacion` es `null` en `ordenesAbiertas`, `cotizacionesPendientes`, `listasParaEntregar`, `fechaVencida`, `misAbiertas`, `misUrgentes`, `porDiagnosticar` y `enReparacion` |
+
+Aviso de Bryan, transmitido por Cristian: `test_el_numero_de_serie_es_unico` supone una serie global y debe probar la serie por cliente. Ya estaba en el encargo de back-base-datos; se revisa en su entrega.
+
+Se devuelve `contratos.md` a back-arquitecto para que recoja las cuatro respuestas.
+
+**Segunda vuelta de back-arquitecto:** `contratos.md` recoge las cuatro respuestas. Comprobó con peticiones reales que nueve endpoints con permiso dan 403 a una sesión sin rol, y que los ocho indicadores existen con ese nombre. Solo `misAbiertas` calcula todavía `variacion` (Bryan). El orquestador leyó los cambios: **aceptada**.
+
+Duda nueva, pendiente de **Cristian**: `POST /api/auth/logout/` con una sesión sin rol responde 204 y la cierra, no 403. Recomendación: dejarlo así, para que esa sesión se pueda cerrar.
+
+Aviso para el documento técnico (Cristian): el ejemplo de 11.1 pone `variacion: 0.12` en `ordenesAbiertas`, que siempre es `null`.
+
+| Agente | Tarea | Resultado | Revisión del orquestador |
+| --- | --- | --- | --- |
+| back-base-datos | Serie por cliente, contraseña en el panel, fábrica de usuarios y `serialized_rollback` | Migración `0002_serie_unica_por_cliente` con el mensaje pedido, declarada con expresiones para que DRF no altere la API. El panel muestra el mensaje junto al campo, también en los equipos en línea, en vez de un 500. `test_el_numero_de_serie_es_unico` pasó a probar la serie por cliente. La ruta de contraseña del panel ya respondía 403; agregó el GET a la cuenta propia. La fábrica genera usuarios que no se parecen a las contraseñas de las pruebas con ningún contador. `serialized_rollback` ya estaba en sus dos clases. 11 pruebas nuevas | **Aceptada.** Leí el diff completo: está en su espacio, cumple las decisiones y no conectó `panel.py` |
+
+### Comprobación final del orquestador
+Con los cambios de los dos agentes juntos, contra PostgreSQL y con la configuración de pruebas: **719 pruebas; fallan las mismas 9 de la línea base** (15 fallos con subcasos), todas del área de Bryan. ruff limpio (159 archivos), `check` en dev y test, `makemigrations --check` sin cambios y contrato idéntico, sin advertencias. No repetí la migración hacia atrás, SQLite, `seed_demo` ni `preparar_demo`: los comprobó el agente.
+
+### Avisos
+- **Bryan (back-crud, grupo clientes):** `_revisar_serie_libre` debe filtrar por el cliente que resulta de la edición, también si solo cambia `cliente`; usar el mensaje nuevo (`MENSAJE_SERIE_REPETIDA_DEL_CLIENTE` en `clientes/models.py`); y corregir el texto de ayuda de `numeroSerie`, que cambia el contrato.
+- **Bryan (back-autenticacion y back-reportes):** 401 `CREDENCIALES_INVALIDAS` en el inicio de sesión sin rol, 401 `SESION_EXPIRADA` en `me`, y `misAbiertas` con `variacion: null`.
+- **QA (segunda vuelta):** agregar `serialized_rollback = True` a sus dos `TransactionTestCase`; el filtro `activo` no válido que responde 200 es un defecto bajo ya conocido.
+- **Cristian:** correr `migrate` en la base de desarrollo. Regresar de 0002 a 0001 falla si dos clientes ya comparten una serie.
+
+### Dudas pendientes de **Cristian**
+- `logout` con una sesión sin rol: ¿se queda en 204? Recomendación: sí.
+- En el panel, una serie en minúsculas que no se repite se rechaza con un mensaje genérico en vez de pasar sola a mayúsculas. Ya ocurría antes. ¿Se corrige en la siguiente sesión, junto con la conexión de `panel.py`?
+
+### Cierre de la sesión
+Las correcciones pedidas a plataforma están hechas y revisadas. No se lanzó a QA. El paso 4 sigue abierto. Falta:
+1. Cristian revisa y hace los commits de esta sesión, sin la suite de QA (`backend/tests/` y `docs/qa/`), que por su decisión espera a las correcciones de Bryan.
+2. Bryan termina lo de los avisos y Cristian fusiona su rama.
+3. Con esa rama integrada, back-base-datos conecta `panel.py` en `admin.py` (QA-03) y se regenera el contrato.
+4. Segunda vuelta de back-qa-seguridad.
