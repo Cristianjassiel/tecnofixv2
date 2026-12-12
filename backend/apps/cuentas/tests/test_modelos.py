@@ -5,6 +5,7 @@ pasar por serializers."""
 import itertools
 from unittest import mock
 
+from django.contrib import admin
 from django.contrib.auth.models import AnonymousUser, Group
 from django.contrib.auth.password_validation import UserAttributeSimilarityValidator
 from django.db import IntegrityError, transaction
@@ -168,13 +169,56 @@ class PanelDeUsuariosTests(TestCase):
                 self.assertEqual(respuesta.status_code, 302)
                 self.assertIn("/django-admin/login/", respuesta["Location"])
 
-    def test_el_superusuario_entra_con_su_contrasena(self):
-        Usuario.objects.create_superuser("jefe", "jefe@example.com", "clave-larga-9")
+    def test_el_superusuario_sin_rol_entra_con_su_contrasena(self):
+        jefe = Usuario.objects.create_superuser(
+            "jefe", "jefe@example.com", "clave-larga-9"
+        )
+        self.assertIsNone(rol_de(jefe))
         respuesta = self.client.post(
             "/django-admin/login/?next=/django-admin/",
             {"username": "jefe", "password": "clave-larga-9"},
         )
         self.assertRedirects(respuesta, "/django-admin/")
+
+    def test_la_contrasena_propia_no_se_cambia_desde_el_panel(self):
+        """QA-03: ese cambio no dejaba rastro en la bitácora."""
+        jefe = Usuario.objects.create_superuser(
+            "jefe", "jefe@example.com", "clave-larga-9"
+        )
+        self.client.force_login(jefe)
+        datos = {
+            "old_password": "clave-larga-9",
+            "new_password1": "Otra.Clave-2026",
+            "new_password2": "Otra.Clave-2026",
+        }
+        for ruta in ("password_change/", "password_change/done/"):
+            with self.subTest(ruta=ruta):
+                ruta = f"/django-admin/{ruta}"
+                self.assertEqual(self.client.get(ruta).status_code, 404)
+                self.assertEqual(self.client.post(ruta, datos).status_code, 404)
+        jefe.refresh_from_db()
+        self.assertTrue(jefe.check_password("clave-larga-9"))
+
+    def test_ninguna_pagina_del_panel_se_rompe(self):
+        jefe = Usuario.objects.create_superuser("jefe", "jefe@example.com", "x")
+        self.client.force_login(jefe)
+        crear_orden()
+        self.assertEqual(self.client.get("/django-admin/").status_code, 200)
+        for modelo, panel in admin.site._registry.items():
+            opciones = modelo._meta
+            base = f"/django-admin/{opciones.app_label}/"
+            rutas = [base, f"{base}{opciones.model_name}/"]
+            objeto = modelo.objects.first()
+            if objeto is not None:
+                rutas += [
+                    f"{rutas[1]}{objeto.pk}/change/",
+                    f"{rutas[1]}{objeto.pk}/history/",
+                ]
+            if panel.has_add_permission(mock.Mock(user=jefe)):
+                rutas.append(f"{rutas[1]}add/")
+            for ruta in rutas:
+                with self.subTest(ruta=ruta):
+                    self.assertEqual(self.client.get(ruta).status_code, 200)
 
     def test_el_superusuario_ve_y_busca_usuarios(self):
         self.client.force_login(

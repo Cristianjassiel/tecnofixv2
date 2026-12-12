@@ -18,12 +18,17 @@ from apps.clientes.models import (
 
 
 class EquipoFormulario(forms.ModelForm):
-    """Avisa de una serie repetida del mismo cliente junto a su campo.
+    """Pasa la serie a mayúsculas y avisa junto a su campo si está repetida.
 
     Django no revisa por sí solo una restricción si uno de sus campos no se
     edita en el formulario: el cliente, en los equipos en línea y en un equipo
     con órdenes. Sin esto, la base lo rechazaría con un error 500.
     """
+
+    def clean_numero_serie(self):
+        # Antes de revisar el modelo: así la restricción de mayúsculas la acepta
+        # y el máximo se mide sobre lo que se guarda («ß» pasa a ser «SS»).
+        return self.cleaned_data["numero_serie"].upper()
 
     def clean(self):
         datos = super().clean()
@@ -34,7 +39,7 @@ class EquipoFormulario(forms.ModelForm):
             cliente = self.instance.cliente
         if serie and cliente is not None and cliente.pk is not None:
             repetidos = Equipo.objects.filter(
-                cliente=cliente, numero_serie=serie.upper()
+                cliente=cliente, numero_serie=serie
             ).exclude(pk=self.instance.pk)
             if repetidos.exists():
                 self.add_error("numero_serie", MENSAJE_SERIE_REPETIDA_DEL_CLIENTE)
@@ -52,9 +57,9 @@ class EquiposDelCliente(forms.BaseInlineFormSet):
             serie = datos.get("numero_serie")
             if not serie or datos.get(forms.formsets.DELETION_FIELD_NAME):
                 continue
-            if serie.upper() in vistas:
+            if serie in vistas:
                 formulario.add_error("numero_serie", MENSAJE_SERIE_REPETIDA_DEL_CLIENTE)
-            vistas.add(serie.upper())
+            vistas.add(serie)
 
 
 class EquipoEnLinea(admin.TabularInline):

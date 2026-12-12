@@ -14,6 +14,16 @@ from django.contrib.auth.models import Group
 
 from apps.core.admin import SoloLecturaAdmin
 from apps.cuentas.models import Usuario
+from apps.cuentas.panel import (
+    FormularioDeAccesoAlPanel,
+    cambio_de_contrasena_cerrado,
+)
+
+# QA-03: el panel inicia sesión con el bloqueo y la bitácora de la API, y la
+# contraseña propia no se cambia desde aquí.
+admin.site.login_form = FormularioDeAccesoAlPanel
+admin.site.password_change = cambio_de_contrasena_cerrado
+admin.site.password_change_done = cambio_de_contrasena_cerrado
 
 
 @admin.register(Usuario)

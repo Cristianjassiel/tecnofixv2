@@ -201,6 +201,18 @@ class PanelDeClientesTests(TestCase):
             },
         )
 
+    def enviar_equipo(self, ruta, cliente, serie):
+        return self.client.post(
+            f"/django-admin/clientes/equipo/{ruta}/",
+            {
+                "cliente": cliente.pk,
+                "tipo": "celular",
+                "marca": "Samsung",
+                "modelo": "Galaxy A54",
+                "numero_serie": serie,
+            },
+        )
+
     def test_la_cuenta_ligada_no_cambia_al_editar_un_cliente(self):
         cuenta = crear_usuario(Rol.CLIENTE)
         sin_cuenta, con_cuenta = crear_cliente(), crear_cliente(con_cuenta=True)
@@ -297,35 +309,66 @@ class PanelDeClientesTests(TestCase):
             ("add", "xyz-9"),
             (f"{otro.pk}/change", "XYZ-9"),
             (f"{con_ordenes.pk}/change", "XYZ-9"),
+            (f"{con_ordenes.pk}/change", "xyz-9"),
         ):
             with self.subTest(ruta=ruta, serie=serie):
-                respuesta = self.client.post(
-                    f"/django-admin/clientes/equipo/{ruta}/",
-                    {
-                        "cliente": dueno.pk,
-                        "tipo": "celular",
-                        "marca": "Samsung",
-                        "modelo": "Galaxy A54",
-                        "numero_serie": serie,
-                    },
-                )
-                self.assertSerieRepetida(respuesta)
+                self.assertSerieRepetida(self.enviar_equipo(ruta, dueno, serie))
         self.assertEqual(dueno.equipos.filter(numero_serie="XYZ-9").count(), 1)
 
     def test_el_formulario_de_equipo_permite_la_serie_con_otro_cliente(self):
         otro = crear_cliente()
-        respuesta = self.client.post(
-            "/django-admin/clientes/equipo/add/",
-            {
-                "cliente": otro.pk,
-                "tipo": "celular",
-                "marca": "Samsung",
-                "modelo": "Galaxy A54",
-                "numero_serie": "XYZ-9",
-            },
-        )
+        respuesta = self.enviar_equipo("add", otro, "XYZ-9")
         self.assertEqual(respuesta.status_code, 302)
         self.assertTrue(otro.equipos.filter(numero_serie="XYZ-9").exists())
+
+    def test_la_ficha_del_equipo_guarda_la_serie_en_mayusculas(self):
+        dueno = self.equipo.cliente
+        con_ordenes = crear_equipo(dueno, numero_serie="XYZ-11")
+        crear_orden(equipo=con_ordenes)
+        for ruta, serie in (
+            ("add", "nueva-1a"),
+            (f"{self.equipo.pk}/change", "editada-1a"),
+            # La misma serie, en minúsculas, no choca consigo misma.
+            (f"{self.equipo.pk}/change", "Editada-1a"),
+            (f"{con_ordenes.pk}/change", "con-orden-1a"),
+            # Justo en el máximo después de alargarse.
+            ("add", "a" * 58 + "ß"),
+        ):
+            with self.subTest(ruta=ruta, serie=serie):
+                respuesta = self.enviar_equipo(ruta, dueno, serie)
+                self.assertEqual(respuesta.status_code, 302)
+                self.assertTrue(dueno.equipos.filter(numero_serie=serie.upper()))
+        self.assertEqual(dueno.equipos.count(), 4)
+
+    def test_los_equipos_en_linea_guardan_la_serie_en_mayusculas(self):
+        dueno = self.equipo.cliente
+        respuesta = self.guardar_cliente(
+            dueno,
+            f"{dueno.pk}/change",
+            **self.filas((self.equipo, "editada-1a"), (None, "nueva-1a")),
+        )
+        self.assertEqual(respuesta.status_code, 302)
+        self.assertEqual(
+            list(dueno.equipos.order_by("pk").values_list("numero_serie", flat=True)),
+            ["EDITADA-1A", "NUEVA-1A"],
+        )
+
+    def test_una_serie_que_se_alarga_de_mas_avisa_junto_a_su_campo(self):
+        """«ß» pasa a «SS»: 60 caracteres escritos serían 61 guardados."""
+        dueno = self.equipo.cliente
+        serie = "a" * 59 + "ß"
+        ficha = self.enviar_equipo("add", dueno, serie)
+        self.assertEqual(ficha.status_code, 200)
+        errores = [ficha.context["adminform"].form.errors]
+        en_linea = self.guardar_cliente(
+            dueno, f"{dueno.pk}/change", **self.filas((None, serie))
+        )
+        self.assertEqual(en_linea.status_code, 200)
+        errores += en_linea.context["inline_admin_formsets"][0].formset.errors
+        for error in errores:
+            self.assertEqual(list(error), ["numero_serie"])
+            self.assertIn("60", error["numero_serie"][0])
+        self.assertEqual(dueno.equipos.get(), self.equipo)
 
     def test_un_cambio_al_cliente_que_ya_tiene_la_serie_avisa(self):
         otro = crear_equipo(numero_serie="XYZ-9").cliente
@@ -342,6 +385,10 @@ class PanelDeClientesTests(TestCase):
             ],
             "fila nueva sin mandar la existente": [(None, "xyz-9")],
             "dos filas nuevas iguales": [(None, "NUEVA-1"), (None, "NUEVA-1")],
+            "dos filas nuevas con distintas mayúsculas": [
+                (None, "nueva-1"),
+                (None, "Nueva-1"),
+            ],
             "edición a la serie de otra fila": [
                 (self.equipo, "XYZ-9"),
                 (segundo, "XYZ-9"),
