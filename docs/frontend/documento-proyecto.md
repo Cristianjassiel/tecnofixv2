@@ -2,9 +2,11 @@
 
 **Stack:** Vite + React + Tailwind v4 + React Router (definido por los agentes del profe)
 **Para quién:** los integrantes que van a escribir y ejecutar los agentes de OpenCode del frontend.
-**Versión del documento:** 1.3 — 11 de diciembre de 2026
-**Va junto con:** `docs/backend/documento-tecnico.md` (versión 1.4.5), que define la API.
+**Versión del documento:** 1.3.1 — 11 de diciembre de 2026
+**Va junto con:** `docs/backend/documento-tecnico.md` (versión 1.4.6), que define la API.
 **Ubicación en el repositorio:** `docs/frontend/documento-proyecto.md`.
+
+**Cambios en la 1.3.1:** ajustes por el cierre del paso 4 del backend (documento técnico 1.4.6). El número de serie es único por cliente, no en todo el taller (6.5); `variacion` es `null` en ocho indicadores, no en dos (8.1); una cuenta sin rol recibe el mismo 401 del inicio de sesión y `me/` puede responder 401 a una sesión abierta en el panel (9, integrador API).
 
 **Cambios en la 1.3:** la paleta queda decidida (opción A, «Azul técnico»); se agregan los datos del taller para el ticket (1.5); dependencias y versión de Node aprobadas; 13 cuentas de demostración en lugar de 7; los datos simulados reproducen también el acceso y las reglas del flujo que el backend ya implementó; `Indicador.valor` puede llegar `null` y `variacion` es `null` en dos indicadores; un método que una ruta no atiende responde 405; nuevos 409 al borrar un cliente, al cambiar el cliente de un equipo y cuando el administrador intenta cambiarse su propio rol; se corrige la frase de las fechas (5.3), la tabla 7.1 y la ubicación del archivo de endpoints; se documenta la excepción de `sessionStorage` en modo simulado.
 
@@ -421,7 +423,7 @@ El backend aplica además los validadores de Django (contraseña común, parecid
 | `tipo` | Tipo de equipo | opciones | sí | — | — | `celular`, `laptop`, `tablet` | — | — |
 | `marca` | Marca | texto | sí | 2 | 50 | — | `Samsung` | — |
 | `modelo` | Modelo | texto | sí | 1 | 80 | — | `Galaxy A54` | — |
-| `numeroSerie` | Número de serie o IMEI | texto | sí | 4 | 60 | Solo letras, dígitos y guiones. Normalizar: `mayusculas`. Único | `R58T90ABCDE` | Viene en la etiqueta del equipo o en Ajustes › Acerca del teléfono. |
+| `numeroSerie` | Número de serie o IMEI | texto | sí | 4 | 60 | Solo letras, dígitos y guiones. Normalizar: `mayusculas`. Único **por cliente**: el servidor responde 400 en este campo si el cliente ya tiene un equipo con esa serie. La misma serie con otro cliente sí se permite (un aparato vendido se registra con su dueño nuevo) | `R58T90ABCDE` | Viene en la etiqueta del equipo o en Ajustes › Acerca del teléfono. |
 | `color` | Color | texto | no | — | 30 | — | `Negro` | — |
 
 ### 6.6 Servicio del catálogo (C8)
@@ -667,7 +669,7 @@ Visualizaciones del administrador:
 Dos reglas de la API que el frontend debe respetar al pintar las tarjetas (documento del backend, 11.1):
 
 - **`valor` puede llegar `null`**: es un promedio o una razón sin datos en el periodo, como `tiempoPromedio` o `calificacionPromedio` cuando no hubo órdenes. No es `0`, que sí es un dato real. La tarjeta muestra «Sin datos», sin flecha ni variación.
-- **`variacion` es `null` siempre** en `ordenesAbiertas` y `cotizacionesPendientes`, porque cuentan existencias y no hechos de un periodo. La tarjeta no muestra flecha ni porcentaje.
+- **`variacion` es `null` siempre** en los ocho indicadores que cuentan existencias y no hechos de un periodo: `ordenesAbiertas`, `cotizacionesPendientes`, `listasParaEntregar`, `fechaVencida`, `misAbiertas`, `misUrgentes`, `porDiagnosticar` y `enReparacion`. La tarjeta no muestra flecha ni porcentaje. Solo llevan variación `ingresos`, `tiempoPromedio`, `calificacionPromedio`, `terminadasEnPeriodo`, `recibidasHoy` y `cobradoHoy` (estos dos comparan hoy contra ayer).
 
 ### 8.2 Reportes (D2)
 
@@ -738,7 +740,8 @@ Cambios que cada integrante aplica al archivo del agente antes de usarlo. El res
 
 **Integrador API** (`front-integrador-api.md`):
 - No hay CORS ni renovación de tokens: sesión por cookie en el mismo origen.
-- Un 401 en cualquier endpoint que no sea login → `SESION_EXPIRADA` → ir a `/login` conservando la ruta de regreso.
+- Un 401 en cualquier endpoint que no sea login → `SESION_EXPIRADA` → ir a `/login` conservando la ruta de regreso. Pasa también cuando un superusuario sin rol entró antes al panel de administración (comparten la cookie): `GET /api/auth/me/` responde 401 y el front lo trata igual, sin caso especial.
+- Una cuenta sin exactamente un rol que intenta entrar recibe el mismo 401 `CREDENCIALES_INVALIDAS` de una contraseña incorrecta: P1 muestra el mensaje de siempre. `rol` nunca llega `null` en la sesión.
 - Un 403 con mensaje de CSRF → pedir de nuevo `/api/auth/csrf/` y reintentar **una sola vez**.
 - Un **405** significa que la ruta no atiende ese método: es un error de programación del frontend, no del usuario. Se muestra el mensaje genérico de la API y se registra en la consola; no se reintenta.
 - Un **409** llega en casos nuevos además de la transición inválida: borrar un cliente con equipos o con cuenta activa del portal, cambiar el cliente de un equipo que ya tiene órdenes, y cuando el administrador intenta cambiarse su propio rol. En todos se muestra el mensaje de la API tal cual, porque explica qué hacer, y se vuelve a pedir el recurso.
