@@ -22,6 +22,12 @@ TIPOS = {
     "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     "pdf": "application/pdf",
 }
+ACCEPTS = (
+    TIPOS["pdf"],
+    TIPOS["xlsx"],
+    "text/html",
+    "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+)
 FORMULA = '=HYPERLINK("http://example.com","clic")'
 ETIQUETA = "<b>Luis</b>"
 
@@ -161,14 +167,57 @@ class ExportacionTests(APITestCase):
         self.assertEqual(respuesta.status_code, 401)
         self.assertEqual(respuesta["Content-Type"], "application/json")
 
-    def test_el_json_sigue_negociando_con_accept(self):
-        respuesta = self.client.get(
-            "/api/reportes/ingresos/", HTTP_ACCEPT="application/json"
-        )
-        self.assertEqual(respuesta.status_code, 200)
-        self.assertEqual(respuesta["Content-Type"], "application/json")
-        respuesta = self.client.get("/api/reportes/ingresos/", HTTP_ACCEPT=TIPOS["pdf"])
-        self.assertEqual(respuesta.status_code, 406)
+    def test_el_accept_no_cambia_el_json(self):
+        """QA-16: el JSON sale en JSON pida lo que pida ``Accept``, con y sin
+        ``?formato=json``, en los cuatro reportes."""
+        for reporte in REPORTES:
+            esperado = self.client.get(f"/api/reportes/{reporte}/").json()
+            for accept in ACCEPTS:
+                for parametros in ({}, {"formato": "json"}):
+                    with self.subTest(
+                        reporte=reporte, accept=accept, parametros=parametros
+                    ):
+                        respuesta = self.client.get(
+                            f"/api/reportes/{reporte}/", parametros, HTTP_ACCEPT=accept
+                        )
+                        self.assertEqual(respuesta.status_code, 200)
+                        self.assertEqual(respuesta["Content-Type"], "application/json")
+                        self.assertNotIn("Content-Disposition", respuesta)
+                        self.assertEqual(respuesta.json(), esperado)
+
+    def test_con_cualquier_accept_los_errores_del_json_salen_en_json(self):
+        for reporte in REPORTES:
+            for accept in ACCEPTS:
+                for parametros in ({}, {"formato": "json"}):
+                    with self.subTest(
+                        reporte=reporte, accept=accept, parametros=parametros
+                    ):
+                        respuesta = self.client.get(
+                            f"/api/reportes/{reporte}/",
+                            {**parametros, "desde": "2026-13-45"},
+                            HTTP_ACCEPT=accept,
+                        )
+                        self.assertEqual(respuesta.status_code, 400)
+                        self.assertEqual(respuesta["Content-Type"], "application/json")
+                        cuerpo = respuesta.json()
+                        self.assertEqual(cuerpo["codigo"], "VALIDACION")
+                        self.assertIn("mensaje", cuerpo)
+                        self.assertIn("desde", cuerpo["errores"])
+
+    def test_el_accept_no_cambia_el_archivo(self):
+        """Pedir el Excel con ``Accept`` de PDF o de HTML (y al revés) responde
+        el archivo que pide ``formato``."""
+        for reporte in REPORTES:
+            for formato, tipo in TIPOS.items():
+                for accept in ACCEPTS:
+                    with self.subTest(reporte=reporte, formato=formato, accept=accept):
+                        respuesta = self.client.get(
+                            f"/api/reportes/{reporte}/",
+                            {"formato": formato},
+                            HTTP_ACCEPT=accept,
+                        )
+                        self.assertEqual(respuesta.status_code, 200)
+                        self.assertEqual(respuesta["Content-Type"], tipo)
 
     def test_json_y_errores_no_dejan_evento(self):
         antes = RegistroAuditoria.objects.count()
