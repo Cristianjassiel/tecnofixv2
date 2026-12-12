@@ -79,9 +79,15 @@ def tecnico_valido(id_tecnico):
 @transaction.atomic
 def registrar_orden(usuario, datos):
     """Registra una orden nueva en ``recibido``. ``datos`` viene validado del
-    serializer (incluida la fecha estimada no anterior a hoy)."""
+    serializer (incluida la fecha estimada no anterior a hoy).
+
+    La fila del equipo queda bloqueada hasta el fin de la transacción, igual
+    que al editarlo o borrarlo en ``apps.clientes.services`` (QA-18): una
+    edición o un borrado simultáneos esperan a la orden y entonces la ven, y si
+    el equipo se borró antes, el alta responde como equipo inexistente. El
+    cliente de la orden es el del equipo ya bloqueado."""
     try:
-        equipo = Equipo.objects.get(pk=datos["equipo"])
+        equipo = Equipo.objects.select_for_update().get(pk=datos["equipo"])
     except Equipo.DoesNotExist:
         raise ValidationError({"equipo": "Elige un equipo registrado."}) from None
     tecnico = tecnico_valido(datos.get("tecnico"))
