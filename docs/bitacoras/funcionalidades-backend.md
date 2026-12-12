@@ -429,6 +429,20 @@ Numeración del grupo «Decide Cristian» del reporte final:
     - **Otras fallas:** ninguna.
   - Los cambios están dentro de `apps/{clientes,cuentas,reportes}/`, más `openapi.yaml`, `permisos.md` y esta bitácora. La rama estaba al día con `origin/backend-funcionalidades`: la vuelta anterior ya tenía commit.
   - **Vuelta corta cerrada**, lista para que Bryan revise y haga el commit.
+
+### Decisiones de Cristian sobre las dudas de autenticación (las transmitió Bryan)
+| Duda | Decisión | ¿El código ya lo cumple? |
+| --- | --- | --- |
+| ¿Se cierra la sesión sin rol cuando `me/` responde 401? | `me/` con una sesión sin rol responde 401 `SESION_EXPIRADA` y **no** cierra la sesión | Sí. `SesionConRol.has_permission` (`permisos.py`) solo lanza `NotAuthenticated`, que `core/errores.py` convierte en 401 `SESION_EXPIRADA`. No llama `logout()`, que solo usa `cerrar_sesion()`. No hubo que cambiar código |
+| ¿Qué responden los demás endpoints a una sesión sin rol? | 403 `SIN_PERMISO` | Sí. `TienePermiso` deja pasar la sesión autenticada, `puede()` devuelve `False` porque `rol_de()` es `None`, y DRF responde 403 `SIN_PERMISO` |
+| ¿Se rechaza un rol más otro grupo que no es de rol? | Se rechaza (6.1) | Sí. `rol_de()` (`models.py`) devuelve `None` si la cuenta no tiene exactamente un grupo, así que el login da 401 y `me/` da 401 |
+
+Revisé las tres por lectura del código, sin cambiarlo. Las pruebas de `test_cuentas_sin_rol.py` cubren el 401 de `me/`. No cubren de forma explícita que la sesión siga abierta, el 403 de otros endpoints ni el caso de un rol más otro grupo. Se puede pedir esa cobertura en una vuelta futura.
+
+### Pendiente para después de la segunda vuelta de QA (no se hace todavía)
+| Defecto | Esperado | Dueños | Estado |
+| --- | --- | --- | --- |
+| `?activo=x` (un valor no válido) en los listados de servicios y de usuarios responde 200 | 400 con el formato único, como dice el contrato | `back-crud` catálogo (servicios) y `back-autenticacion` (usuarios) | **Pendiente.** Se lanza después de la segunda vuelta de QA. Lo pidió Bryan |
 - **Aviso para plataforma (serie):** `apps/clientes/tests/test_modelos.py::test_el_numero_de_serie_es_unico` (de back-base-datos) supone una serie global, así que fallará cuando cambie la restricción. Mientras tanto, el mensaje «Este cliente ya tiene…» no es exacto si la serie la tiene otro cliente.
 
 ### Dudas nuevas
