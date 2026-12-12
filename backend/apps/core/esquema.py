@@ -8,6 +8,7 @@ from drf_spectacular.utils import OpenApiResponse
 from rest_framework import serializers
 
 from apps.core.errores import Codigo
+from apps.core.paginacion import PaginacionTecnoFix
 
 # Opciones que se repiten en varios campos del contrato. Tienen un solo nombre
 # de enumeración gracias a SPECTACULAR_SETTINGS["ENUM_NAME_OVERRIDES"], que
@@ -109,3 +110,33 @@ def errores_publicos(*codigos, **descripciones):
 def descripcion_con_permiso(permiso, texto=""):
     encabezado = f"**Permiso:** `{permiso}`."
     return f"{encabezado}\n\n{texto}" if texto else encabezado
+
+
+def declarar_404_de_los_listados(result, generator, request, public):
+    """Agrega al contrato el 404 de todo listado paginado que no lo declare.
+
+    Pedir una página que no existe responde 404 (5.3). Como la paginación es
+    común, se declara aquí y no en cada vista.
+    """
+    for metodos in result.get("paths", {}).values():
+        for definicion in metodos.values():
+            if not any(
+                parametro.get("in") == "query"
+                and parametro.get("name") == PaginacionTecnoFix.page_query_param
+                for parametro in definicion.get("parameters", ())
+            ):
+                continue
+            respuestas = definicion["responses"]
+            respuestas.setdefault(
+                "404",
+                {
+                    "description": "No existe la página pedida: `NO_ENCONTRADO`.",
+                    "content": {
+                        "application/json": {
+                            "schema": {"$ref": "#/components/schemas/Error"}
+                        }
+                    },
+                },
+            )
+            definicion["responses"] = dict(sorted(respuestas.items()))
+    return result

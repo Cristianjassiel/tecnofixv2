@@ -5,7 +5,7 @@ import itertools
 
 from apps.catalogo.models import TipoEquipo
 from apps.clientes.models import Cliente, Equipo
-from apps.cuentas.tests.fabricas import crear_cliente_usuario
+from apps.cuentas.tests.fabricas import crear_cliente_usuario, en_letras
 
 _consecutivo = itertools.count(1)
 
@@ -23,7 +23,7 @@ def crear_cliente(*, usuario=None, con_cuenta=False, **campos):
     if usuario is None and con_cuenta:
         usuario = crear_cliente_usuario()
     datos = {
-        "nombre_completo": f"Cliente de Prueba {numero}",
+        "nombre_completo": f"Cliente de Prueba {en_letras(numero)}",
         "telefono": f"418{numero:07d}"[-10:],
         "correo": usuario.email if usuario is not None else None,
         **campos,

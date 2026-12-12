@@ -9,6 +9,7 @@ import ipaddress
 import json
 
 from django.apps import apps
+from django.conf import settings
 from django.core.serializers.json import DjangoJSONEncoder
 
 LONGITUD_MAXIMA_USUARIO_TEXTO = 150
@@ -34,15 +35,15 @@ def _ip_valida(valor):
 def obtener_ip(request):
     """IP del cliente que hizo la petición.
 
-    Detrás de Nginx (el único proxy, que fija ``X-Forwarded-For``) se toma la
-    última dirección de esa cabecera; sin la cabecera, ``REMOTE_ADDR``.
+    Es ``REMOTE_ADDR``. Solo con ``CONFIAR_EN_X_FORWARDED_FOR`` (detrás de
+    Nginx, que sobrescribe la cabecera) es la última de ``X-Forwarded-For``,
+    igual que en los límites de peticiones (``NUM_PROXIES``).
     """
     if request is None:
         return None
     meta = getattr(request, "META", {})
-    reenviada = meta.get("HTTP_X_FORWARDED_FOR", "")
-    if reenviada:
-        ip = _ip_valida(reenviada.split(",")[-1])
+    if settings.CONFIAR_EN_X_FORWARDED_FOR:
+        ip = _ip_valida(meta.get("HTTP_X_FORWARDED_FOR", "").split(",")[-1])
         if ip:
             return ip
     return _ip_valida(meta.get("REMOTE_ADDR"))
