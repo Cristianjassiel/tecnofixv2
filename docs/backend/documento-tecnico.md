@@ -2,8 +2,10 @@
 
 **Stack:** Django 5.2 LTS + Django REST Framework
 **Para quién:** los integrantes del equipo que van a escribir los agentes de OpenCode del backend (y los agentes del frontend que consumen la API).
-**Versión del documento:** 1.4.5 — 11 de diciembre de 2026
+**Versión del documento:** 1.4.6 — 11 de diciembre de 2026
 **Va junto con:** `docs/frontend/documento-proyecto.md`, que define pantallas y tablas de formularios.
+
+**Cambios en la 1.4.6:** decisiones que cerraron el paso 4 (QA del backend aprobado). El número de serie es único por cliente y no en todo el taller; una cuenta sin exactamente un rol no entra por la API; `variacion` es `null` en los ocho indicadores que cuentan existencias; un acceso correcto reinicia solo el contador del usuario, no el de la IP; el panel aplica el bloqueo y la bitácora de la API y cierra su cambio de contraseña; se fijan los valores por defecto de la orden de garantía y las reglas de cálculo del dashboard; `recuperar/` y `recuperar/confirmar/` quedan como excepción al token de seguridad; tres límites conocidos más, y los defectos abiertos QA-15 a QA-20 (sección 21).
 
 **Cambios en la 1.4.5:** correcciones de la revisión de QA del paso 4 y decisiones que quedaban abiertas del paso 3. La IP solo se toma de `X-Forwarded-For` cuando una variable lo habilita; la caché ya no descarta un bloqueo vigente; el panel de administración deja de tocar cuentas y aparece el comando del primer administrador; un método que la ruta no atiende responde 405; `Indicador.valor` admite `null` y `variacion` es `null` en los indicadores de existencias; el administrador no puede cambiarse su propio rol; 409 al cambiar el cliente de un equipo con órdenes y al borrar un cliente con cuenta activa del portal; orden estable en los listados; el teléfono solo acepta dígitos ASCII; se corrige el patrón del grep de 15.4 y se anota un límite conocido de codificación.
 
@@ -505,7 +507,7 @@ orden = django_filters.OrderingFilter(
 | `codigo` | HTTP | Cuándo |
 |---|---|---|
 | `VALIDACION` | 400 | Uno o más campos inválidos |
-| `CREDENCIALES_INVALIDAS` | 401 | Usuario o contraseña incorrectos |
+| `CREDENCIALES_INVALIDAS` | 401 | Usuario o contraseña incorrectos. También una cuenta que no tiene exactamente un rol (8.2) |
 | `SESION_EXPIRADA` | 401 | No hay sesión o ya venció |
 | `SIN_PERMISO` | 403 | El rol no tiene el permiso |
 | `TOKEN_SEGURIDAD_INVALIDO` | 403 | Falló el CSRF: falta el token de seguridad o ya caducó. El front recarga la página |
@@ -609,7 +611,7 @@ Lo escribe el agente de base de datos. Se conserva lo que ya funcionaba en la ve
 
 **`clientes.Equipo`**
 - `cliente` (FK, `related_name="equipos"`).
-- `tipo` (`celular`, `laptop`, `tablet`), `marca` (2–50), `modelo` (1–80), `numero_serie` (4–60, único; se guarda en mayúsculas; solo letras, dígitos y guiones), `color` (opcional, máx. 30).
+- `tipo` (`celular`, `laptop`, `tablet`), `marca` (2–50), `modelo` (1–80), `numero_serie` (4–60, único **por cliente**; se guarda en mayúsculas; solo letras, dígitos y guiones). La misma serie puede estar en dos clientes: así un aparato vendido se da de alta con su dueño nuevo, como un equipo aparte, y no ve las órdenes del anterior, `color` (opcional, máx. 30).
 
 **`catalogo.Servicio`**
 - `nombre` (3–120), `tipo_equipo` (mismas opciones que `Equipo.tipo`), `precio_refaccion`, `precio_mano_obra` (decimales de 0 a 100,000), `activo`.
@@ -673,7 +675,8 @@ Lo escribe el agente de base de datos. Se conserva lo que ya funcionaba en la ve
 - Los grupos de roles se crean con una **migración de datos** en `cuentas`, no con un comando aparte.
 - Cada migración se revisa antes de aplicarse (`python manage.py sqlmigrate`) y nunca se editan migraciones ya subidas a GitHub. La migración del usuario mínimo que deja el arquitecto también se respeta: el usuario se completa con migraciones nuevas encima.
 - **Panel de administración:** todos los modelos aparecen con búsqueda y filtros útiles. Son de solo lectura (ni edición ni borrado) la orden completa, su cotización, su calificación, sus evidencias, `HistorialEstado` y `RegistroAuditoria`, para que nadie se salte la máquina de estados ni borre el rastro. Servicios y accesorios no se borran desde el panel. Clientes y equipos se pueden editar, salvo el cliente de un equipo que ya tiene órdenes y el borrado de un cliente que tiene cuenta activa del portal, que quedan cerrados igual que en la API (sección 10). Ninguna cuenta de demostración tiene acceso al panel.
-- **Cuentas en el panel:** los usuarios y los grupos solo se consultan. No se dan de alta, no se borran y son de solo lectura la contraseña, el nombre de usuario, el correo, el grupo, `activo`, `is_staff`, `is_superuser`, los permisos sueltos y la cuenta ligada a un cliente. Todo eso cambia por la API, que sí deja rastro en la bitácora de seguridad (8.6); el panel no lo dejaba (defecto QA-05). La contraseña propia se recupera con «¿Olvidaste tu contraseña?».
+- **Cuentas en el panel:** los usuarios y los grupos solo se consultan. No se dan de alta, no se borran y son de solo lectura la contraseña, el nombre de usuario, el correo, el grupo, `activo`, `is_staff`, `is_superuser`, los permisos sueltos y la cuenta ligada a un cliente. Todo eso cambia por la API, que sí deja rastro en la bitácora de seguridad (8.6); el panel no lo dejaba (defecto QA-05). La contraseña propia se recupera con «¿Olvidaste tu contraseña?». El panel no cambia contraseñas: `password_change/` y `password_change/done/` responden 404 y la ficha de contraseña de un usuario, 403.
+- **Acceso al panel:** el inicio de sesión del panel usa el mismo bloqueo de 8.3 y deja los mismos eventos de 8.6 que la API, con `origen: panel` en el detalle (defecto QA-03). La pieza (`apps/cuentas/panel.py`) es de autenticación; conectarla a `admin.site` en `apps/cuentas/admin.py` es de base de datos. El panel sí acepta superusuarios sin rol. Un número de serie escrito en minúsculas se guarda en mayúsculas también desde el panel.
 - **Primer administrador:** `python manage.py crear_administrador` crea de forma interactiva una cuenta en el grupo Administrador, con las mismas validaciones que el alta de la API, sin acceso al panel y con su registro `usuario_creado` en la bitácora de seguridad. Es el único camino fuera de los datos de demostración, porque `createsuperuser` no asigna rol y el panel ya no lo puede dar. Necesita una terminal: dentro del compose se corre con `exec -it`.
 - **Lo que no va en la base:** las reglas que dependen del rol o del día actual no se pueden proteger con restricciones. La especialidad obligatoria para técnicos y el «un solo grupo por usuario» los valida autenticación; la fecha estimada no anterior a hoy, el flujo de órdenes (los datos de demostración tienen órdenes de hace 90 días).
 - **Fábricas y datos de demostración:** ver 3.1 y 14.1. Las fábricas y los comandos de demostración son la única excepción a la regla del estado (9.2).
@@ -785,9 +788,9 @@ Puntos que se olvidan seguido:
 | Método y ruta | Público | Cuerpo | Respuesta |
 |---|---|---|---|
 | `GET /api/auth/csrf/` | Sí | — | `204` + cookie |
-| `POST /api/auth/login/` | Sí | `{ usuario, contrasena }` (`usuario` acepta nombre de usuario o correo) | `200` sesión · `401` `CREDENCIALES_INVALIDAS` · `429` |
+| `POST /api/auth/login/` | Sí | `{ usuario, contrasena }` (`usuario` acepta nombre de usuario o correo) | `200` sesión · `401` `CREDENCIALES_INVALIDAS` (también si la cuenta no tiene exactamente un rol) · `429` |
 | `POST /api/auth/logout/` | No | — | `204` |
-| `GET /api/auth/me/` | No | — | `200` sesión · `401` |
+| `GET /api/auth/me/` | No | — | `200` sesión · `401` (también `SESION_EXPIRADA` si la sesión no tiene exactamente un rol) |
 | `POST /api/auth/recuperar/` | Sí | `{ correo }` | **Siempre** `204`, exista o no el correo |
 | `POST /api/auth/recuperar/confirmar/` | Sí | `{ uid, token, contrasena, confirmarContrasena }` | `204` · `400` (token inválido o contraseña débil) |
 
@@ -806,13 +809,21 @@ Forma de la sesión (igual que el contrato del frontend, más `permisos`):
 }
 ```
 
+**Cuentas sin exactamente un rol.** `rol` nunca llega `null`. Solo entra por la API una cuenta con exactamente un grupo de rol; una sin rol (como un superusuario de `createsuperuser`) o con un rol y otro grupo:
+
+- En el login recibe el 401 `CREDENCIALES_INVALIDAS` de siempre, con el mismo mensaje. Cuenta como un fallo para el bloqueo y registra `login_fallido`, igual que una contraseña incorrecta.
+- Si ya tiene sesión porque entró por el panel (comparten la cookie), `GET /api/auth/me/` responde 401 `SESION_EXPIRADA` sin cerrar la sesión, para no sacarla del panel; los endpoints con permiso responden 403 `SIN_PERMISO`, y `POST /api/auth/logout/` responde 204 y la cierra.
+- El rechazo vive en el login de la API, no en la función de autenticación que comparte con el panel: si estuviera ahí, nadie podría entrar al panel.
+
 ### 8.3 Bloqueo tras 5 intentos
 
 - Contador por **nombre de usuario normalizado** (minúsculas, sin espacios) y otro por IP, en la caché de base de datos.
 - Por usuario: 5 fallos seguidos → bloqueo de 15 minutos → `429` `DEMASIADAS_SOLICITUDES` con `reintentarEn`.
 - Por IP: 20 fallos seguidos → mismo bloqueo. Es más alto porque en la revisión todos los usuarios entran desde una sola computadora y comparten la IP: con 5, una persona que se equivoca bloquearía a todos.
 - El mensaje es el mismo exista o no el usuario: «Usuario o contraseña incorrectos.» No se revela qué parte falló.
-- Un login correcto reinicia el contador.
+- Un login correcto reinicia **solo el contador de ese usuario**. El de la IP no se reinicia, y el acceso correcto tampoco ocupa lugar en él: si lo hiciera, 20 accesos correctos desde el mostrador bloquearían a todos. Si un acceso correcto reiniciara el de la IP, alguien con su propia cuenta podría intercalarla y probar contraseñas de otras cuentas sin llegar nunca a los 20 fallos (defecto QA-20, abierto).
+- Los intentos rechazados durante un bloqueo, o por falta de lugar en el contador, no se registran uno por uno en la bitácora: basta el evento `cuenta_bloqueada`, y así un ataque no la llena.
+- El panel de administración aplica el mismo bloqueo (6.3).
 - Además, throttle `login` de 10 por minuto por IP.
 
 ### 8.4 Recuperar contraseña (los 4 pasos del front)
@@ -855,6 +866,8 @@ Separada de la bitácora de estados de las órdenes. El helper `registrar_audito
 | `precio_cambiado` | CRUD (catálogo) | Precios antes y después |
 | `servicio_activado`, `servicio_desactivado` | CRUD (catálogo) | — |
 | `reporte_exportado` | Reportes | Reporte, formato y rango de fechas |
+
+**Eventos del panel.** El inicio de sesión del panel registra `login_correcto`, `login_fallido` y `cuenta_bloqueada` con `origen: panel` en el detalle. Quien no tiene acceso al panel y escribe ahí su contraseña correcta queda como `login_fallido` con `origen: panel`; su contador se reinicia, porque la contraseña es correcta (defecto QA-19, abierto). El cierre de sesión del panel no se registra: no da acceso ni cambia nada; el evento `logout` es el de la API.
 
 Consulta: `GET /api/auditoria/` (permiso `auditoria:ver`; dueño: autenticación). Filtros: `accion`, `usuario`, `desde`, `hasta`, `q`. Orden por defecto: más reciente primero. La IP sale de `X-Forwarded-For` **solo cuando `CONFIAR_EN_X_FORWARDED_FOR` está encendida** (4.3), y se toma la dirección que escribió el proxy; en cualquier otro caso se usa `REMOTE_ADDR`. Apagada por defecto a propósito: sin Nginx delante, cualquiera podía mandar esa cabecera inventada y así evitar el bloqueo por IP y los límites de peticiones (defecto QA-01). Solo se enciende en el compose, donde Nginx es el único proxy y **sobrescribe** la cabecera en lugar de agregarle valores.
 
@@ -977,7 +990,7 @@ Nombres válidos en `accionesPermitidas` y su endpoint:
 | `POST /api/ordenes/{folio}/marcar-sin-reparacion/` | `ordenes:diagnosticar` | `comentario` (obligatorio, 10–500) |
 | `POST /api/ordenes/{folio}/devolver/` | `ordenes:devolver` | `metodoPago` |
 | `POST /api/ordenes/{folio}/calificar/` | `ordenes:calificar` | `puntuacion`, `comentario`. Solo si está `entregado` o `devuelto`; 409 si ya tiene calificación |
-| `POST /api/ordenes/{folio}/garantia/` | `ordenes:garantia` | `fallaReportada`, `categoriaFalla`. Solo si está `entregado` y `enGarantia`; crea una orden nueva con `ordenOriginal`. Si después se cotiza, su `cargoDiagnostico` es 0 |
+| `POST /api/ordenes/{folio}/garantia/` | `ordenes:garantia` | `fallaReportada`, `categoriaFalla`. Solo si está `entregado` y `enGarantia`; crea una orden nueva con `ordenOriginal`, fecha estimada de hoy + 5 días (en hora de México), prioridad `normal` y sin técnico; recepción lo ajusta después con `editar`. No hay límite de garantías por orden original. Si después se cotiza, su `cargoDiagnostico` es 0 |
 | `GET /api/ordenes/{folio}/historial/` | `ordenes:ver` | Bitácora de esa orden |
 | `GET /api/ordenes/{folio}/evidencias/` | `ordenes:ver` | — |
 | `POST /api/ordenes/{folio}/evidencias/` | `evidencias:subir` | `multipart/form-data`: `imagen`, `momento`. El archivo se guarda con un nombre aleatorio, imposible de adivinar (nunca consecutivo ni basado en el folio) |
@@ -1057,7 +1070,7 @@ Dueño: agente CRUD (una instancia por recurso). Todos siguen el mismo patrón: 
 | Recurso | Rutas | Búsqueda `q` en | Filtros | Reglas especiales |
 |---|---|---|---|---|
 | Clientes | `/api/clientes/`, `/api/clientes/{id}/`, `/api/clientes/{id}/ordenes/` (historial) | nombre, teléfono, correo | — | `DELETE` → 409 si tiene equipos registrados, aunque no tengan órdenes; el mensaje pide eliminar primero sus equipos. `DELETE` → 409 también si tiene cuenta **activa** del portal; el mensaje pide desactivar primero la cuenta, porque si no quedaría suelta. Con la cuenta ya desactivada el borrado se permite: la cuenta queda inactiva y no puede entrar, y los usuarios nunca se borran (6.3) |
-| Equipos | `/api/equipos/`, `/api/equipos/{id}/`, `/api/equipos/{id}/ordenes/` (historial) | marca, modelo, número de serie | `cliente`, `tipo` | `numeroSerie` único (400 con mensaje claro); `DELETE` → 409 si tiene órdenes. Cambiar el `cliente` de un equipo que ya tiene órdenes → 409: el cliente nuevo vería las órdenes del anterior (defecto QA-14). El mensaje pide dar de alta un equipo nuevo para el otro cliente. Sin órdenes, el cambio se permite |
+| Equipos | `/api/equipos/`, `/api/equipos/{id}/`, `/api/equipos/{id}/ordenes/` (historial) | marca, modelo, número de serie | `cliente`, `tipo` | `numeroSerie` único **por cliente**: repetido en el mismo cliente, al crear o al editar, responde 400 con «Este cliente ya tiene un equipo con ese número de serie.»; al cambiar el cliente se revisa contra el nuevo. La misma serie con otro cliente se permite (6.1); `DELETE` → 409 si tiene órdenes. Cambiar el `cliente` de un equipo que ya tiene órdenes → 409: el cliente nuevo vería las órdenes del anterior (defecto QA-14). El mensaje pide dar de alta un equipo nuevo para el otro cliente. Sin órdenes, el cambio se permite |
 | Servicios (catálogo) | `/api/servicios/`, `/api/servicios/{id}/`, `/api/servicios/{id}/activar/`, `/desactivar/` | nombre | `tipoEquipo`, `activo` | Sin `DELETE`: se desactiva. Los técnicos solo ven los activos |
 | Accesorios | `/api/accesorios/` (solo lectura, permiso `catalogo:ver`) | — | — | Lista corta, sin paginación |
 
@@ -1086,7 +1099,7 @@ Ejemplo de la respuesta del administrador:
 ```json
 {
   "indicadores": [
-    { "id": "ordenesAbiertas", "etiqueta": "Órdenes abiertas", "valor": 18, "unidad": "ordenes", "variacion": 0.12 },
+    { "id": "ordenesAbiertas", "etiqueta": "Órdenes abiertas", "valor": 18, "unidad": "ordenes", "variacion": null },
     { "id": "ingresos", "etiqueta": "Ingresos", "valor": 24350.0, "unidad": "mxn", "variacion": -0.05 },
     { "id": "tiempoPromedio", "etiqueta": "Tiempo promedio de reparación", "valor": 3.4, "unidad": "dias", "variacion": null },
     { "id": "calificacionPromedio", "etiqueta": "Calificación promedio", "valor": 4.6, "unidad": "estrellas", "variacion": 0.02 },
@@ -1104,15 +1117,17 @@ Ejemplo de la respuesta del administrador:
 }
 ```
 
-`variacion` compara con el periodo anterior de la misma duración (0.12 = +12 %). Es `null` cuando no aplica o no hay datos previos. Es `null` siempre en los indicadores que cuentan existencias y no hechos de un periodo: `ordenesAbiertas` y `cotizacionesPendientes`. Comparar un conteo del momento contra el del inicio del periodo daba variaciones sin sentido, como +1100 %.
+`variacion` compara con el periodo anterior de la misma duración (0.12 = +12 %). Es `null` cuando no aplica o no hay datos previos. Es `null` siempre en los ocho indicadores que cuentan existencias del momento y no hechos de un periodo: `ordenesAbiertas`, `cotizacionesPendientes`, `listasParaEntregar`, `fechaVencida`, `misAbiertas`, `misUrgentes`, `porDiagnosticar` y `enReparacion`. Comparar un conteo del momento contra el del inicio del periodo daba variaciones sin sentido, como +1100 %. Solo llevan variación los que cuentan hechos: `ingresos`, `tiempoPromedio`, `calificacionPromedio`, `terminadasEnPeriodo`, y `recibidasHoy` y `cobradoHoy`, que comparan hoy contra ayer.
 
 Reglas de cálculo: `ingresos` y `cobradoHoy` suman `costoFinal` de órdenes entregadas **y devueltas** (el diagnóstico cobrado es ingreso); `tiempoPromedio` usa solo órdenes entregadas (una devuelta no se reparó). `mes` y `anio` son el mes y el año calendario en curso. Los indicadores «de hoy» de recepción (`recibidasHoy`, `cobradoHoy`) no dependen del periodo elegido. Los días se cuentan en hora de México.
+
+Más reglas de cálculo: `porDiagnosticar` suma las órdenes en `recibido` y en `diagnostico`; `ordenesPorEstado` cuenta las órdenes recibidas en el periodo, agrupadas por su estado actual; `calificacionPromedio` usa la fecha de la calificación, no la de la orden. Un conteo o una suma sin datos es `0`.
 
 `valor` puede llegar `null`: es un promedio o una razón sin datos en el periodo, como `tiempoPromedio` o `calificacionPromedio` cuando no hubo órdenes. Es distinto de `0`, que es un dato real. El frontend muestra «Sin datos» en ese caso y no una cifra.
 
 ### 11.2 Reportes del documento del caso de estudio
 
-Todos aceptan `?desde=&hasta=` (por defecto, el mes actual; `hasta` no anterior a `desde`, rango máximo de 366 días, 400 si no se cumple) y `?formato=json|xlsx|pdf` (por defecto `json`). Una fecha válida pero fuera del rango que el cálculo puede manejar, como `9999-12-31`, también responde 400 y no 500 (defecto QA-06). El `formato` lo decide siempre ese parámetro: la cabecera `Accept` del navegador no cambia la respuesta, y pedir un reporte con el `Accept` de Excel o de PDF ya no responde 406 (defecto QA-09). Permiso: `reportes:ver`. La forma JSON de cada reporte la fija `docs/backend/contratos.md` (sección 5.5), alineada con las tablas y gráficas de la sección 8.2 del documento del frontend.
+Todos aceptan `?desde=&hasta=` (por defecto, el mes actual; `hasta` no anterior a `desde`, rango máximo de 366 días, 400 si no se cumple) y `?formato=json|xlsx|pdf` (por defecto `json`). Una fecha válida pero fuera del rango que el cálculo puede manejar, como `9999-12-31`, también responde 400 y no 500 (defecto QA-06): una fecha posterior a `9999-12-30` responde 400 `VALIDACION` en `desde` o `hasta` con «Escribe una fecha anterior al 31/12/9999.». El `formato` lo decide siempre ese parámetro: la cabecera `Accept` del navegador no cambia la respuesta, y pedir un reporte con el `Accept` de Excel o de PDF ya no responde 406 (defecto QA-09). Tampoco debe responder 406 un reporte en `json` pedido con ese `Accept` (defecto QA-16, abierto). Permiso: `reportes:ver`. La forma JSON de cada reporte la fija `docs/backend/contratos.md` (sección 5.5), alineada con las tablas y gráficas de la sección 8.2 del documento del frontend.
 
 | Ruta | Contenido |
 |---|---|
@@ -1123,7 +1138,8 @@ Todos aceptan `?desde=&hasta=` (por defecto, el mes actual; `hasta` no anterior 
 
 Exportación:
 
-- `xlsx` y `pdf` responden con el archivo y `Content-Disposition: attachment; filename="tecnofix-ingresos-2026-12.xlsx"`.
+- `xlsx` y `pdf` responden con el archivo y `Content-Disposition: attachment; filename="tecnofix-ingresos-2026-12.xlsx"`, con la forma `tecnofix-<reporte>-<periodo>.<ext>`.
+- En «órdenes por técnico» aparecen también los técnicos activos sin movimiento en el periodo, con sus valores en ceros.
 - **Excel:** cualquier texto que empiece con `=`, `+`, `-` o `@` se escribe con un apóstrofo delante (evita inyección de fórmulas).
 - **PDF:** todo texto que venga de usuarios se escapa antes de meterlo en un `Paragraph` de ReportLab, porque ReportLab interpreta etiquetas tipo XML.
 - Las agregaciones se hacen en la base (`annotate`, `aggregate`, `TruncDate`), no en Python con ciclos.
@@ -1138,8 +1154,8 @@ Responsables: cada agente en su módulo; el agente de QA y seguridad lo verifica
 |---|---|
 | Acceso a datos ajenos (IDOR) | Querysets filtrados por usuario (sección 7.3). Respuesta 404 |
 | Asignación masiva | Serializers con `fields` explícitos (nunca `"__all__"`) y `read_only_fields` para `estado`, `folio`, montos calculados |
-| CSRF | Sesión + `X-CSRFToken`; login protegido a mano |
-| Fuerza bruta | Bloqueo tras 5 intentos + throttling |
+| CSRF | Sesión + `X-CSRFToken`; login protegido a mano. `recuperar/` y `recuperar/confirmar/` no lo piden sin sesión: un formulario trampa no gana nada con ellas (15.7) |
+| Fuerza bruta | Bloqueo tras 5 intentos + throttling, también en el panel; un acceso correcto solo reinicia el contador del usuario (8.3) |
 | IP del cliente inventada | `X-Forwarded-For` solo se toma en cuenta con `CONFIAR_EN_X_FORWARDED_FOR` encendida y Nginx delante (4.3 y 8.6). Si no, se usa `REMOTE_ADDR` |
 | Bloqueo borrado al llenar la caché | `MAX_ENTRIES` y `CULL_FREQUENCY` altos: solo se descartan entradas vencidas (4.2) |
 | Cambios de cuentas sin rastro | El panel de administración no da de alta, no borra ni edita cuentas: todo pasa por la API, que registra en la bitácora (6.3 y 8.6) |
@@ -1157,6 +1173,12 @@ Responsables: cada agente en su módulo; el agente de QA y seguridad lo verifica
 `prod.py` incluye como mínimo: `DEBUG=False`, `SECURE_CONTENT_TYPE_NOSNIFF=True`, `X_FRAME_OPTIONS="DENY"`, `SECURE_REFERRER_POLICY="same-origin"`, `SECURE_PROXY_SSL_HEADER` (detrás de Nginx) y, con `HTTPS=1`, `SESSION_COOKIE_SECURE`, `CSRF_COOKIE_SECURE` y HSTS.
 
 **Límite conocido.** Una petición con un `charset` que no es de texto y además parámetros en la dirección sigue respondiendo 500: el fallo ocurre dentro de Django, antes de llegar al código del proyecto. Se deja así a propósito, porque corregirlo pide tocar `config/wsgi.py` y el riesgo es mayor que el beneficio: no expone datos ni se salta ninguna regla, solo devuelve el error equivocado. Queda anotado en el reporte de QA.
+
+**Más límites conocidos,** aceptados para la revisión local y anotados en el reporte de QA:
+
+- **Diferencia de tiempo al pedir la recuperación.** El correo se manda antes de responder, así que una cuenta que existe tarda un poco más que una que no. En la revisión Mailpit responde al instante.
+- **Tope del costo final.** El costo final llega a 100,000, pero una cotización puede sumar hasta 300,000 (tres montos de 100,000). Una reparación de más de 100,000 no es un caso real del taller.
+- **Enlace «Cambiar contraseña» del panel.** El encabezado de Django lo sigue mostrando y lleva al 404. Es solo estético: quitarlo pide una plantilla propia del panel.
 
 ---
 
@@ -1410,6 +1432,8 @@ Relación con el frontend: el arquitecto del front empieza cuando exista `openap
 - [ ] Las fábricas crean datos válidos de cada modelo y órdenes en cualquier estado.
 - [ ] Ninguna cuenta de demostración tiene acceso al panel de administración.
 - [ ] Desde el panel no se puede dar de alta, borrar ni editar una cuenta ni un grupo, ni cambiar el cliente de un equipo con órdenes, ni borrar un cliente con cuenta activa del portal.
+- [ ] El inicio de sesión del panel aplica el bloqueo y los eventos de la API (`panel.py` conectado a `admin.site`), y el panel no cambia contraseñas.
+- [ ] La restricción del número de serie es por cliente: la misma serie se permite en otro cliente y no en el mismo.
 - [ ] `crear_administrador` deja una cuenta en el grupo Administrador, con las validaciones del alta de la API, sin acceso al panel y con su registro en la bitácora de seguridad.
 
 ---
@@ -1434,6 +1458,8 @@ Relación con el frontend: el arquitecto del front empieza cuando exista `openap
 - [ ] El admin no puede desactivarse a sí mismo (409).
 - [ ] `permisos.md` y el código tienen exactamente la misma matriz (prueba que la compara).
 - [ ] Cada evento de autenticación y de usuarios de la tabla 8.6 deja su registro en la bitácora de seguridad, y ninguno guarda una contraseña.
+- [ ] Una cuenta sin exactamente un rol recibe 401 en el login y en `me/`, y un superusuario sin rol sigue entrando al panel (8.2).
+- [ ] Un acceso correcto reinicia solo el contador del usuario; el fallo 20 desde una IP responde 429 aunque haya accesos correctos en medio (8.3).
 
 ---
 
@@ -1521,7 +1547,7 @@ Relación con el frontend: el arquitecto del front empieza cuando exista `openap
 - Matriz de permisos completa: cada permiso × cada rol contra un endpoint real.
 - IDOR: cliente A contra órdenes del cliente B; técnico contra órdenes no asignadas.
 - Anónimo → 401 en todo, salvo `csrf`, `login`, `recuperar` y `/api/salud/` (público, 5.7).
-- CSRF obligatorio en todas las escrituras; su falta responde 403 `TOKEN_SEGURIDAD_INVALIDO`, distinto de `SIN_PERMISO`.
+- CSRF obligatorio en todas las escrituras; su falta responde 403 `TOKEN_SEGURIDAD_INVALIDO`, distinto de `SIN_PERMISO`. Excepción: `recuperar/` y `recuperar/confirmar/` sin sesión no lo piden, porque un formulario trampa no gana nada con ellas (pedir un correo de recuperación lo puede hacer cualquiera, y confirmar exige el enlace del correo). El inicio de sesión sí lo pide.
 - Bloqueo de login y throttling.
 - Asignación masiva: mandar `estado`, `folio` o `costoFinal` donde no corresponde no cambia nada.
 - Todas las respuestas de error tienen la forma de 5.4.
@@ -1732,3 +1758,38 @@ Tomadas al cerrar el paso 3 y durante la revisión de QA del paso 4.
 **Para el paso 7 (despliegue):** `CONFIAR_EN_X_FORWARDED_FOR=1` en el compose; `proxy_set_header X-Forwarded-For $remote_addr;` en `nginx.conf`, que **sobrescribe** la cabecera; el puerto de Gunicorn no se publica al host; `deploy/README.md` documenta `crear_administrador` y que quitar un superusuario solo se puede hacer desde el servidor.
 
 **Avisos al frontend,** que pasan a la versión 1.3 de su documento: la tabla 7.1 debe decir que borrar un cliente da 409 si tiene equipos, y agregar el 409 por cuenta activa del portal; `valor` puede llegar `null` y se muestra como «Sin datos»; `variacion` es `null` en dos indicadores; un método que no existe responde 405; el administrador no hace las acciones de técnico de la tabla 9.1, solo iniciar el diagnóstico.
+
+---
+
+## 21. Decisiones del 11 de diciembre de 2026 (cierre del paso 4)
+
+Tomadas en la vuelta de correcciones y en la segunda revisión de QA. Con ellas, QA del backend **aprobó** el paso 4: cero defectos críticos y cero altos abiertos.
+
+| Tema | Decisión | Dónde está |
+|---|---|---|
+| Número de serie | Único por cliente, no en todo el taller. Un aparato vendido se da de alta con su dueño nuevo, como equipo aparte | 6.1, 6.3, 10 |
+| Cuenta sin exactamente un rol | 401 `CREDENCIALES_INVALIDAS` en el login (cuenta como fallo y registra `login_fallido`); `me/` responde 401 `SESION_EXPIRADA` sin cerrar la sesión; 403 en los endpoints con permiso; `logout` responde 204. Un rol más otro grupo también se rechaza. El panel acepta superusuarios sin rol | 5.4, 8.2 |
+| `variacion` del dashboard | `null` en los ocho indicadores que cuentan existencias | 11.1 |
+| Reglas de cálculo del dashboard y los reportes | `porDiagnosticar`, `ordenesPorEstado`, fecha de la calificación, hoy contra ayer en recepción, nombre de los archivos y técnicos sin movimiento en ceros | 11.1, 11.2 |
+| Contador de la IP | Un acceso correcto reinicia solo el contador del usuario | 8.3 |
+| Bitácora | No se registran uno por uno los intentos rechazados durante un bloqueo, ni el cierre de sesión del panel. Una contraseña correcta en el panel sin acceso a él es `login_fallido` con `origen: panel` | 8.3, 8.6 |
+| Panel | Usa el bloqueo y los eventos de la API (QA-03); su cambio de contraseña está cerrado; la serie en minúsculas se guarda en mayúsculas | 6.3 |
+| Orden de garantía | Fecha estimada de hoy + 5 días, prioridad `normal`, sin técnico y sin límite por orden original | 9.3 |
+| Fecha límite de los reportes | Posterior a `9999-12-30`: 400 con «Escribe una fecha anterior al 31/12/9999.» | 11.2 |
+| Borrar un cliente | Solo una cuenta **activa** del portal lo impide (sin cambio, se confirma) | 10 |
+| Token de seguridad | `recuperar/` y `recuperar/confirmar/` son la excepción | 12, 15.7 |
+| Límites conocidos | Diferencia de tiempo de la recuperación, tope del costo final y enlace del panel | 12 |
+| `porCategoria` en fallas frecuentes | No se agrega: el contrato no cambia; el frontend arma la gráfica con las filas que ya llegan | 11.2 |
+
+**Defectos abiertos al cerrar el paso 4.** Ninguno es crítico ni alto. Sus pruebas en `backend/tests/` llevan `expectedFailure` (salvo QA-19, que no tiene): al corregir un defecto, QA quita la marca en la misma fusión, o la revisión automática queda en rojo con «unexpected success».
+
+| Defecto | Gravedad | Qué falta | Dueño |
+|---|---|---|---|
+| QA-15 | Bajo | `?activo=x` no válido en servicios y usuarios responde 200 y debe dar 400; en usuarios también se ignoran `1` y `0` | back-crud (catálogo) y back-autenticacion |
+| QA-16 | Medio | Un reporte en `json` pedido con el `Accept` de PDF o Excel responde 406 y debe dar 200 | back-reportes |
+| QA-17 | Bajo | Un carácter no válido en la petición se explica en inglés | back-arquitecto |
+| QA-18 | Medio | Registrar una orden no bloquea el equipo: si al mismo tiempo lo borran, 500; si le cambian el cliente, la orden queda con el cliente nuevo. Es medio porque hacen falta dos personas del personal sobre el mismo equipo en el mismo instante | back-flujo-ordenes |
+| QA-19 | Bajo | El panel rechaza sin registro a quien no tiene acceso y escribe bien su contraseña | back-autenticacion |
+| QA-20 | Medio | Un acceso correcto reinicia el contador de la IP. Es medio porque lo frena el límite de 10 por minuto y cada cuenta conserva su bloqueo | back-autenticacion |
+
+**Avisos al frontend,** que pasan a la versión 1.3.1 de su documento: el número de serie es único por cliente (tabla 6.5); `variacion` es `null` en ocho indicadores (8.1); una cuenta sin rol recibe el mismo 401 del login y `me/` puede responder 401 a una sesión del panel.
