@@ -6,7 +6,10 @@ from django.utils import timezone
 from rest_framework.test import APITestCase
 
 from apps.clientes.models import Cliente
-from apps.clientes.services import MENSAJE_CLIENTE_CON_EQUIPOS
+from apps.clientes.services import (
+    MENSAJE_CLIENTE_CON_CUENTA,
+    MENSAJE_CLIENTE_CON_EQUIPOS,
+)
 from apps.clientes.tests.fabricas import crear_cliente, crear_equipo
 from apps.cuentas.tests.fabricas import (
     crear_administrador,
@@ -269,6 +272,20 @@ class AltaClienteTests(BaseClientes):
             respuesta.json()["errores"]["telefono"], "Teléfono debe tener 10 dígitos."
         )
 
+    def test_telefono_solo_acepta_digitos_ascii(self):
+        # QA-11: ``\d`` aceptaba dígitos de otros alfabetos.
+        for telefono in ("٤١٨١٢٣٤٥٦٧", "４１８１２３４５６７", "४१८१२३४५६७"):
+            with self.subTest(telefono=telefono):
+                respuesta = self.client.post(
+                    URL, {**DATOS_VALIDOS, "telefono": telefono}, format="json"
+                )
+                self.assertEqual(respuesta.status_code, 400)
+                self.assertEqual(
+                    respuesta.json()["errores"],
+                    {"telefono": "Teléfono debe tener 10 dígitos."},
+                )
+        self.assertFalse(Cliente.objects.exists())
+
     def test_obligatorios(self):
         respuesta = self.client.post(URL, {}, format="json")
         self.assertEqual(respuesta.status_code, 400)
@@ -379,6 +396,35 @@ class BorradoClienteTests(BaseClientes):
         respuesta = self.client.delete(url_de(cliente))
         self.assertEqual(respuesta.status_code, 409)
         self.assertTrue(Cliente.objects.filter(pk=cliente.pk).exists())
+
+    def test_con_cuenta_activa_del_portal_es_409(self):
+        cliente = crear_cliente(con_cuenta=True)
+        respuesta = self.client.delete(url_de(cliente))
+        self.assertEqual(respuesta.status_code, 409)
+        self.assertEqual(
+            respuesta.json(),
+            {"mensaje": MENSAJE_CLIENTE_CON_CUENTA, "codigo": "CONFLICTO"},
+        )
+        self.assertIn("Desactiva primero su cuenta", respuesta.json()["mensaje"])
+        self.assertTrue(Cliente.objects.filter(pk=cliente.pk).exists())
+        cliente.usuario.refresh_from_db()
+        self.assertTrue(cliente.usuario.is_active)
+
+    def test_con_cuenta_desactivada_se_elimina_y_la_cuenta_se_conserva(self):
+        usuario = crear_cliente_usuario(is_active=False)
+        cliente = crear_cliente(usuario=usuario)
+        respuesta = self.client.delete(url_de(cliente))
+        self.assertEqual(respuesta.status_code, 204)
+        self.assertFalse(Cliente.objects.filter(pk=cliente.pk).exists())
+        # Los usuarios no se borran (sección 6.3).
+        self.assertTrue(type(usuario).objects.filter(pk=usuario.pk).exists())
+
+    def test_con_equipos_y_cuenta_activa_pide_primero_los_equipos(self):
+        cliente = crear_cliente(con_cuenta=True)
+        crear_equipo(cliente)
+        respuesta = self.client.delete(url_de(cliente))
+        self.assertEqual(respuesta.status_code, 409)
+        self.assertEqual(respuesta.json()["mensaje"], MENSAJE_CLIENTE_CON_EQUIPOS)
 
     def test_inexistente_es_404(self):
         self.assertEqual(self.client.delete(url_de(999999)).status_code, 404)

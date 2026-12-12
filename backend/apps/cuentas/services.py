@@ -81,35 +81,80 @@ def segundos_de_bloqueo(usuario_normalizado, ip):
     return restantes
 
 
-def _contar_fallo(usuario_normalizado, ip):
-    """Suma un fallo a cada contador. Devuelve el motivo del bloqueo y su fin,
-    o ``(None, None)`` si ningún contador llegó a su límite."""
+# El contador no es un número que se lee y se vuelve a escribir: con la caché
+# de base de datos, ``cache.incr`` también lee y escribe en dos pasos, y los
+# intentos simultáneos se pisaban (QA-02). Cada intento aparta un lugar propio
+# (``intento:<tipo>:<n>``) con ``cache.add``, que inserta la llave en la tabla
+# de la caché: su llave primaria impide que dos peticiones aparten el mismo
+# lugar. El intento se aparta ANTES de revisar la contraseña, así que con 5
+# lugares nunca se revisan más de 5 contraseñas seguidas, lleguen como lleguen.
+
+
+def _claves_de_intentos(tipo, valor, limite):
+    return [
+        _clave(f"intento:{tipo}:{numero}", valor) for numero in range(1, limite + 1)
+    ]
+
+
+def _apartar_intento(tipo, valor, limite):
+    """Aparta el siguiente intento del contador y devuelve su número (1 a
+    ``limite``), o ``None`` si ya están todos apartados."""
+    duracion = int(DURACION_DEL_BLOQUEO.total_seconds())
+    claves = _claves_de_intentos(tipo, valor, limite)
+    # Leerlas borra las vencidas: así ``cache.add`` las vuelve a insertar (y la
+    # llave primaria decide) en vez de actualizar una fila vencida.
+    ocupadas = cache.get_many(claves)
+    for numero, clave in enumerate(claves, start=1):
+        if clave in ocupadas or not cache.add(clave, True, duracion):
+            continue
+        # Como un contador: los intentos anteriores duran 15 minutos desde el último.
+        for anterior in claves[: numero - 1]:
+            cache.touch(anterior, duracion)
+        return numero
+    return None
+
+
+def _apartar_intentos(usuario_normalizado, ip):
+    """Aparta un intento en cada contador. Devuelve ``{tipo: número}``, o ``None``
+    si algún contador ya no tiene lugar (otros intentos simultáneos lo llenaron)."""
+    apartados = {}
+    for tipo, valor, limite in _sujetos_del_bloqueo(usuario_normalizado, ip):
+        numero = _apartar_intento(tipo, valor, limite)
+        if numero is None:
+            return None
+        apartados[tipo] = numero
+    return apartados
+
+
+def _bloquear_si_llego_al_limite(usuario_normalizado, ip, apartados):
+    """Tras un fallo, bloquea cada contador cuyo intento fue el último permitido.
+    Devuelve el motivo del primer bloqueo y su fin, o ``(None, None)``."""
     duracion = int(DURACION_DEL_BLOQUEO.total_seconds())
     motivo = hasta = None
     for tipo, valor, limite in _sujetos_del_bloqueo(usuario_normalizado, ip):
-        clave = _clave(f"fallos:{tipo}", valor)
-        fallos = (cache.get(clave) or 0) + 1
-        if fallos >= limite:
-            fin = timezone.now() + DURACION_DEL_BLOQUEO
-            cache.set(_clave(f"bloqueo:{tipo}", valor), fin, duracion)
-            cache.delete(clave)
-            if motivo is None:
-                motivo, hasta = tipo, fin
-        else:
-            cache.set(clave, fallos, duracion)
+        if apartados.get(tipo, 0) < limite:
+            continue
+        fin = timezone.now() + DURACION_DEL_BLOQUEO
+        # Primero el bloqueo y luego vaciar el contador: un intento simultáneo
+        # que aparte un lugar recién liberado ya encuentra el bloqueo.
+        cache.set(_clave(f"bloqueo:{tipo}", valor), fin, duracion)
+        cache.delete_many(_claves_de_intentos(tipo, valor, limite))
+        if motivo is None:
+            motivo, hasta = tipo, fin
     return motivo, hasta
 
 
 def reiniciar_bloqueo(usuario_normalizado, ip=None):
     """Reinicia el contador y el bloqueo del usuario y, si se da, el contador de la IP."""
-    cache.delete_many(
-        [
-            _clave("fallos:usuario", usuario_normalizado),
-            _clave("bloqueo:usuario", usuario_normalizado),
-        ]
-    )
+    claves = [
+        *_claves_de_intentos(
+            "usuario", usuario_normalizado, FALLOS_PARA_BLOQUEAR_USUARIO
+        ),
+        _clave("bloqueo:usuario", usuario_normalizado),
+    ]
     if ip:
-        cache.delete(_clave("fallos:ip", ip))
+        claves += _claves_de_intentos("ip", ip, FALLOS_PARA_BLOQUEAR_IP)
+    cache.delete_many(claves)
 
 
 # ---------------------------------------------------------------------------
@@ -149,28 +194,61 @@ def _nombre_de_usuario_de(usuario_normalizado):
     return usuario_normalizado
 
 
-def iniciar_sesion(request, texto_usuario, contrasena):
-    """Inicia la sesión o lanza ``Throttled`` (429) o ``AuthenticationFailed`` (401).
+def _segundos_de_espera(usuario_normalizado, ip):
+    # Sin bloqueo vigente (otro intento simultáneo todavía no lo fija): se pide
+    # esperar el bloqueo completo.
+    return segundos_de_bloqueo(usuario_normalizado, ip) or int(
+        DURACION_DEL_BLOQUEO.total_seconds()
+    )
+
+
+def autenticar(
+    request, texto_usuario, contrasena, detalle_extra=None, *, cuenta_admitida=None
+):
+    """Revisa las credenciales con el bloqueo de 8.3 y devuelve el usuario.
+
+    Lanza ``Throttled`` (429) o ``AuthenticationFailed`` (401). La usan el
+    inicio de sesión de la API y el del panel de administración, así que los
+    fallos de los dos cuentan para el mismo bloqueo. ``detalle_extra`` se agrega
+    al detalle de los registros de la bitácora (por ejemplo, el origen).
+
+    ``cuenta_admitida`` es una regla opcional de quien llama: si devuelve
+    ``False`` para el usuario de unas credenciales correctas, el intento se trata
+    exactamente como una contraseña incorrecta (``login_fallido``, cuenta para el
+    bloqueo y la misma respuesta), para no revelar que la contraseña era buena.
+    El panel no la pasa: sus superusuarios no tienen rol.
 
     Los fallos y los bloqueos se registran antes de lanzar el error, fuera de
     cualquier transacción, para que la respuesta de error no los deshaga.
     """
+    detalle_extra = detalle_extra or {}
     usuario_normalizado = _nombre_de_usuario_de(normalizar_usuario(texto_usuario))
     ip = obtener_ip(request)
 
     restantes = segundos_de_bloqueo(usuario_normalizado, ip)
     if restantes:
         raise Throttled(wait=restantes)
+    apartados = _apartar_intentos(usuario_normalizado, ip)
+    if apartados is None or segundos_de_bloqueo(usuario_normalizado, ip):
+        # Otros intentos simultáneos ya usaron los lugares o acaban de bloquear:
+        # la contraseña ni siquiera se revisa.
+        raise Throttled(wait=_segundos_de_espera(usuario_normalizado, ip))
 
     usuario = authenticate(request, username=usuario_normalizado, password=contrasena)
+    if (
+        usuario is not None
+        and cuenta_admitida is not None
+        and not cuenta_admitida(usuario)
+    ):
+        usuario = None
     if usuario is None:
         registrar_auditoria(
             AccionAuditoria.LOGIN_FALLIDO,
             texto_usuario,
-            detalle={"usuario_tecleado": texto_usuario},
+            detalle={"usuario_tecleado": texto_usuario, **detalle_extra},
             request=request,
         )
-        motivo, hasta = _contar_fallo(usuario_normalizado, ip)
+        motivo, hasta = _bloquear_si_llego_al_limite(usuario_normalizado, ip, apartados)
         if motivo is not None:
             registrar_auditoria(
                 AccionAuditoria.CUENTA_BLOQUEADA,
@@ -179,13 +257,33 @@ def iniciar_sesion(request, texto_usuario, contrasena):
                     "usuario_tecleado": texto_usuario,
                     "motivo": motivo,
                     "hasta": timezone.localtime(hasta),
+                    **detalle_extra,
                 },
                 request=request,
             )
-            raise Throttled(wait=segundos_de_bloqueo(usuario_normalizado, ip))
+            raise Throttled(wait=_segundos_de_espera(usuario_normalizado, ip))
         raise AuthenticationFailed()
 
     reiniciar_bloqueo(usuario_normalizado, ip)
+    return usuario
+
+
+def tiene_un_solo_rol(usuario):
+    """``True`` si la cuenta tiene exactamente un rol (6.1)."""
+    return rol_de(usuario) is not None
+
+
+def iniciar_sesion(request, texto_usuario, contrasena):
+    """Inicia la sesión de la API o lanza ``Throttled`` (429) o
+    ``AuthenticationFailed`` (401).
+
+    Solo entra una cuenta con exactamente un rol: sin rol (por ejemplo, un
+    superusuario de ``createsuperuser``) o con varios, el intento es un fallo
+    más, igual que una contraseña incorrecta. El panel no aplica esta regla.
+    """
+    usuario = autenticar(
+        request, texto_usuario, contrasena, cuenta_admitida=tiene_un_solo_rol
+    )
     login(request, usuario)
     registrar_auditoria(AccionAuditoria.LOGIN_CORRECTO, usuario, request=request)
     return sesion_de(request)

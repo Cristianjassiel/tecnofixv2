@@ -283,6 +283,22 @@ class UsuariosTests(APITestCase):
                     self.assertEqual(respuesta.status_code, 400)
                     self.assertIn(campo, respuesta.json()["errores"])
 
+    def test_telefono_solo_acepta_digitos_del_0_al_9(self):
+        """QA-11: dígitos de otros alfabetos no cuentan como los 10 dígitos."""
+        for valor in ("٤١٨١٢٣٤٥٦٧", "４１８１２３４５６７", "418123456٧"):
+            with self.subTest(valor=valor):
+                respuesta = self.client.post(
+                    USUARIOS, datos_nuevos(telefono=valor), format="json"
+                )
+                self.assertEqual(respuesta.status_code, 400)
+                self.assertIn("telefono", respuesta.json()["errores"])
+        usuario = crear_recepcionista()
+        respuesta = self.client.patch(
+            f"{USUARIOS}{usuario.pk}/", {"telefono": "٤١٨١٢٣٤٥٦٧"}, format="json"
+        )
+        self.assertEqual(respuesta.status_code, 400)
+        self.assertIn("telefono", respuesta.json()["errores"])
+
     def test_telefono_es_opcional(self):
         datos = datos_nuevos()
         del datos["telefono"]

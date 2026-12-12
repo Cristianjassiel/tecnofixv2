@@ -3,6 +3,7 @@
 from datetime import timedelta
 from unittest import mock
 
+from django.test import override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient, APITestCase
 from rest_framework.throttling import ScopedRateThrottle
@@ -280,6 +281,7 @@ class BloqueoTests(APITestCase):
         )
         self.assertEqual(desde_otra_ip.status_code, 200)
 
+    @override_settings(CONFIAR_EN_X_FORWARDED_FOR=True)
     def test_la_ip_sale_de_x_forwarded_for(self):
         for numero in range(20):
             self.client.post(

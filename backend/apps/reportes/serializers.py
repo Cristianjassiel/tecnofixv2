@@ -56,7 +56,16 @@ class IndicadorSerializer(serializers.Serializer):
     unidad = serializers.ChoiceField(choices=OPCIONES_UNIDAD)
     variacion = serializers.FloatField(
         allow_null=True,
-        help_text="Contra el periodo anterior de la misma duración (0.12 = +12 %).",
+        help_text=(
+            "Contra el periodo anterior de la misma duración (0.12 = +12 %). Solo la "
+            "llevan los indicadores que cuentan hechos de un periodo (ingresos, "
+            "tiempoPromedio, calificacionPromedio, recibidasHoy, cobradoHoy, "
+            "terminadasEnPeriodo); los que cuentan existencias del momento "
+            "(ordenesAbiertas, cotizacionesPendientes, listasParaEntregar, "
+            "fechaVencida, misAbiertas, misUrgentes, porDiagnosticar, enReparacion) "
+            "la tienen siempre en `null`. También es `null` si no hay valor anterior "
+            "o si el anterior es 0."
+        ),
     )
 
 
@@ -187,6 +196,18 @@ class ParametrosReporteSerializer(serializers.Serializer):
         default="json",
         error_messages={"invalid_choice": "Elige json, xlsx o pdf."},
     )
+
+    def _validar_fecha(self, fecha):
+        error = services.error_de_fecha(fecha)
+        if error:
+            raise serializers.ValidationError(error)
+        return fecha
+
+    def validate_desde(self, fecha):
+        return self._validar_fecha(fecha)
+
+    def validate_hasta(self, fecha):
+        return self._validar_fecha(fecha)
 
     def validate(self, datos):
         rango = services.rango_de_reporte(datos.get("desde"), datos.get("hasta"))

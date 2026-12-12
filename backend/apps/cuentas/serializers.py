@@ -5,6 +5,8 @@ del documento del frontend). Las reglas de negocio (especialidad por rol,
 cliente ligado, unicidad, validadores de contraseña) viven en ``services.py``.
 """
 
+import re
+
 from django.core.exceptions import ObjectDoesNotExist
 from django.core.validators import RegexValidator
 from rest_framework import serializers
@@ -22,7 +24,12 @@ solo_letras = RegexValidator(
 formato_usuario = RegexValidator(
     r"^[a-z0-9._]+$", "Usa solo minúsculas, dígitos, punto y guion bajo."
 )
-formato_telefono = RegexValidator(r"^\d{10}$", "Teléfono debe tener 10 dígitos.")
+# ``re.ASCII``: en Python ``\d`` también acepta dígitos de otros alfabetos
+# («٤١٨...»), y el teléfono son 10 dígitos del 0 al 9 (QA-11). El patrón que
+# publica el contrato no cambia: en JavaScript ``\d`` ya es solo 0-9.
+formato_telefono = RegexValidator(
+    r"^\d{10}$", "Teléfono debe tener 10 dígitos.", flags=re.ASCII
+)
 
 
 def nombre_completo(usuario):

@@ -59,16 +59,6 @@ def contar_abiertas():
     return Count("pk", filter=ABIERTA)
 
 
-def contar_abiertas_en(momento):
-    """Órdenes que estaban abiertas en ``momento``: ya recibidas y todavía sin
-    entregar ni devolver (las cerradas guardan su fecha de entrega)."""
-    return Count(
-        "pk",
-        filter=Q(fecha_recepcion__lt=momento)
-        & (Q(fecha_entrega__isnull=True) | Q(fecha_entrega__gte=momento)),
-    )
-
-
 def sumar_cobrado(rango):
     """Costo final de las órdenes entregadas y devueltas dentro del rango."""
     return Sum(
