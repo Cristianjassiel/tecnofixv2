@@ -1,0 +1,140 @@
+/*
+ * Hoja de entrada del frontend. Dueño: front-diseno-ui.
+ * La importa src/main.jsx (de front-arquitecto); conserva este nombre.
+ *
+ * Fuentes desde Google Fonts (documento técnico, sección 14: la CSP de Nginx
+ * las permite). Material Symbols Rounded va recortado a los íconos que usa el
+ * proyecto («icon_names», en orden alfabético). Para agregar un ícono se pide al
+ * orquestador y se agrega aquí: un ícono fuera de la lista no se dibuja.
+ */
+@import url("https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,400,0..1,0&icon_names=account_circle,add,add_a_photo,add_circle,admin_panel_settings,arrow_back,arrow_downward,arrow_upward,assignment,assignment_return,bar_chart,block,build,build_circle,calendar_month,cancel,check,check_circle,chevron_left,chevron_right,close,cloud_off,dashboard,delete,devices,download,edit,engineering,error,event_busy,expand_less,expand_more,filter_list,gpp_bad,groups,handshake,history,home,hourglass_top,image,inbox,info,inventory_2,key,laptop,lock,login,logout,mail,manage_accounts,menu,menu_open,more_vert,move_to_inbox,payments,person,person_add,person_check,person_off,photo_camera,point_of_sale,policy,price_change,print,priority_high,receipt_long,refresh,request_quote,schedule,search,search_off,sell,shield,smartphone,star,support_agent,table_view,tablet,task_alt,toggle_off,toggle_on,troubleshoot,unfold_more,upload,verified_user,visibility,warning&display=block");
+
+@import "tailwindcss";
+@import "./tokens.css";
+@import "./impresion.css";
+
+@layer base {
+  :root {
+    /* Densidad (2.6). En pantallas táctiles y en el portal del cliente los
+       controles miden 44 px; el personal en escritorio usa 40 px (densidad 6). */
+    --alto-control: 2.75rem;
+    --alto-fila: 3.5rem;
+    color-scheme: light;
+  }
+
+  @media (min-width: 64rem) {
+    :root {
+      --alto-control: 2.5rem;
+      --alto-fila: 2.75rem;
+    }
+  }
+
+  /* El portal del cliente (o cualquier zona) se vuelve menos densa con esta clase. */
+  .densidad-comoda {
+    --alto-control: 2.75rem;
+    --alto-fila: 3.5rem;
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    margin: 0;
+    font-family: var(--font-sans);
+    font-size: var(--text-base);
+    line-height: var(--text-base--line-height);
+    color: var(--color-texto);
+    background-color: var(--color-fondo);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* El foco siempre se ve: anillo azul con separación blanca, para que también
+     se distinga sobre los botones primarios (foco sobre primario: 1.82:1). */
+  :focus-visible {
+    outline: 2px solid var(--color-foco);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 2px var(--color-superficie);
+  }
+
+  /* Los campos de texto muestran el anillo con cualquier foco (también los
+     segmentos del campo de fecha, que no activan :focus-visible). */
+  input:not([type="checkbox"]):not([type="radio"]):focus,
+  select:focus,
+  textarea:focus {
+    outline: 2px solid var(--color-foco);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background-color: var(--color-primario-suave);
+    color: var(--color-texto);
+  }
+
+  [hidden] {
+    display: none !important;
+  }
+
+  /* Reducir movimiento: se apagan animaciones y transiciones en todo el sitio. */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+@layer components {
+  /* Íconos de Material Symbols Rounded. Los usa el componente Icono. */
+  .icono {
+    font-family: "Material Symbols Rounded";
+    font-weight: 400;
+    font-style: normal;
+    font-size: 1.25rem;
+    line-height: 1;
+    letter-spacing: normal;
+    text-transform: none;
+    display: inline-block;
+    white-space: nowrap;
+    word-wrap: normal;
+    direction: ltr;
+    flex-shrink: 0;
+    width: 1em;
+    height: 1em;
+    overflow: hidden;
+    user-select: none;
+    -webkit-font-smoothing: antialiased;
+    font-feature-settings: "liga";
+    font-variation-settings:
+      "FILL" 0,
+      "wght" 400,
+      "GRAD" 0,
+      "opsz" 24;
+  }
+
+  .icono-sm {
+    font-size: 1rem;
+  }
+  .icono-lg {
+    font-size: 1.5rem;
+  }
+  .icono-xl {
+    font-size: 2rem;
+  }
+  .icono-2xl {
+    font-size: 3rem;
+  }
+
+  .icono-relleno {
+    font-variation-settings:
+      "FILL" 1,
+      "wght" 400,
+      "GRAD" 0,
+      "opsz" 24;
+  }
+}

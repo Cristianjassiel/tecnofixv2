@@ -1,0 +1,172 @@
+/*
+ * Estilos de impresión del ticket (documento del proyecto del frontend, 2.7).
+ * Dueño: front-diseno-ui.
+ *
+ * Contrato con los demás agentes:
+ * - «no-imprimir»: lo que nunca va al papel. Navegación lo pone en el menú, la
+ *   barra superior y el panel lateral; los botones y las notificaciones ya se
+ *   ocultan solos.
+ * - «solo-imprimir»: lo que solo aparece en el papel (por ejemplo, la firma).
+ * - Clases «ticket-*»: estructura del ticket (F4). Los componentes HojaTicket,
+ *   SeccionTicket, DatosTallerTicket y FirmaTicket ya las aplican.
+ */
+
+/* En pantalla, lo que es solo para el papel no se ve. */
+@media screen {
+  .solo-imprimir {
+    display: none !important;
+  }
+}
+
+/* Estructura del ticket, en pantalla y en papel */
+@layer components {
+  .ticket-hoja {
+    max-width: 48rem;
+    margin-inline: auto;
+    background-color: var(--color-superficie);
+    color: var(--color-texto);
+    border: 1px solid var(--color-borde);
+    border-radius: var(--radius-lg);
+    padding: calc(var(--spacing) * 6);
+    display: flex;
+    flex-direction: column;
+    gap: calc(var(--spacing) * 4);
+  }
+
+  .ticket-encabezado {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: calc(var(--spacing) * 4);
+    padding-bottom: calc(var(--spacing) * 3);
+    border-bottom: 2px solid var(--color-texto);
+  }
+
+  /* Lugar del bloque «Datos del taller» (los datos salen de la configuración
+     del arquitecto; aquí solo se reserva su sitio). */
+  .ticket-datos-taller {
+    font-size: var(--text-sm);
+    line-height: var(--text-sm--line-height);
+    color: var(--color-texto-secundario);
+  }
+
+  .ticket-folio {
+    font-size: 2.5rem;
+    line-height: 1;
+    font-weight: var(--font-weight-bold);
+    letter-spacing: -0.01em;
+  }
+
+  .ticket-seccion {
+    break-inside: avoid;
+  }
+
+  .ticket-seccion-titulo {
+    font-size: var(--text-xs);
+    line-height: var(--text-xs--line-height);
+    font-weight: var(--font-weight-semibold);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--color-texto-secundario);
+    margin-bottom: calc(var(--spacing) * 1);
+  }
+
+  .ticket-firma {
+    break-inside: avoid;
+    margin-top: calc(var(--spacing) * 8);
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: calc(var(--spacing) * 8);
+  }
+
+  .ticket-firma-linea {
+    min-height: 2.5cm;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    border-bottom: 1px solid var(--color-texto);
+    padding-bottom: calc(var(--spacing) * 1);
+  }
+
+  .ticket-firma-etiqueta {
+    font-size: var(--text-sm);
+    margin-top: calc(var(--spacing) * 1);
+    text-align: center;
+  }
+}
+
+@media print {
+  @page {
+    size: letter;
+    margin: 1.5cm;
+  }
+
+  html,
+  body {
+    background: var(--color-papel) !important;
+    color: var(--color-tinta) !important;
+    font-size: 11pt;
+    line-height: 1.35;
+  }
+
+  /* Lo que no va en papel */
+  .no-imprimir,
+  nav,
+  aside,
+  button,
+  dialog,
+  [role="toolbar"],
+  .region-notificaciones {
+    display: none !important;
+  }
+
+  /* Blanco y negro, sin sombras ni fondos */
+  *,
+  *::before,
+  *::after {
+    background: transparent !important;
+    color: var(--color-tinta) !important;
+    box-shadow: none !important;
+    text-shadow: none !important;
+    border-color: var(--color-tinta) !important;
+  }
+
+  /* Las insignias conservan ícono y etiqueta; el color pasa a contorno. */
+  .insignia {
+    border: 1px solid var(--color-tinta) !important;
+  }
+
+  a {
+    text-decoration: none !important;
+  }
+
+  .ticket-hoja {
+    max-width: none;
+    border: 0;
+    border-radius: 0;
+    padding: 0;
+    gap: 10pt;
+    font-size: 11pt;
+  }
+
+  .ticket-datos-taller {
+    font-size: 10pt;
+  }
+
+  .ticket-folio {
+    font-size: 28pt;
+  }
+
+  .ticket-seccion-titulo {
+    font-size: 10pt;
+  }
+
+  .ticket-firma {
+    margin-top: 24pt;
+  }
+
+  .ticket-firma-etiqueta {
+    font-size: 10pt;
+  }
+}
