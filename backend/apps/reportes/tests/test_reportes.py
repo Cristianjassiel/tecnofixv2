@@ -269,6 +269,48 @@ class RangoTests(ReportesConDemostracion):
         self.assertEqual(respuesta.status_code, 400)
         self.assertIn("formato", respuesta.json()["errores"])
 
+    def test_la_ultima_fecha_posible_responde_400_en_su_campo(self):
+        """QA-06: 9999-12-31 no se puede usar (el rango termina al día siguiente)."""
+        for reporte in RUTAS:
+            for formato in ("json", "xlsx", "pdf"):
+                with self.subTest(reporte=reporte, formato=formato):
+                    respuesta = self.pedir(
+                        reporte,
+                        desde="9999-12-31",
+                        hasta="9999-12-31",
+                        formato=formato,
+                    )
+                    self.assertEqual(respuesta.status_code, 400)
+                    cuerpo = respuesta.json()
+                    self.assertEqual(cuerpo["codigo"], "VALIDACION")
+                    self.assertEqual(
+                        cuerpo["errores"],
+                        {
+                            "desde": "Escribe una fecha anterior al 31/12/9999.",
+                            "hasta": "Escribe una fecha anterior al 31/12/9999.",
+                        },
+                    )
+                respuesta = self.pedir(reporte, hasta="9999-12-31")
+                self.assertEqual(list(respuesta.json()["errores"]), ["hasta"])
+
+    def test_fechas_extremas_que_si_caben_responden_200(self):
+        casos = (
+            ("9999-12-30", "9999-12-30"),
+            ("9999-01-01", "9999-12-30"),
+            ("0001-01-01", "0001-01-01"),
+            ("0001-01-01", "0001-12-31"),
+        )
+        for reporte in RUTAS:
+            for desde, hasta in casos:
+                with self.subTest(reporte=reporte, desde=desde, hasta=hasta):
+                    respuesta = self.pedir(reporte, desde=desde, hasta=hasta)
+                    self.assertEqual(respuesta.status_code, 200)
+                    self.assertEqual(respuesta.json()["hasta"], hasta)
+        respuesta = self.pedir(
+            "ingresos", desde="9999-12-30", hasta="9999-12-30", formato="pdf"
+        )
+        self.assertEqual(respuesta.status_code, 200)
+
     def test_solo_el_administrador_ve_los_reportes(self):
         for usuario in ("ana", "luis", "maria"):
             self.client.force_authenticate(Usuario.objects.get(username=usuario))

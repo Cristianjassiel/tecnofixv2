@@ -209,7 +209,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-          description: 'Usuario o contraseña incorrectos: `CREDENCIALES_INVALIDAS`.'
+          description: 'Usuario o contraseña incorrectos, o cuenta sin exactamente
+            un rol (cuenta como intento fallido): `CREDENCIALES_INVALIDAS`.'
         '403':
           content:
             application/json:
@@ -260,6 +261,7 @@ paths:
     get:
       operationId: auth_me_retrieve
       description: Requiere sesión. Es la fuente de verdad de la sesión para el front.
+        Una sesión de una cuenta sin exactamente un rol responde 401 `SESION_EXPIRADA`.
       summary: Sesión actual
       tags:
       - autenticacion
@@ -761,7 +763,7 @@ paths:
       description: |-
         **Permiso:** `clientes:eliminar`.
 
-        409 si el cliente tiene equipos registrados, aunque no tengan órdenes; el mensaje pide eliminar primero sus equipos.
+        409 si el cliente tiene equipos registrados, aunque no tengan órdenes; el mensaje pide eliminar primero sus equipos. 409 también si tiene una cuenta activa del portal; el mensaje pide desactivarla primero.
       summary: Eliminar un cliente
       parameters:
       - in: path
@@ -801,7 +803,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: 'Choca con el estado actual: `CONFLICTO`. Si el cliente tiene
-            equipos registrados.'
+            equipos registrados o una cuenta activa del portal.'
         '429':
           content:
             application/json:
@@ -1022,7 +1024,7 @@ paths:
       description: |-
         **Permiso:** `equipos:crear`.
 
-        400 con mensaje claro si el número de serie ya existe.
+        400 con mensaje claro si el cliente ya tiene un equipo con ese número de serie.
       summary: Registrar un equipo
       tags:
       - equipos
@@ -1120,7 +1122,10 @@ paths:
       x-permiso: equipos:ver
     put:
       operationId: equipos_update
-      description: '**Permiso:** `equipos:editar`.'
+      description: |-
+        **Permiso:** `equipos:editar`.
+
+        409 si el equipo tiene órdenes y la edición cambia su cliente; el mensaje pide dar de alta un equipo nuevo para el otro cliente. Mandar el mismo cliente no cuenta como cambio. Sin órdenes, el cambio de cliente revisa el número de serie contra el cliente nuevo: 400 en `numeroSerie` si ya tiene un equipo con esa serie.
       summary: Reemplazar un equipo
       parameters:
       - in: path
@@ -1173,6 +1178,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: 'No existe o no es del usuario: `NO_ENCONTRADO`.'
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Choca con el estado actual: `CONFLICTO`. Si el equipo tiene
+            órdenes y la edición cambia su cliente.'
         '429':
           content:
             application/json:
@@ -1182,7 +1194,10 @@ paths:
       x-permiso: equipos:editar
     patch:
       operationId: equipos_partial_update
-      description: '**Permiso:** `equipos:editar`.'
+      description: |-
+        **Permiso:** `equipos:editar`.
+
+        409 si el equipo tiene órdenes y la edición cambia su cliente; el mensaje pide dar de alta un equipo nuevo para el otro cliente. Mandar el mismo cliente no cuenta como cambio. Sin órdenes, el cambio de cliente revisa el número de serie contra el cliente nuevo: 400 en `numeroSerie` si ya tiene un equipo con esa serie.
       summary: Editar un equipo
       parameters:
       - in: path
@@ -1234,6 +1249,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: 'No existe o no es del usuario: `NO_ENCONTRADO`.'
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: 'Choca con el estado actual: `CONFLICTO`. Si el equipo tiene
+            órdenes y la edición cambia su cliente.'
         '429':
           content:
             application/json:
@@ -2649,7 +2671,8 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorValidacion'
           description: 'Datos inválidos: `VALIDACION`, con `errores` por campo. Si
-            `hasta` es anterior a `desde` o el rango pasa de 366 días.'
+            una fecha no es válida o pasa del 30/12/9999, si `hasta` es anterior a
+            `desde` o si el rango pasa de 366 días.'
         '401':
           content:
             application/json:
@@ -2726,7 +2749,8 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorValidacion'
           description: 'Datos inválidos: `VALIDACION`, con `errores` por campo. Si
-            `hasta` es anterior a `desde` o el rango pasa de 366 días.'
+            una fecha no es válida o pasa del 30/12/9999, si `hasta` es anterior a
+            `desde` o si el rango pasa de 366 días.'
         '401':
           content:
             application/json:
@@ -2803,7 +2827,8 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorValidacion'
           description: 'Datos inválidos: `VALIDACION`, con `errores` por campo. Si
-            `hasta` es anterior a `desde` o el rango pasa de 366 días.'
+            una fecha no es válida o pasa del 30/12/9999, si `hasta` es anterior a
+            `desde` o si el rango pasa de 366 días.'
         '401':
           content:
             application/json:
@@ -2880,7 +2905,8 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorValidacion'
           description: 'Datos inválidos: `VALIDACION`, con `errores` por campo. Si
-            `hasta` es anterior a `desde` o el rango pasa de 366 días.'
+            una fecha no es válida o pasa del 30/12/9999, si `hasta` es anterior a
+            `desde` o si el rango pasa de 366 días.'
         '401':
           content:
             application/json:
@@ -3950,7 +3976,7 @@ components:
         telefono:
           type: string
           description: 10 dígitos.
-          pattern: ^\d{10}$
+          pattern: ^[0-9]{10}$
           maxLength: 10
           minLength: 10
         correo:
@@ -4020,7 +4046,7 @@ components:
           type: string
           minLength: 10
           description: 10 dígitos.
-          pattern: ^\d{10}$
+          pattern: ^[0-9]{10}$
           maxLength: 10
         correo:
           type: string
@@ -4225,7 +4251,8 @@ components:
           minLength: 1
         numeroSerie:
           type: string
-          description: Único; se guarda en mayúsculas.
+          description: 'Único por cliente: un cliente no repite número de serie entre
+            sus equipos. Se guarda en mayúsculas.'
           pattern: ^[A-Za-z0-9-]+$
           maxLength: 60
           minLength: 4
@@ -4301,7 +4328,8 @@ components:
         numeroSerie:
           type: string
           minLength: 4
-          description: Único; se guarda en mayúsculas.
+          description: 'Único por cliente: un cliente no repite número de serie entre
+            sus equipos. Se guarda en mayúsculas.'
           pattern: ^[A-Za-z0-9-]+$
           maxLength: 60
         color:
@@ -4542,7 +4570,12 @@ components:
           format: double
           nullable: true
           description: Contra el periodo anterior de la misma duración (0.12 = +12
-            %).
+            %). Solo la llevan los indicadores que cuentan hechos de un periodo (ingresos,
+            tiempoPromedio, calificacionPromedio, recibidasHoy, cobradoHoy, terminadasEnPeriodo);
+            los que cuentan existencias del momento (ordenesAbiertas, cotizacionesPendientes,
+            listasParaEntregar, fechaVencida, misAbiertas, misUrgentes, porDiagnosticar,
+            enReparacion) la tienen siempre en `null`. También es `null` si no hay
+            valor anterior o si el anterior es 0.
       required:
       - etiqueta
       - id
@@ -4993,7 +5026,7 @@ components:
           type: string
           minLength: 10
           description: 10 dígitos.
-          pattern: ^\d{10}$
+          pattern: ^[0-9]{10}$
           maxLength: 10
         correo:
           type: string
@@ -5025,7 +5058,8 @@ components:
         numeroSerie:
           type: string
           minLength: 4
-          description: Único; se guarda en mayúsculas.
+          description: 'Único por cliente: un cliente no repite número de serie entre
+            sus equipos. Se guarda en mayúsculas.'
           pattern: ^[A-Za-z0-9-]+$
           maxLength: 60
         color:

@@ -15,7 +15,8 @@ formato_nombre_completo = RegexValidator(
     r"^[A-Za-zÁÉÍÓÚÜÑáéíóúüñ .']+$",
     "Usa solo letras, espacios, punto y apóstrofo.",
 )
-formato_telefono = RegexValidator(r"^\d{10}$", "Teléfono debe tener 10 dígitos.")
+# Solo dígitos ASCII: ``\d`` aceptaría dígitos de otros alfabetos (QA-11).
+formato_telefono = RegexValidator(r"^[0-9]{10}$", "Teléfono debe tener 10 dígitos.")
 formato_numero_serie = RegexValidator(
     r"^[A-Za-z0-9-]+$", "Usa solo letras, dígitos y guiones."
 )
@@ -93,7 +94,10 @@ class _CamposDeEquipo(serializers.ModelSerializer):
         min_length=4,
         max_length=60,
         validators=[formato_numero_serie],
-        help_text="Único; se guarda en mayúsculas.",
+        help_text=(
+            "Único por cliente: un cliente no repite número de serie entre sus "
+            "equipos. Se guarda en mayúsculas."
+        ),
     )
     color = serializers.CharField(required=False, allow_blank=True, max_length=30)
 
@@ -137,3 +141,7 @@ class EquipoEscrituraSerializer(_CamposDeEquipo):
     class Meta:
         model = Equipo
         fields = ("cliente", "tipo", "marca", "modelo", "numero_serie", "color")
+        # La serie única por cliente la revisa el servicio, con su mensaje en el
+        # campo ``numeroSerie``. Sin esto, DRF agregaría su propio validador de
+        # la restricción (cliente, número de serie) con un error general.
+        validators = ()

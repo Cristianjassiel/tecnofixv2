@@ -3,6 +3,7 @@
 import django_filters
 from django import forms
 from django.utils import timezone
+from django_filters.constants import EMPTY_VALUES
 
 from apps.core.filtros import FiltroBusqueda
 
@@ -20,6 +21,27 @@ class FormularioConRango(forms.Form):
         if desde and hasta and hasta < desde:
             self.add_error("hasta", MENSAJE_RANGO_INVALIDO)
         return datos
+
+
+ORDEN_POR_DEFECTO = ("-fecha_recepcion", "-folio", "-id")
+
+
+class OrdenDeOrdenesEstable(django_filters.OrderingFilter):
+    """``orden`` del listado con desempate por ``id`` (sección 5.3).
+
+    Prioridad y fecha estimada repiten valores entre muchas órdenes; sin un
+    desempate único, PostgreSQL puede devolver las órdenes empatadas en otro
+    orden en cada página, y la paginación repite unas y salta otras. El
+    desempate sigue la dirección del primer criterio. Sin ``orden`` se usa el
+    orden por defecto (más recientes primero), también con desempate.
+    """
+
+    def filter(self, queryset, value):
+        if value in EMPTY_VALUES:
+            return queryset.order_by(*ORDEN_POR_DEFECTO)
+        campos = [self.get_ordering_value(parametro) for parametro in value]
+        desempate = "-id" if campos[0].startswith("-") else "id"
+        return queryset.order_by(*campos, desempate)
 
 
 class FiltroOrdenes(django_filters.FilterSet):
@@ -43,7 +65,7 @@ class FiltroOrdenes(django_filters.FilterSet):
     vencidas = django_filters.ChoiceFilter(
         choices=(("1", "Solo vencidas"),), method="filtrar_vencidas"
     )
-    orden = django_filters.OrderingFilter(
+    orden = OrdenDeOrdenesEstable(
         fields=(
             ("fecha_recepcion", "fechaRecepcion"),
             ("folio", "folio"),

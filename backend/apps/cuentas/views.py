@@ -29,7 +29,7 @@ from apps.core.esquema import (
 from . import selectors, services
 from . import serializers as s
 from .filtros import FiltroAuditoria, FiltroUsuarios
-from .permisos import TienePermiso
+from .permisos import SesionConRol, TienePermiso
 
 
 class ConLimiteDeAlcance:
@@ -93,7 +93,10 @@ class VistaLogin(ConLimiteDeAlcance, APIView):
                 400,
                 401,
                 403,
-                d401="Usuario o contraseña incorrectos: `CREDENCIALES_INVALIDAS`.",
+                d401=(
+                    "Usuario o contraseña incorrectos, o cuenta sin exactamente un "
+                    "rol (cuenta como intento fallido): `CREDENCIALES_INVALIDAS`."
+                ),
                 d403="Falta el token CSRF o caducó: `TOKEN_SEGURIDAD_INVALIDO`.",
                 e429="También por bloqueo tras intentos fallidos.",
             ),
@@ -121,10 +124,16 @@ class VistaLogout(APIView):
 
 
 class VistaMe(APIView):
+    permission_classes = (SesionConRol,)
+
     @extend_schema(
         tags=[ETIQUETA_AUTENTICACION],
         summary="Sesión actual",
-        description="Requiere sesión. Es la fuente de verdad de la sesión para el front.",
+        description=(
+            "Requiere sesión. Es la fuente de verdad de la sesión para el front. "
+            "Una sesión de una cuenta sin exactamente un rol responde 401 "
+            "`SESION_EXPIRADA`."
+        ),
         responses={200: s.SesionSerializer, **errores(401, 429)},
         extensions={"x-permiso": "sesion"},
     )

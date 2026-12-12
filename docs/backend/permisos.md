@@ -16,6 +16,7 @@ Esta es la matriz que aplica el backend. El código y esta tabla son exactamente
   4. Acción declarada: la decide `puede()`; si el rol no tiene el permiso, **403** `SIN_PERMISO`.
 - Es el primer nivel (por rol). El segundo (por objeto) son los querysets filtrados por usuario: lo que no es del usuario responde 404.
 - La sesión (`GET /api/auth/me/` y el login) devuelve en `permisos` la lista de su rol, en el orden de esta tabla.
+- Solo una cuenta con exactamente un rol tiene sesión en la API (decisión de Cristian, QA B4): el login trata una cuenta sin rol o con varios igual que una contraseña incorrecta (**401** `CREDENCIALES_INVALIDAS`, `login_fallido` y un fallo más para el bloqueo), y `GET /api/auth/me/` con una sesión así responde **401** `SESION_EXPIRADA`, nunca `rol: null`. El panel de administración no aplica esta regla: los superusuarios de `createsuperuser` no tienen rol.
 
 ## Matriz
 
@@ -83,7 +84,8 @@ El administrador tiene todos los permisos **excepto** `ordenes:aprobar` y `orden
 | Endpoint | Permiso |
 |---|---|
 | `GET /api/auth/csrf/`, `POST /api/auth/login/`, `POST /api/auth/recuperar/`, `POST /api/auth/recuperar/confirmar/` | Público |
-| `POST /api/auth/logout/`, `GET /api/auth/me/` | Cualquier usuario con sesión |
+| `POST /api/auth/logout/` | Cualquier usuario con sesión |
+| `GET /api/auth/me/` | Cualquier usuario con sesión y exactamente un rol |
 | `GET /api/usuarios/`, `GET /api/usuarios/{id}/` | `usuarios:ver` |
 | `POST /api/usuarios/` | `usuarios:crear` |
 | `PATCH /api/usuarios/{id}/`, `POST /api/usuarios/{id}/activar/`, `POST /api/usuarios/{id}/desactivar/` | `usuarios:editar` |

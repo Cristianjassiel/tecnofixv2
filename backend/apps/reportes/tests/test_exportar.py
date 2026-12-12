@@ -131,6 +131,45 @@ class ExportacionTests(APITestCase):
                         f'attachment; filename="tecnofix-{reporte}-2026-11-03_2026-12-02.{formato}"',
                     )
 
+    def test_pedir_el_archivo_con_su_tipo_en_accept_responde_el_archivo(self):
+        """QA-09: ``Accept`` con el tipo del archivo no responde 406."""
+        for reporte in REPORTES:
+            for formato, tipo in TIPOS.items():
+                with self.subTest(reporte=reporte, formato=formato):
+                    respuesta = self.client.get(
+                        f"/api/reportes/{reporte}/",
+                        {"formato": formato},
+                        HTTP_ACCEPT=tipo,
+                    )
+                    self.assertEqual(respuesta.status_code, 200)
+                    self.assertEqual(respuesta["Content-Type"], tipo)
+                    self.assertIn("attachment;", respuesta["Content-Disposition"])
+
+    def test_con_accept_de_archivo_los_errores_salen_en_json(self):
+        respuesta = self.client.get(
+            "/api/reportes/ingresos/",
+            {"formato": "pdf", "desde": "2026-12-02", "hasta": "2026-12-01"},
+            HTTP_ACCEPT=TIPOS["pdf"],
+        )
+        self.assertEqual(respuesta.status_code, 400)
+        self.assertEqual(respuesta["Content-Type"], "application/json")
+        self.assertEqual(respuesta.json()["codigo"], "VALIDACION")
+        self.client.force_authenticate(None)
+        respuesta = self.client.get(
+            "/api/reportes/ingresos/", {"formato": "xlsx"}, HTTP_ACCEPT=TIPOS["xlsx"]
+        )
+        self.assertEqual(respuesta.status_code, 401)
+        self.assertEqual(respuesta["Content-Type"], "application/json")
+
+    def test_el_json_sigue_negociando_con_accept(self):
+        respuesta = self.client.get(
+            "/api/reportes/ingresos/", HTTP_ACCEPT="application/json"
+        )
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(respuesta["Content-Type"], "application/json")
+        respuesta = self.client.get("/api/reportes/ingresos/", HTTP_ACCEPT=TIPOS["pdf"])
+        self.assertEqual(respuesta.status_code, 406)
+
     def test_json_y_errores_no_dejan_evento(self):
         antes = RegistroAuditoria.objects.count()
         self.client.get("/api/reportes/ingresos/")

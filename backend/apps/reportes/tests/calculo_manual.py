@@ -64,18 +64,6 @@ def _cotizacion_pendiente(orden):
     )
 
 
-def abiertas_al_inicio(lista, desde):
-    total = 0
-    for orden in lista:
-        recibida_antes = dia(orden.fecha_recepcion) < desde
-        seguia_abierta = (
-            orden.fecha_entrega is None or dia(orden.fecha_entrega) >= desde
-        )
-        if recibida_antes and seguia_abierta:
-            total += 1
-    return total
-
-
 def cobrado(lista, desde, hasta):
     total = Decimal(0)
     for orden in lista:
@@ -177,10 +165,8 @@ def indicadores_del_tecnico(tecnico, nombre_del_periodo, hoy):
     abiertas = [orden for orden in lista if orden.estado not in CERRADOS]
     hechas = terminadas(tecnico, desde, hasta)
     return {
-        "misAbiertas": (
-            len(abiertas),
-            variacion(len(abiertas), abiertas_al_inicio(lista, desde)),
-        ),
+        # Existencias del momento: sin variación (decisión de Cristian).
+        "misAbiertas": (len(abiertas), None),
         "misUrgentes": (
             sum(1 for orden in abiertas if orden.prioridad == "urgente"),
             None,

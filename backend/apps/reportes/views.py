@@ -10,6 +10,7 @@ from typing import ClassVar
 from django.http import HttpResponse
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema
+from rest_framework.negotiation import DefaultContentNegotiation
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -62,7 +63,10 @@ def _reporte(resumen, texto, serializador):
             (200, TIPO_PDF): OpenApiResponse(OpenApiTypes.BINARY, description="PDF."),
             **errores_con_sesion(
                 400,
-                e400="Si `hasta` es anterior a `desde` o el rango pasa de 366 días.",
+                e400=(
+                    "Si una fecha no es válida o pasa del 30/12/9999, si `hasta` es "
+                    "anterior a `desde` o si el rango pasa de 366 días."
+                ),
             ),
         },
         extensions={"x-permiso": "reportes:ver"},
@@ -105,9 +109,26 @@ class VistaResumen(APIView):
         return Response(s.ResumenSerializer(resumen).data)
 
 
+class NegociacionDeReporte(DefaultContentNegotiation):
+    """Con ``formato`` distinto de ``json`` no se negocia con ``Accept``.
+
+    El archivo sale como ``HttpResponse`` sin pasar por un renderer, así que un
+    ``Accept: application/pdf`` o el de Excel es válido aunque los renderers
+    solo hablen JSON (QA-09). Lo que sí pasa por un renderer son los errores
+    (400, 401, 403), que siempre salen en JSON con el formato único.
+    """
+
+    def select_renderer(self, request, renderers, format_suffix=None):
+        if request.query_params.get("formato", "json") != "json":
+            renderer = renderers[0]
+            return renderer, renderer.media_type
+        return super().select_renderer(request, renderers, format_suffix)
+
+
 class VistaReporte(APIView):
     """Base de los cuatro reportes: JSON, o el archivo con ``formato=xlsx|pdf``."""
 
+    content_negotiation_class = NegociacionDeReporte
     permission_classes: ClassVar[list] = [TienePermiso]
     permisos: ClassVar[dict] = {"get": "reportes:ver"}
     reporte = None
