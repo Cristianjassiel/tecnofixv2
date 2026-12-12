@@ -525,3 +525,49 @@ Las correcciones pedidas a plataforma están hechas y revisadas. No se lanzó a 
 2. Bryan termina lo de los avisos y Cristian fusiona su rama.
 3. Con esa rama integrada, back-base-datos conecta `panel.py` en `admin.py` (QA-03) y se regenera el contrato.
 4. Segunda vuelta de back-qa-seguridad.
+
+## Tercera sesión del 11 de diciembre de 2026
+
+**Paso:** 4, última corrección antes de la segunda vuelta de QA. **Estado:** abierto.
+
+### Puerta
+Abierta: el paso 3 está en main. La vuelta de correcciones de Bryan (QA-02, 06, 08, 09, 11 y 14, serie por cliente, cuentas sin rol y `misAbiertas`) ya está fusionada en main (a34ae72) y esta rama la trae integrada (fa25289).
+
+### Línea base
+Informada por Cristian: suite completa contra PostgreSQL con 762 pruebas; solo fallan las 3 `qa03`. Contrato idéntico y sin advertencias.
+
+### Respuestas de Cristian a las dudas de la sesión anterior
+| Duda | Decisión de **Cristian** |
+| --- | --- |
+| `POST /api/auth/logout/` con una sesión sin rol | Se queda en 204 |
+| Una serie en minúsculas que el panel rechaza | Se corrige ahora: se guarda en mayúsculas |
+
+### Agentes lanzados
+Solo back-base-datos: conectar `panel.py` en `apps/cuentas/admin.py` (QA-03) y corregir la serie en minúsculas del panel. Resultado más abajo.
+
+| Agente | Tarea | Resultado | Revisión del orquestador |
+| --- | --- | --- | --- |
+| back-base-datos | QA-03 y serie en minúsculas en el panel | Conectó `panel.py` en `admin.site` con las tres asignaciones pedidas. El formulario del equipo pasa la serie a mayúsculas antes de validar, en la ficha y en los equipos en línea, y mide el máximo de 60 sobre lo que se guarda. Un superusuario sin rol entra por el formulario real; `password_change/` y `password_change/done/` dan 404. 5 pruebas nuevas, dos ampliadas y una renombrada | **Aceptada.** Leí el diff completo: solo tocó `admin.py` y `tests/test_modelos.py` de clientes y de cuentas. `panel.py` y `backend/tests/` siguen igual |
+
+### Comprobación final del orquestador
+Suite completa contra PostgreSQL, con `backend/tests/` y la configuración de pruebas: **767 pruebas, 0 fallas** (762 más 5 nuevas); pasan las 3 `qa03`. `ruff check` y `ruff format --check` limpios (163 archivos), `check` sin problemas, `makemigrations --check` sin cambios y contrato idéntico, sin advertencias.
+
+### Defectos
+QA-03 corregido; lo cierra QA en su segunda vuelta.
+
+### Duda resuelta
+| Duda | Decisión de **Cristian** |
+| --- | --- |
+| El encabezado del panel todavía muestra el enlace «Cambiar contraseña», que ahora lleva al 404 | Se queda así. Es un límite conocido y solo estético: la ruta responde 404 |
+
+### Avisos
+- El panel no revisa el mínimo de 4 caracteres ni el formato de la serie: el documento lo deja a los serializers. Ya era así.
+- **QA (segunda vuelta):** siguen los avisos de la sesión anterior (`serialized_rollback = True` en sus dos `TransactionTestCase` y el filtro `activo` no válido como defecto bajo ya conocido). `logout` sin rol se queda en 204.
+- **QA (segunda vuelta):** el enlace «Cambiar contraseña» del encabezado del panel **no es un defecto**: es un límite conocido, aceptado por Cristian.
+
+### Cierre de la sesión
+Las correcciones de plataforma están hechas y revisadas. No se lanzó a QA. El paso 4 sigue abierto. Falta:
+1. Cristian revisa y hace los commits de esta sesión, sin `backend/tests/` ni `docs/qa/`, que se suben al terminar QA.
+2. Segunda vuelta de back-qa-seguridad, en otra sesión, con su veredicto.
+
+Sin dudas pendientes. Sesión cerrada.
