@@ -12,12 +12,14 @@ import logging
 from django.core.exceptions import BadRequest, SuspiciousOperation
 from django.core.exceptions import PermissionDenied as PermisoDenegadoDeDjango
 from django.core.exceptions import ValidationError as ErrorDeValidacionDeDjango
+from django.core.validators import ProhibitNullCharactersValidator
 from django.http import Http404, JsonResponse
 from django.http.multipartparser import MultiPartParserError
 from rest_framework import exceptions, status
 from rest_framework.response import Response
 from rest_framework.serializers import as_serializer_error
 from rest_framework.settings import api_settings
+from rest_framework.validators import ProhibitSurrogateCharactersValidator
 from rest_framework.views import set_rollback
 
 registro = logging.getLogger("apps.core.errores")
@@ -56,6 +58,9 @@ class Mensaje:
     VALIDACION = "Revisa los campos marcados."
     CUERPO_INVALIDO = (
         "No pudimos leer los datos enviados. Revisa el formulario e intenta de nuevo."
+    )
+    CARACTER_NO_VALIDO = (
+        "El texto tiene un carácter que no es válido. Revísalo y escríbelo de nuevo."
     )
     CREDENCIALES_INVALIDAS = "Usuario o contraseña incorrectos."
     SESION_EXPIRADA = "Tu sesión terminó. Inicia sesión de nuevo."
@@ -122,6 +127,29 @@ def cuerpo_de_error(mensaje, codigo, errores=None, reintentar_en=None):
     return cuerpo
 
 
+# El carácter nulo y el medio carácter (``\u0000`` y ``\ud800`` en el JSON). Los
+# rechazan estos dos validadores en todo campo de texto y en el parámetro ``q``.
+CODIGOS_DE_CARACTER_NO_VALIDO = {
+    ProhibitNullCharactersValidator.code,
+    ProhibitSurrogateCharactersValidator.code,
+}
+
+
+def _texto_del_mensaje(detalle):
+    """El mensaje, en español y siempre posible de escribir en la respuesta."""
+    texto = str(detalle)
+    if getattr(detalle, "code", None) in CODIGOS_DE_CARACTER_NO_VALIDO:
+        # DRF no traduce el suyo y el de Django habla de «caracteres nulos».
+        return Mensaje.CARACTER_NO_VALIDO
+    try:
+        texto.encode()
+    except UnicodeEncodeError:
+        # Los campos de opciones repiten el valor recibido en su mensaje: con medio
+        # carácter, la respuesta no se podría escribir y saldría un 500.
+        return Mensaje.CARACTER_NO_VALIDO
+    return texto
+
+
 def _primer_mensaje(detalle):
     """El primer mensaje de un error de DRF, por anidado que venga."""
     if isinstance(detalle, dict):
@@ -136,7 +164,7 @@ def _primer_mensaje(detalle):
             if mensaje is not None:
                 return mensaje
         return None
-    return str(detalle)
+    return _texto_del_mensaje(detalle)
 
 
 def _es_cuerpo_nulo(detalle):
