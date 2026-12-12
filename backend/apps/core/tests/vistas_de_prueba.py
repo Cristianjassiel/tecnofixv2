@@ -130,5 +130,6 @@ urlpatterns = [
     path("prueba/lista/", VistaPaginada.as_view()),
 ]
 
+handler400 = "apps.core.errores.error_400"
 handler404 = "apps.core.errores.error_404"
 handler500 = "apps.core.errores.error_500"

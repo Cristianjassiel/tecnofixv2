@@ -1,8 +1,8 @@
 # Contratos del backend — TecnoFix Dolores
 
-**Dueño:** back-arquitecto (fase B1). **Va junto con:** `docs/api/openapi.yaml` (generado del código) y el documento técnico 1.4.3.
+**Dueño:** back-arquitecto (fase B1). **Va junto con:** `docs/api/openapi.yaml` (generado del código) y el documento técnico 1.4.5, más tres decisiones de Cristian posteriores a él: el número de serie único por cliente (5.2), la cuenta sin exactamente un rol (5.1) y los indicadores con `variacion` siempre `null` (5.5).
 
-Este documento fija lo que los agentes del backend y del frontend pueden dar por hecho sin conocer el código de los demás: las reglas comunes de la API, las piezas compartidas que ya existen, las funciones compartidas que programan otros agentes y el contrato de cada endpoint. Si algo de aquí y el documento técnico no coinciden, manda el documento técnico y se avisa al orquestador. Nada de lo publicado cambia sin pasar antes por el orquestador.
+Este documento fija lo que los agentes del backend y del frontend pueden dar por hecho sin conocer el código de los demás: las reglas comunes de la API, las piezas compartidas que ya existen, las funciones compartidas que programan otros agentes y el contrato de cada endpoint. Si algo de aquí y el documento técnico no coinciden, manda el documento técnico, salvo en esas tres decisiones, y se avisa al orquestador. Nada de lo publicado cambia sin pasar antes por el orquestador.
 
 ---
 
@@ -42,10 +42,10 @@ Este documento fija lo que los agentes del backend y del frontend pueden dar por
 
 | `codigo` | HTTP | Cuándo | `mensaje` |
 |---|---|---|---|
-| `VALIDACION` | 400 | Campos inválidos (`ValidationError` de DRF o de Django) o un cuerpo que no se puede leer (JSON mal formado) | «Revisa los campos marcados.» |
-| `CREDENCIALES_INVALIDAS` | 401 | `AuthenticationFailed` | «Usuario o contraseña incorrectos.» |
-| `SESION_EXPIRADA` | 401 | `NotAuthenticated` (DRF daría 403; aquí es 401) | «Tu sesión terminó. Inicia sesión de nuevo.» |
-| `SIN_PERMISO` | 403 | `PermissionDenied` y `SinPermiso` | «No tienes permiso para realizar esta acción.» (o el mensaje de `SinPermiso`) |
+| `VALIDACION` | 400 | Campos inválidos (`ValidationError` de DRF o de Django) o un cuerpo que no se puede leer: JSON mal formado, `null` o demasiado anidado, codificación (`charset`) que no es de texto, o formulario con demasiados campos, archivos o datos | «Revisa los campos marcados.» |
+| `CREDENCIALES_INVALIDAS` | 401 | `AuthenticationFailed`. También `POST /api/auth/login/` si la cuenta no tiene exactamente un rol (5.1) | «Usuario o contraseña incorrectos.» |
+| `SESION_EXPIRADA` | 401 | `NotAuthenticated` (DRF daría 403; aquí es 401). También `GET /api/auth/me/` si la sesión no tiene rol (5.1) | «Tu sesión terminó. Inicia sesión de nuevo.» |
+| `SIN_PERMISO` | 403 | `PermissionDenied` y `SinPermiso`. También una sesión sin rol en todo endpoint que pide un permiso `entidad:accion` | «No tienes permiso para realizar esta acción.» (o el mensaje de `SinPermiso`) |
 | `TOKEN_SEGURIDAD_INVALIDO` | 403 | Falló el CSRF, dentro de DRF o en una vista protegida a mano como el login | «Tu sesión de seguridad caducó. Recarga la página.» |
 | `NO_ENCONTRADO` | 404 | `NotFound`, `Http404` o ruta inexistente; también lo que existe pero no es del usuario | «No encontramos lo que buscas.» |
 | `CONFLICTO` | 409 | `ErrorDeNegocio`, `Conflicto`, `TransicionInvalida` | El mensaje de la excepción |
@@ -53,6 +53,12 @@ Este documento fija lo que los agentes del backend y del frontend pueden dar por
 | `DESCONOCIDO` | 500 | Cualquier otra excepción. La traza va al registro `apps.core.errores`, nunca al cliente | «Ocurrió un error inesperado. Intenta de nuevo más tarde.» |
 
 Errores del protocolo que la tabla 5.4 no menciona: conservan su código HTTP y usan `codigo: "DESCONOCIDO"` (405 método no permitido, 406 formato no aceptado, 415 tipo de contenido no soportado y el 501 temporal de los marcadores).
+
+Método que la ruta no atiende (5.4 y sección 20):
+
+- Con sesión: 405 `DESCONOCIDO`, sin importar el rol. Por ejemplo, `DELETE /api/usuarios/{id}/`.
+- Sin sesión: 401 `SESION_EXPIRADA`. Las rutas públicas no piden sesión y responden 405.
+- El 403 `SIN_PERMISO` es para una acción que sí tiene ruta, cuando el usuario no tiene el permiso.
 
 Fuera de las vistas de DRF también se responde con este formato: `CSRF_FAILURE_VIEW` (`apps.core.errores.fallo_csrf`) y los manejadores 400, 403, 404 y 500 de `config/urls.py`.
 
@@ -76,7 +82,7 @@ class SinPermiso(ErrorDeNegocio)       # 403, codigo "SIN_PERMISO"
 
 ### 3.2 Paginación — `apps/core/paginacion.py`
 
-`PaginacionTecnoFix` es la paginación por defecto (`DEFAULT_PAGINATION_CLASS`). Ninguna vista la declara a mano; solo `/api/accesorios/` la apaga con `pagination_class = None`. En el contrato los listados aparecen como `Paginated<Componente>List`.
+`PaginacionTecnoFix` es la paginación por defecto (`DEFAULT_PAGINATION_CLASS`). Ninguna vista la declara a mano; solo `/api/accesorios/` la apaga con `pagination_class = None`. En el contrato los listados aparecen como `Paginated<Componente>List` y todos declaran el 404 de la página que no existe: lo agrega `declarar_404_de_los_listados` (`apps/core/esquema.py`), sin que la vista lo declare.
 
 ### 3.3 Búsqueda libre — `apps/core/filtros.py`
 
@@ -97,7 +103,9 @@ obtener_ip(request) -> str | None
 - `usuario`: el usuario que hizo la acción (se guarda en `usuario` y su nombre de usuario en `usuario_texto`); `None` si no hay; o **el texto tecleado** en un login fallido (se guarda solo en `usuario_texto`, recortado a 150 caracteres). Un `AnonymousUser` cuenta como sin usuario.
 - `objeto`: instancia afectada, opcional. Se guarda `objeto_tipo = "app.modelo"` (por ejemplo `catalogo.servicio`) y `objeto_id = str(pk)`.
 - `detalle`: diccionario. Antes de guardarse se quitan, a cualquier profundidad, las claves que contengan `contrasena`, `contraseña` o `password`, y se convierten fechas, decimales y UUID a texto (`DjangoJSONEncoder`). Ejemplo: `{"antes": {"precio_refaccion": "850.00"}, "despues": {...}}`.
-- `request`: para la IP. `obtener_ip` toma la **última** dirección de `X-Forwarded-For` (la que pone Nginx) y, sin esa cabecera o si no es válida, `REMOTE_ADDR`. El bloqueo de login por IP (8.3) debe usar esta misma función.
+- `request`: para la IP. `obtener_ip` devuelve **`REMOTE_ADDR`** y no mira `X-Forwarded-For`, que cualquiera puede inventar (8.6). El bloqueo de login por IP (8.3) debe usar esta misma función.
+- **`CONFIAR_EN_X_FORWARDED_FOR`** (variable de entorno, apagada por defecto): con `1`, la IP es la **última** dirección de `X-Forwarded-For` y, si falta o no es válida, `REMOTE_ADDR`. La misma variable gobierna los límites de peticiones de DRF (`NUM_PROXIES`: 0 apagada, 1 encendida), así que la bitácora, el bloqueo y los límites ven la misma IP.
+- **Para despliegue (B5):** en el compose se enciende con `CONFIAR_EN_X_FORWARDED_FOR=1`, y `nginx.conf` debe **sobrescribir** la cabecera, sin agregarle valores: `proxy_set_header X-Forwarded-For $remote_addr;` (nunca `$proxy_add_x_forwarded_for`). El puerto de Gunicorn no se publica: quien llegue a él sin pasar por Nginx podría inventar la cabecera. Sin Nginx (desarrollo y plan B) se queda apagada.
 - Campos que escribe en `core.RegistroAuditoria` (el modelo es del agente de base de datos, sección 6.1): `accion`, `usuario` (FK opcional), `usuario_texto`, `objeto_tipo`, `objeto_id`, `detalle` (JSON), `ip` (puede ser nulo). `fecha` la pone el modelo. `objeto_tipo` y `objeto_id` deben aceptar cadena vacía.
 - Se llama dentro de la transacción del servicio, en el momento del evento.
 
@@ -116,6 +124,8 @@ obtener_ip(request) -> str | None
 - `config/settings/base.py`, `dev.py` y `test.py`. `prod.py` es del agente de despliegue y hereda de `base.py`.
 - Variables en `backend/.env.example` (4.3), incluida `DEFAULT_FROM_EMAIL`, el remitente del correo de recuperar contraseña (`settings.DEFAULT_FROM_EMAIL`). Las variables del sistema mandan; `backend/.env` solo completa las que falten (`config/entorno.py`, sin dependencias nuevas).
 - PostgreSQL siempre; SQLite solo con `DB_ENGINE=sqlite` (en `test.py`, en memoria).
+- La caché (bloqueo de login y límites) admite 10,000 entradas. Al pasarse borra las vencidas, pero nunca una vigente: `MAX_ENTRIES` 10,000 y `CULL_FREQUENCY` 1,000,000,000.
+- El cuerpo JSON lo lee `LectorJson` (`apps/core/lectores.py`) y `RevisarCodificacion` (`apps/core/codificacion.py`) revisa el `charset` de cada petición: lo ilegible responde 400.
 - `test.py`: hasher MD5, sin throttling por defecto y correo en memoria.
 
 ---
@@ -126,7 +136,7 @@ Firmas fijas. Quien las programa no cambia nombre, módulo ni parámetros sin pa
 
 ### 4.1 `rol_de(usuario)` — `apps/cuentas/models.py` (base de datos, B2)
 
-Devuelve `"cliente"`, `"recepcionista"`, `"tecnico"` o `"administrador"` según el único grupo del usuario; `None` si no tiene grupo o no está autenticado.
+Devuelve `"cliente"`, `"recepcionista"`, `"tecnico"` o `"administrador"` según el único grupo del usuario; `None` si no tiene exactamente un grupo de rol o no está autenticado.
 
 ### 4.2 `puede(usuario, permiso)` — `apps/cuentas/permisos.py` (autenticación, B3)
 
@@ -146,7 +156,7 @@ class MiVista(viewsets.ModelViewSet):
                 "destroy": "clientes:eliminar", "ordenes": "clientes:ver"}
 ```
 
-- Sin sesión: `NotAuthenticated` (401 `SESION_EXPIRADA`). Con sesión y sin permiso: 403 `SIN_PERMISO`.
+- Sin sesión: `NotAuthenticated` (401 `SESION_EXPIRADA`). Con sesión y sin permiso: 403 `SIN_PERMISO`. Con sesión y un método que la ruta no atiende: 405 `DESCONOCIDO` (sección 2).
 - La llave del diccionario es la acción del viewset (`self.action`) o, en un `APIView`, el método HTTP en minúsculas (`"get"`, `"post"`).
 - Una acción que no está en `permisos` **se niega** (403): ningún endpoint queda abierto por olvido.
 - Es el primer nivel. El segundo (por objeto) son los querysets filtrados por usuario: lo que no es del usuario responde 404.
@@ -189,38 +199,40 @@ Columnas: **Permiso** es el de la matriz 7.2 (`publico` = sin sesión; `sesion` 
 | Método y ruta | Permiso | Cuerpo | Respuesta | Errores propios |
 |---|---|---|---|---|
 | `GET /api/auth/csrf/` | publico | — | 204 y cookie `csrftoken` | — |
-| `POST /api/auth/login/` | publico (con CSRF) | `Credenciales`: `usuario` (3–150, usuario o correo), `contrasena` (1–128) | 200 `Sesion` | 400; 401 `CREDENCIALES_INVALIDAS`; 403 `TOKEN_SEGURIDAD_INVALIDO`; 429 (bloqueo 5 por usuario / 20 por IP, o 10/min) |
+| `POST /api/auth/login/` | publico (con CSRF) | `Credenciales`: `usuario` (3–150, usuario o correo), `contrasena` (1–128) | 200 `Sesion` | 400; 401 `CREDENCIALES_INVALIDAS`, también si la cuenta no tiene exactamente un rol (mismo mensaje); 403 `TOKEN_SEGURIDAD_INVALIDO`; 429 (bloqueo 5 por usuario / 20 por IP, o 10/min) |
 | `POST /api/auth/logout/` | sesion | — | 204 | — |
-| `GET /api/auth/me/` | sesion | — | 200 `Sesion` | 401 |
+| `GET /api/auth/me/` | sesion | — | 200 `Sesion` | 401 `SESION_EXPIRADA`, también si la sesión no tiene rol |
 | `POST /api/auth/recuperar/` | publico | `correo` (5–254) | **siempre** 204 | 400 (formato) ; 429 (5/hora) |
 | `POST /api/auth/recuperar/confirmar/` | publico | `uid`, `token`, `contrasena` (8–128), `confirmarContrasena` (8–128) | 204 | 400 (token inválido o usado, no coinciden, contraseña débil) |
-| `GET /api/usuarios/` | `usuarios:ver` | Filtros `q`, `rol`, `activo`; `orden`: `nombre`, `usuario`, `rol` | 200 paginado de `Usuario` | — |
+| `GET /api/usuarios/` | `usuarios:ver` | Filtros `q`, `rol`, `activo`; `orden`: `nombre`, `usuario`, `rol` | 200 paginado de `Usuario` | 400 (`q` de más de 100 caracteres; `rol`, `activo` u `orden` no válidos) |
 | `POST /api/usuarios/` | `usuarios:crear` | `UsuarioCrear`: `nombre` (2–60), `apellidos` (2–80), `usuario` (3–30, `^[a-z0-9._]+$`), `correo`, `telefono` (10 dígitos, opcional), `rol`, `especialidad` (obligatoria si técnico), `cliente` (solo rol cliente), `contrasena` (8–128) | 201 `Usuario` | 400 |
 | `GET /api/usuarios/{id}/` | `usuarios:ver` | — | 200 `Usuario` | 404 |
-| `PATCH /api/usuarios/{id}/` | `usuarios:editar` | `UsuarioEditar`: los de crear sin `usuario` ni `contrasena` | 200 `Usuario` | 400, 404 |
+| `PATCH /api/usuarios/{id}/` | `usuarios:editar` | `UsuarioEditar`: los de crear sin `usuario` ni `contrasena` | 200 `Usuario` | 400, 404; 409 si el administrador intenta cambiarse su propio rol (mandar su mismo rol no es un cambio) |
 | `POST /api/usuarios/{id}/activar/` | `usuarios:editar` | — | 200 `Usuario` | 404 |
 | `POST /api/usuarios/{id}/desactivar/` | `usuarios:editar` | — | 200 `Usuario` | 404; 409 si es él mismo |
 | `GET /api/tecnicos/` | `tecnicos:ver` | — | 200 paginado de `Tecnico` (`id`, `nombre`, `especialidad`, `ordenesAbiertas`) | — |
 | `GET /api/auditoria/` | `auditoria:ver` | Filtros `accion`, `usuario`, `desde`, `hasta`, `q`; más reciente primero | 200 paginado de `RegistroAuditoria` | 400 |
 
-`Sesion`: `{ usuario: { id, nombre, correo, rol }, permisos: [...], expiraEn }`. `Usuario`: `id`, `nombre`, `apellidos`, `usuario`, `correo`, `telefono` (`""` si no tiene), `rol`, `especialidad` (`null` si no es técnico), `cliente` (`id` o `null`), `activo`. La contraseña nunca sale. `RegistroAuditoria`: `id`, `fecha`, `usuario` (`{ id, nombre }` o `null`), `usuarioTexto`, `accion`, `objetoTipo`, `objetoId`, `detalle`, `ip`.
+`Sesion`: `{ usuario: { id, nombre, correo, rol }, permisos: [...], expiraEn }`. `rol` nunca es `null`: una cuenta sin exactamente un rol no entra por la API. El panel de administración sí acepta superusuarios sin rol; con esa sesión, `GET /api/auth/me/` responde 401 `SESION_EXPIRADA` y los endpoints que piden un permiso `entidad:accion`, 403 `SIN_PERMISO`. `Usuario`: `id`, `nombre`, `apellidos`, `usuario`, `correo`, `telefono` (`""` si no tiene), `rol`, `especialidad` (`null` si no es técnico), `cliente` (`id` o `null`), `activo`. La contraseña nunca sale. `RegistroAuditoria`: `id`, `fecha`, `usuario` (`{ id, nombre }` o `null`), `usuarioTexto`, `accion`, `objetoTipo`, `objetoId`, `detalle`, `ip`.
 
 ### 5.2 Clientes y equipos (dueño: back-crud de clientes; sección 10)
 
 | Método y ruta | Permiso | Cuerpo | Respuesta | Errores propios |
 |---|---|---|---|---|
-| `GET /api/clientes/` | `clientes:ver` | `q` (nombre, teléfono, correo); `orden`: `nombreCompleto` (defecto), `fechaRegistro` | 200 paginado de `Cliente` | — |
+| `GET /api/clientes/` | `clientes:ver` | `q` (nombre, teléfono, correo); `orden`: `nombreCompleto` (defecto), `fechaRegistro` | 200 paginado de `Cliente` | 400 (`q` de más de 100 caracteres; `orden` no válido) |
 | `POST /api/clientes/` | `clientes:crear` | `nombreCompleto` (3–120, letras, espacios, punto y apóstrofo), `telefono` (10 dígitos), `correo` (opcional, único), `direccion` (≤250) | 201 `Cliente` | 400 |
 | `GET /api/clientes/{id}/` | `clientes:ver` | — | 200 `Cliente` | 404 |
 | `PUT` / `PATCH /api/clientes/{id}/` | `clientes:editar` | Igual que crear | 200 `Cliente` | 400, 404 |
-| `DELETE /api/clientes/{id}/` | `clientes:eliminar` | — | 204 | 404; **409 si tiene equipos registrados, aunque no tengan órdenes**; el mensaje pide eliminar primero sus equipos |
+| `DELETE /api/clientes/{id}/` | `clientes:eliminar` | — | 204 | 404; **409 si tiene equipos registrados, aunque no tengan órdenes**; el mensaje pide eliminar primero sus equipos. **409 también si tiene cuenta activa del portal**; el mensaje pide desactivarla primero. Con la cuenta desactivada se permite |
 | `GET /api/clientes/{id}/ordenes/` | `clientes:ver` | — | 200 paginado de `OrdenCorta` | 404 |
-| `GET /api/equipos/` | `equipos:ver` | `q` (marca, modelo, serie), `cliente`, `tipo`; `orden`: `marca` | 200 paginado de `Equipo` | — |
-| `POST /api/equipos/` | `equipos:crear` | `cliente` (id), `tipo`, `marca` (2–50), `modelo` (1–80), `numeroSerie` (4–60, letras, dígitos y guiones; único; se guarda en mayúsculas), `color` (≤30) | 201 `Equipo` | 400 (serie repetida con mensaje claro) |
+| `GET /api/equipos/` | `equipos:ver` | `q` (marca, modelo, serie), `cliente`, `tipo`; `orden`: `marca` | 200 paginado de `Equipo` | 400 (`q` de más de 100 caracteres; `cliente` que no es un número; `tipo` u `orden` no válidos) |
+| `POST /api/equipos/` | `equipos:crear` | `cliente` (id), `tipo`, `marca` (2–50), `modelo` (1–80), `numeroSerie` (4–60, letras, dígitos y guiones; único por cliente; se guarda en mayúsculas), `color` (≤30) | 201 `Equipo` | 400 (serie repetida en el mismo cliente) |
 | `GET /api/equipos/{id}/` | `equipos:ver` | — | 200 `Equipo` | 404 |
-| `PUT` / `PATCH /api/equipos/{id}/` | `equipos:editar` | Igual que crear | 200 `Equipo` | 400, 404 |
+| `PUT` / `PATCH /api/equipos/{id}/` | `equipos:editar` | Igual que crear | 200 `Equipo` | 400 (serie repetida en el mismo cliente), 404; 409 si cambia el `cliente` de un equipo con órdenes; el mensaje pide dar de alta un equipo nuevo para el otro cliente. Sin órdenes se permite, y mandar el mismo cliente no es un cambio |
 | `DELETE /api/equipos/{id}/` | `equipos:eliminar` | — | 204 | 404; 409 si tiene órdenes |
 | `GET /api/equipos/{id}/ordenes/` | `equipos:ver` | — | 200 paginado de `OrdenCorta` | 404 |
+
+**Número de serie:** es único por cliente, no en todo el taller. Repetido en el mismo cliente, al crear o al editar: 400 en `numeroSerie` con «Este cliente ya tiene un equipo con ese número de serie.». La misma serie con otro cliente se permite: así un aparato vendido se da de alta con su dueño nuevo, que no ve las órdenes del anterior.
 
 `Cliente`: `id`, `nombreCompleto`, `telefono`, `correo` (`null` si no tiene), `direccion`, `fechaRegistro`, `numeroEquipos`, `tieneCuenta`. `Equipo`: `id`, `cliente` (`{ id, nombreCompleto }`), `tipo`, `marca`, `modelo`, `numeroSerie`, `color`, `numeroOrdenes`. Los historiales de órdenes reutilizan el serializer `OrdenCortaSerializer` de `apps/ordenes/serializers.py` (mismo componente `OrdenCorta`).
 
@@ -228,7 +240,7 @@ Columnas: **Permiso** es el de la matriz 7.2 (`publico` = sin sesión; `sesion` 
 
 | Método y ruta | Permiso | Cuerpo | Respuesta | Errores propios |
 |---|---|---|---|---|
-| `GET /api/servicios/` | `catalogo:ver` | `q` (nombre), `tipoEquipo`, `activo`; `orden`: `nombre` (defecto), `tipoEquipo`, `precioRefaccion`, `precioManoObra`. Los técnicos solo reciben activos | 200 paginado de `Servicio` | — |
+| `GET /api/servicios/` | `catalogo:ver` | `q` (nombre), `tipoEquipo`, `activo`; `orden`: `nombre` (defecto), `tipoEquipo`, `precioRefaccion`, `precioManoObra`. Los técnicos solo reciben activos | 200 paginado de `Servicio` | 400 (`q` de más de 100 caracteres; `tipoEquipo`, `activo` u `orden` no válidos) |
 | `POST /api/servicios/` | `catalogo:crear` | `nombre` (3–120), `tipoEquipo`, `precioRefaccion` y `precioManoObra` (0–100,000), `activo` (defecto `true`) | 201 `Servicio` | 400 |
 | `GET /api/servicios/{id}/` | `catalogo:ver` | — | 200 `Servicio` | 404 |
 | `PUT` / `PATCH /api/servicios/{id}/` | `catalogo:editar` | Igual que crear. Un cambio de precio deja `precio_cambiado` | 200 `Servicio` | 400, 404 |
@@ -273,7 +285,10 @@ Todas las rutas con `{folio}` responden 404 si la orden no existe o el usuario n
 | `GET /api/reportes/ingresos/` | `reportes:ver` | Igual | Igual | 400 |
 | `GET /api/reportes/fallas-frecuentes/` | `reportes:ver` | Igual | Igual | 400 |
 
-`Resumen`: `indicadores` (`id`, `etiqueta`, `valor`, `unidad` ∈ `ordenes|mxn|dias|estrellas`, `variacion` o `null`), `series` (`ordenesPorDia` e `ingresosPorDia` solo para el administrador; `ordenesPorEstado` siempre), `actividadReciente` (`folio`, `estadoNuevo`, `usuario`, `fecha`) y `actualizadoEn`.
+`Resumen`: `indicadores` (`id`, `etiqueta`, `valor` o `null`, `unidad` ∈ `ordenes|mxn|dias|estrellas`, `variacion` o `null`), `series` (`ordenesPorDia` e `ingresosPorDia` solo para el administrador; `ordenesPorEstado` siempre), `actividadReciente` (`folio`, `estadoNuevo`, `usuario`, `fecha`) y `actualizadoEn`.
+
+- `valor` es `null` si es un promedio sin datos en el periodo (`tiempoPromedio`, `calificacionPromedio`). Es distinto de `0`, que es un dato real.
+- `variacion` es `null` si no aplica o no hay datos previos, y **siempre** en los indicadores que cuentan existencias del momento: `ordenesAbiertas`, `cotizacionesPendientes`, `listasParaEntregar`, `fechaVencida`, `misAbiertas`, `misUrgentes`, `porDiagnosticar` y `enReparacion`.
 
 Forma JSON de los reportes (sigue las gráficas y tablas de la sección 8.2 del documento del frontend):
 

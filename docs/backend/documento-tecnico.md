@@ -2,8 +2,10 @@
 
 **Stack:** Django 5.2 LTS + Django REST Framework
 **Para quién:** los integrantes del equipo que van a escribir los agentes de OpenCode del backend (y los agentes del frontend que consumen la API).
-**Versión del documento:** 1.4.4 — 9 de diciembre de 2026
+**Versión del documento:** 1.4.5 — 11 de diciembre de 2026
 **Va junto con:** `docs/frontend/documento-proyecto.md`, que define pantallas y tablas de formularios.
+
+**Cambios en la 1.4.5:** correcciones de la revisión de QA del paso 4 y decisiones que quedaban abiertas del paso 3. La IP solo se toma de `X-Forwarded-For` cuando una variable lo habilita; la caché ya no descarta un bloqueo vigente; el panel de administración deja de tocar cuentas y aparece el comando del primer administrador; un método que la ruta no atiende responde 405; `Indicador.valor` admite `null` y `variacion` es `null` en los indicadores de existencias; el administrador no puede cambiarse su propio rol; 409 al cambiar el cliente de un equipo con órdenes y al borrar un cliente con cuenta activa del portal; orden estable en los listados; el teléfono solo acepta dígitos ASCII; se corrige el patrón del grep de 15.4 y se anota un límite conocido de codificación.
 
 **Cambios en la 1.4.4:** decisiones sobre las dudas del agente de base de datos en el paso 2: folio con una tabla contador; tabla intermedia de accesorios y llaves a usuarios con `PROTECT`; restricciones y panel de solo lectura ampliados; registro inicial del historial al crear una orden; costo final igual al total de la cotización (el ejemplo de 9.4 pasa de 1250 a 1400); un cliente sin cuenta no puede aprobar (el administrador le crea una); correos de demostración; reinicio de los datos de demostración y `preparar_demo --no-input`; carpeta temporal de archivos subidos en las pruebas.
 
@@ -286,10 +288,19 @@ CSRF_COOKIE_SAMESITE = "Lax"
 
 # Caché compartida entre procesos de Gunicorn (bloqueo de login y throttling).
 # LocMemCache NO sirve en producción: cada worker tendría su propio contador.
+# MAX_ENTRIES y CULL_FREQUENCY altos a propósito: con los valores por defecto
+# de Django (300 entradas, descarta un tercio) unos 250 intentos fallidos
+# llenaban la tabla y borraban un bloqueo vigente (defecto QA-04). Con estos
+# valores solo se borran las entradas ya vencidas; a cambio, la tabla puede
+# crecer durante un ataque grande.
 CACHES = {
     "default": {
         "BACKEND": "django.core.cache.backends.db.DatabaseCache",
         "LOCATION": "cache_tecnofix",
+        "OPTIONS": {
+            "MAX_ENTRIES": 10_000,
+            "CULL_FREQUENCY": 1_000_000_000,
+        },
     }
 }
 # Requiere: python manage.py createcachetable
@@ -305,7 +316,7 @@ REST_FRAMEWORK = {
         "djangorestframework_camel_case.render.CamelCaseJSONRenderer",
     ],
     "DEFAULT_PARSER_CLASSES": [
-        "djangorestframework_camel_case.parser.CamelCaseJSONParser",
+        "apps.core.lectores.LectorJson",
         "djangorestframework_camel_case.parser.CamelCaseMultiPartParser",
     ],
     "DEFAULT_PAGINATION_CLASS": "apps.core.paginacion.PaginacionTecnoFix",
@@ -336,10 +347,13 @@ SPECTACULAR_SETTINGS = {
     "COMPONENT_SPLIT_REQUEST": True,
     "POSTPROCESSING_HOOKS": [
         "drf_spectacular.hooks.postprocess_schema_enums",
+        "apps.core.esquema.declarar_404_de_los_listados",
         "drf_spectacular.contrib.djangorestframework_camel_case.camelize_serializer_fields",
     ],
 }
 ```
+
+`MIDDLEWARE` incluye `apps.core.codificacion.RevisarCodificacion` antes de los demás: rechaza con 400 una petición cuya codificación declarada no se puede leer, en lugar de dejar que falle más adentro con un 500. Queda un caso conocido que sigue dando 500 (ver la sección 12).
 
 ### 4.3 Variables de entorno (`backend/.env.example`)
 
@@ -356,6 +370,7 @@ SPECTACULAR_SETTINGS = {
 | `EMAIL_HOST`, `EMAIL_PORT` | `localhost`, `1025` (`mailpit` dentro del compose) | Servidor SMTP de Mailpit; los correos se ven en `http://localhost:8025` |
 | `EMAIL_BACKEND` | `django.core.mail.backends.smtp.EmailBackend` | En el plan B sin contenedores: `...console.EmailBackend` (el correo sale en la terminal) |
 | `DEFAULT_FROM_EMAIL` | `TecnoFix Dolores <no-responder@tecnofix.local>` | Remitente del correo de recuperar contraseña |
+| `CONFIAR_EN_X_FORWARDED_FOR` | `0` | Apagada por defecto. Con `1`, la IP del cliente se toma de `X-Forwarded-For`; sin ella, siempre de `REMOTE_ADDR`. Solo se enciende detrás de Nginx (en el compose), porque ahí la cabecera la escribe el proxy y no el cliente |
 | `HTTPS` | `0` | `1` activa cookies `Secure` y HSTS (solo si hay certificado) |
 
 Los secretos nunca se versionan. `.env` va en `.gitignore`; solo se sube `.env.example`.
@@ -409,6 +424,7 @@ GET /api/clientes/?q=maria&pagina=2&porPagina=20&orden=-fechaRegistro
 | `pagina` | Página (desde 1) |
 | `porPagina` | Tamaño de página. Máximo 100 |
 | `orden` | Campo en camelCase; con `-` delante es descendente |
+| Desempate | Todo listado paginado ordena además por `id` al final, aunque el usuario pida otro orden. Sin eso, dos filas con el mismo valor pueden repetirse o saltarse entre páginas (defecto QA-08) |
 | Filtros | Nombres de una sola palabra cuando se pueda: `estado`, `tecnico`, `cliente`, `desde`, `hasta`. Si necesita dos palabras, el filtro se declara en camelCase con `field_name` en snake_case: `tipoEquipo = ChoiceFilter(field_name="tipo_equipo")` |
 
 Respuesta de cualquier listado:
@@ -582,13 +598,13 @@ Lo escribe el agente de base de datos. Se conserva lo que ya funcionaba en la ve
 
 **`cuentas.Usuario`** (hereda de `AbstractUser`)
 - `first_name`, `last_name`, `email` (único, obligatorio), `username`, `is_active`. En la API se llaman `nombre` (2–60), `apellidos` (2–80), `correo`, `usuario` (3–30; minúsculas, dígitos, punto y guion bajo; no editable después de crear) y `activo`.
-- `telefono` (10 dígitos, opcional).
+- `telefono` (10 dígitos ASCII, opcional).
 - `especialidad` (`celulares`, `laptops_tablets`, `general`): obligatoria si el rol es técnico; vacía en los demás roles.
 - El rol es su **grupo** de Django: `Cliente`, `Recepcionista`, `Tecnico`, `Administrador`. Un usuario tiene exactamente un grupo.
 
 **`clientes.Cliente`**
 - `usuario` (OneToOne a Usuario, opcional: un cliente puede no tener cuenta).
-- `nombre_completo` (3–120), `telefono` (10 dígitos, obligatorio), `correo` (opcional, único si existe), `direccion` (opcional, máx. 250).
+- `nombre_completo` (3–120), `telefono` (10 dígitos ASCII, obligatorio), `correo` (opcional, único si existe), `direccion` (opcional, máx. 250).
 - `fecha_registro` (automática).
 
 **`clientes.Equipo`**
@@ -656,7 +672,9 @@ Lo escribe el agente de base de datos. Se conserva lo que ya funcionaba en la ve
 - `on_delete=PROTECT` en todo lo que cuelga de una orden o un cliente: nada de borrados en cascada de información histórica.
 - Los grupos de roles se crean con una **migración de datos** en `cuentas`, no con un comando aparte.
 - Cada migración se revisa antes de aplicarse (`python manage.py sqlmigrate`) y nunca se editan migraciones ya subidas a GitHub. La migración del usuario mínimo que deja el arquitecto también se respeta: el usuario se completa con migraciones nuevas encima.
-- **Panel de administración:** todos los modelos aparecen con búsqueda y filtros útiles. Son de solo lectura (ni edición ni borrado) la orden completa, su cotización, su calificación, sus evidencias, `HistorialEstado` y `RegistroAuditoria`, para que nadie se salte la máquina de estados ni borre el rastro. Servicios y accesorios no se borran desde el panel. Clientes y equipos se pueden editar. Ninguna cuenta de demostración tiene acceso al panel: quien lo necesite crea su superusuario con `createsuperuser`.
+- **Panel de administración:** todos los modelos aparecen con búsqueda y filtros útiles. Son de solo lectura (ni edición ni borrado) la orden completa, su cotización, su calificación, sus evidencias, `HistorialEstado` y `RegistroAuditoria`, para que nadie se salte la máquina de estados ni borre el rastro. Servicios y accesorios no se borran desde el panel. Clientes y equipos se pueden editar, salvo el cliente de un equipo que ya tiene órdenes y el borrado de un cliente que tiene cuenta activa del portal, que quedan cerrados igual que en la API (sección 10). Ninguna cuenta de demostración tiene acceso al panel.
+- **Cuentas en el panel:** los usuarios y los grupos solo se consultan. No se dan de alta, no se borran y son de solo lectura la contraseña, el nombre de usuario, el correo, el grupo, `activo`, `is_staff`, `is_superuser`, los permisos sueltos y la cuenta ligada a un cliente. Todo eso cambia por la API, que sí deja rastro en la bitácora de seguridad (8.6); el panel no lo dejaba (defecto QA-05). La contraseña propia se recupera con «¿Olvidaste tu contraseña?».
+- **Primer administrador:** `python manage.py crear_administrador` crea de forma interactiva una cuenta en el grupo Administrador, con las mismas validaciones que el alta de la API, sin acceso al panel y con su registro `usuario_creado` en la bitácora de seguridad. Es el único camino fuera de los datos de demostración, porque `createsuperuser` no asigna rol y el panel ya no lo puede dar. Necesita una terminal: dentro del compose se corre con `exec -it`.
 - **Lo que no va en la base:** las reglas que dependen del rol o del día actual no se pueden proteger con restricciones. La especialidad obligatoria para técnicos y el «un solo grupo por usuario» los valida autenticación; la fecha estimada no anterior a hoy, el flujo de órdenes (los datos de demostración tienen órdenes de hace 90 días).
 - **Fábricas y datos de demostración:** ver 3.1 y 14.1. Las fábricas y los comandos de demostración son la única excepción a la regla del estado (9.2).
 
@@ -811,10 +829,12 @@ Forma de la sesión (igual que el contrato del frontend, más `permisos`):
 | `GET /api/usuarios/` (filtros: `q`, `rol`, `activo`) | `usuarios:ver` |
 | `POST /api/usuarios/` (`nombre`, `apellidos`, `usuario`, `correo`, `telefono`, `rol`, `especialidad`, `cliente`, `contrasena`; `cliente` solo si el rol es cliente) | `usuarios:crear` |
 | `GET /api/usuarios/{id}/` | `usuarios:ver` |
-| `PATCH /api/usuarios/{id}/` (`nombre`, `apellidos`, `correo`, `telefono`, `rol`, `especialidad`, `cliente`; nunca `usuario` ni `contrasena`) | `usuarios:editar` |
+| `PATCH /api/usuarios/{id}/` (`nombre`, `apellidos`, `correo`, `telefono`, `rol`, `especialidad`, `cliente`; nunca `usuario` ni `contrasena`) | `usuarios:editar` · 409 si el administrador intenta cambiar su propio rol |
 | `POST /api/usuarios/{id}/activar/` | `usuarios:editar` |
 | `POST /api/usuarios/{id}/desactivar/` | `usuarios:editar` · 409 si es él mismo |
 | `GET /api/tecnicos/` (solo activos; `id`, `nombre`, `especialidad`, órdenes abiertas: las que no están entregadas ni devueltas, contadas con una sola consulta agregada) | `tecnicos:ver` |
+
+El administrador no puede quitarse a sí mismo el rol, igual que no puede desactivarse: si lo intenta, responde 409 `CONFLICTO`, no cambia nada y no deja registro `usuario_editado`. Mandar su mismo rol no cuenta como cambio. Así el sistema no se queda sin ningún administrador.
 
 La contraseña nunca viaja en las respuestas. Al crear un usuario, el admin define una contraseña inicial que pasa por los validadores de Django.
 
@@ -836,7 +856,7 @@ Separada de la bitácora de estados de las órdenes. El helper `registrar_audito
 | `servicio_activado`, `servicio_desactivado` | CRUD (catálogo) | — |
 | `reporte_exportado` | Reportes | Reporte, formato y rango de fechas |
 
-Consulta: `GET /api/auditoria/` (permiso `auditoria:ver`; dueño: autenticación). Filtros: `accion`, `usuario`, `desde`, `hasta`, `q`. Orden por defecto: más reciente primero. La IP se toma de `X-Forwarded-For` solo porque Nginx es el único proxy y lo sobrescribe; fuera del compose se usa `REMOTE_ADDR`.
+Consulta: `GET /api/auditoria/` (permiso `auditoria:ver`; dueño: autenticación). Filtros: `accion`, `usuario`, `desde`, `hasta`, `q`. Orden por defecto: más reciente primero. La IP sale de `X-Forwarded-For` **solo cuando `CONFIAR_EN_X_FORWARDED_FOR` está encendida** (4.3), y se toma la dirección que escribió el proxy; en cualquier otro caso se usa `REMOTE_ADDR`. Apagada por defecto a propósito: sin Nginx delante, cualquiera podía mandar esa cabecera inventada y así evitar el bloqueo por IP y los límites de peticiones (defecto QA-01). Solo se enciende en el compose, donde Nginx es el único proxy y **sobrescribe** la cabecera en lugar de agregarle valores.
 
 ---
 
@@ -1036,8 +1056,8 @@ Dueño: agente CRUD (una instancia por recurso). Todos siguen el mismo patrón: 
 
 | Recurso | Rutas | Búsqueda `q` en | Filtros | Reglas especiales |
 |---|---|---|---|---|
-| Clientes | `/api/clientes/`, `/api/clientes/{id}/`, `/api/clientes/{id}/ordenes/` (historial) | nombre, teléfono, correo | — | `DELETE` → 409 si tiene equipos registrados, aunque no tengan órdenes; el mensaje pide eliminar primero sus equipos |
-| Equipos | `/api/equipos/`, `/api/equipos/{id}/`, `/api/equipos/{id}/ordenes/` (historial) | marca, modelo, número de serie | `cliente`, `tipo` | `numeroSerie` único (400 con mensaje claro); `DELETE` → 409 si tiene órdenes |
+| Clientes | `/api/clientes/`, `/api/clientes/{id}/`, `/api/clientes/{id}/ordenes/` (historial) | nombre, teléfono, correo | — | `DELETE` → 409 si tiene equipos registrados, aunque no tengan órdenes; el mensaje pide eliminar primero sus equipos. `DELETE` → 409 también si tiene cuenta **activa** del portal; el mensaje pide desactivar primero la cuenta, porque si no quedaría suelta. Con la cuenta ya desactivada el borrado se permite: la cuenta queda inactiva y no puede entrar, y los usuarios nunca se borran (6.3) |
+| Equipos | `/api/equipos/`, `/api/equipos/{id}/`, `/api/equipos/{id}/ordenes/` (historial) | marca, modelo, número de serie | `cliente`, `tipo` | `numeroSerie` único (400 con mensaje claro); `DELETE` → 409 si tiene órdenes. Cambiar el `cliente` de un equipo que ya tiene órdenes → 409: el cliente nuevo vería las órdenes del anterior (defecto QA-14). El mensaje pide dar de alta un equipo nuevo para el otro cliente. Sin órdenes, el cambio se permite |
 | Servicios (catálogo) | `/api/servicios/`, `/api/servicios/{id}/`, `/api/servicios/{id}/activar/`, `/desactivar/` | nombre | `tipoEquipo`, `activo` | Sin `DELETE`: se desactiva. Los técnicos solo ven los activos |
 | Accesorios | `/api/accesorios/` (solo lectura, permiso `catalogo:ver`) | — | — | Lista corta, sin paginación |
 
@@ -1084,13 +1104,15 @@ Ejemplo de la respuesta del administrador:
 }
 ```
 
-`variacion` compara con el periodo anterior de la misma duración (0.12 = +12 %). Es `null` cuando no aplica o no hay datos previos.
+`variacion` compara con el periodo anterior de la misma duración (0.12 = +12 %). Es `null` cuando no aplica o no hay datos previos. Es `null` siempre en los indicadores que cuentan existencias y no hechos de un periodo: `ordenesAbiertas` y `cotizacionesPendientes`. Comparar un conteo del momento contra el del inicio del periodo daba variaciones sin sentido, como +1100 %.
 
 Reglas de cálculo: `ingresos` y `cobradoHoy` suman `costoFinal` de órdenes entregadas **y devueltas** (el diagnóstico cobrado es ingreso); `tiempoPromedio` usa solo órdenes entregadas (una devuelta no se reparó). `mes` y `anio` son el mes y el año calendario en curso. Los indicadores «de hoy» de recepción (`recibidasHoy`, `cobradoHoy`) no dependen del periodo elegido. Los días se cuentan en hora de México.
 
+`valor` puede llegar `null`: es un promedio o una razón sin datos en el periodo, como `tiempoPromedio` o `calificacionPromedio` cuando no hubo órdenes. Es distinto de `0`, que es un dato real. El frontend muestra «Sin datos» en ese caso y no una cifra.
+
 ### 11.2 Reportes del documento del caso de estudio
 
-Todos aceptan `?desde=&hasta=` (por defecto, el mes actual; `hasta` no anterior a `desde`, rango máximo de 366 días, 400 si no se cumple) y `?formato=json|xlsx|pdf` (por defecto `json`). Permiso: `reportes:ver`. La forma JSON de cada reporte la fija `docs/backend/contratos.md` (sección 5.5), alineada con las tablas y gráficas de la sección 8.2 del documento del frontend.
+Todos aceptan `?desde=&hasta=` (por defecto, el mes actual; `hasta` no anterior a `desde`, rango máximo de 366 días, 400 si no se cumple) y `?formato=json|xlsx|pdf` (por defecto `json`). Una fecha válida pero fuera del rango que el cálculo puede manejar, como `9999-12-31`, también responde 400 y no 500 (defecto QA-06). El `formato` lo decide siempre ese parámetro: la cabecera `Accept` del navegador no cambia la respuesta, y pedir un reporte con el `Accept` de Excel o de PDF ya no responde 406 (defecto QA-09). Permiso: `reportes:ver`. La forma JSON de cada reporte la fija `docs/backend/contratos.md` (sección 5.5), alineada con las tablas y gráficas de la sección 8.2 del documento del frontend.
 
 | Ruta | Contenido |
 |---|---|
@@ -1118,6 +1140,10 @@ Responsables: cada agente en su módulo; el agente de QA y seguridad lo verifica
 | Asignación masiva | Serializers con `fields` explícitos (nunca `"__all__"`) y `read_only_fields` para `estado`, `folio`, montos calculados |
 | CSRF | Sesión + `X-CSRFToken`; login protegido a mano |
 | Fuerza bruta | Bloqueo tras 5 intentos + throttling |
+| IP del cliente inventada | `X-Forwarded-For` solo se toma en cuenta con `CONFIAR_EN_X_FORWARDED_FOR` encendida y Nginx delante (4.3 y 8.6). Si no, se usa `REMOTE_ADDR` |
+| Bloqueo borrado al llenar la caché | `MAX_ENTRIES` y `CULL_FREQUENCY` altos: solo se descartan entradas vencidas (4.2) |
+| Cambios de cuentas sin rastro | El panel de administración no da de alta, no borra ni edita cuentas: todo pasa por la API, que registra en la bitácora (6.3 y 8.6) |
+| Peticiones mal armadas | Cuerpo que no es JSON, codificación inválida o JSON truncado responden 400, no 500 (4.2) |
 | Enumeración de usuarios | Mismo mensaje en login fallido; recuperar contraseña siempre responde 204 |
 | Sesión robada por XSS | Cookie de sesión `httpOnly`; el front no guarda nada sensible en `localStorage` |
 | Subida de archivos | Solo JPG/PNG validados con Pillow, máximo 5 MB, nombre de archivo aleatorio generado por el servidor. Nginx sirve `/media` sin listado de archivos |
@@ -1129,6 +1155,8 @@ Responsables: cada agente en su módulo; el agente de QA y seguridad lo verifica
 | Configuración de producción | `python manage.py check --deploy --settings=config.settings.prod` sin advertencias, salvo las de HTTPS: la revisión es local por HTTP y esas advertencias se documentan en `deploy/README.md` |
 
 `prod.py` incluye como mínimo: `DEBUG=False`, `SECURE_CONTENT_TYPE_NOSNIFF=True`, `X_FRAME_OPTIONS="DENY"`, `SECURE_REFERRER_POLICY="same-origin"`, `SECURE_PROXY_SSL_HEADER` (detrás de Nginx) y, con `HTTPS=1`, `SESSION_COOKIE_SECURE`, `CSRF_COOKIE_SECURE` y HSTS.
+
+**Límite conocido.** Una petición con un `charset` que no es de texto y además parámetros en la dirección sigue respondiendo 500: el fallo ocurre dentro de Django, antes de llegar al código del proyecto. Se deja así a propósito, porque corregirlo pide tocar `config/wsgi.py` y el riesgo es mayor que el beneficio: no expone datos ni se salta ninguna regla, solo devuelve el error equivocado. Queda anotado en el reporte de QA.
 
 ---
 
@@ -1381,6 +1409,8 @@ Relación con el frontend: el arquitecto del front empieza cuando exista `openap
 - [ ] Todas las órdenes de los datos de demostración tienen un historial que respeta la tabla 9.1.
 - [ ] Las fábricas crean datos válidos de cada modelo y órdenes en cualquier estado.
 - [ ] Ninguna cuenta de demostración tiene acceso al panel de administración.
+- [ ] Desde el panel no se puede dar de alta, borrar ni editar una cuenta ni un grupo, ni cambiar el cliente de un equipo con órdenes, ni borrar un cliente con cuenta activa del portal.
+- [ ] `crear_administrador` deja una cuenta en el grupo Administrador, con las validaciones del alta de la API, sin acceso al panel y con su registro en la bitácora de seguridad.
 
 ---
 
@@ -1422,7 +1452,7 @@ Relación con el frontend: el arquitecto del front empieza cuando exista `openap
 **Criterios de aceptación:**
 - [ ] Cada transición de la tabla 9.1 tiene prueba de éxito, de rol equivocado (403), de usuario equivocado del mismo rol (404) y de estado equivocado (409).
 - [ ] Cada cambio de estado deja exactamente un registro en la bitácora con usuario y comentario.
-- [ ] `grep -rn "\.estado *=" apps/ | grep -v -e flujo.py -e fabricas.py -e management/commands` no encuentra nada (los datos de demostración y las fábricas son la excepción de 9.2).
+- [ ] `grep -rn "\.estado *=[^=]" apps/ | grep -v -e flujo.py -e fabricas.py -e management/commands` no encuentra nada (los datos de demostración y las fábricas son la excepción de 9.2).
 - [ ] `accionesPermitidas` coincide con lo que la API realmente deja hacer (prueba por estado y por rol).
 - [ ] Una orden no se puede calificar dos veces ni antes de entregarse o devolverse.
 - [ ] La garantía solo se crea dentro de los 30 días, solo para órdenes entregadas, y queda ligada a la orden original.
@@ -1675,3 +1705,30 @@ Tomadas al escribir los agentes de la plataforma, el orquestador y al revisar lo
 | Despliegue | Dos tiempos (paso 0 y B5), revisión en la computadora de Cristian, secretos generados en la revisión, ensayo general | 14.2, 14.3, 15.8 |
 | Coordinación | Orquestador único, tres áreas, una bitácora por área, `main` como puerta entre pasos | 15.0, 15.9 |
 | Base de datos (paso 2) | Folio con tabla contador; accesorios y usuarios con `PROTECT`; restricciones y panel ampliados; registro inicial del historial; costo final igual al total; aprobación solo desde el portal; correos y reinicio de la demostración | 6.1, 6.3, 7.2, 9.4, 13.2, 14.1 |
+
+---
+
+## 20. Decisiones del 10 y 11 de diciembre de 2026
+
+Tomadas al cerrar el paso 3 y durante la revisión de QA del paso 4.
+
+| Tema | Decisión | Dónde está |
+|---|---|---|
+| Método que la ruta no atiende | 405 con el formato único y `codigo: DESCONOCIDO`, si hay sesión; 401 sin sesión; 403 para una acción con ruta y sin permiso | 5.4 |
+| IP del cliente | Solo de `X-Forwarded-For` con `CONFIAR_EN_X_FORWARDED_FOR` encendida; si no, `REMOTE_ADDR` | 4.3, 8.6 |
+| Caché | `MAX_ENTRIES` 10,000 y `CULL_FREQUENCY` mil millones, para no descartar un bloqueo vigente | 4.2 |
+| Cuentas en el panel | De solo lectura, sin alta ni borrado; todo cambia por la API | 6.3 |
+| Primer administrador | Comando `crear_administrador` | 6.3 |
+| Administrador y su propio rol | No se lo puede cambiar: 409 | 8.5 |
+| Equipo que cambia de cliente | 409 si tiene órdenes | 10 |
+| Cliente con cuenta activa del portal | 409 al borrarlo; con la cuenta ya desactivada sí se puede borrar | 10 |
+| `valor` y `variacion` del dashboard | `valor` admite `null`; `variacion` es `null` en `ordenesAbiertas` y `cotizacionesPendientes` | 11.1 |
+| Reportes | Fecha fuera de rango responde 400; el `formato` no depende del `Accept` | 11.2 |
+| Orden de los listados | Desempate por `id` | 5.3 |
+| Teléfono | Solo dígitos ASCII | 6.1 |
+| Peticiones mal armadas | 400 en lugar de 500, con un límite conocido | 4.2, 12 |
+| Patrón del grep del estado | `\.estado *=[^=]` | 15.4 |
+
+**Para el paso 7 (despliegue):** `CONFIAR_EN_X_FORWARDED_FOR=1` en el compose; `proxy_set_header X-Forwarded-For $remote_addr;` en `nginx.conf`, que **sobrescribe** la cabecera; el puerto de Gunicorn no se publica al host; `deploy/README.md` documenta `crear_administrador` y que quitar un superusuario solo se puede hacer desde el servidor.
+
+**Avisos al frontend,** que pasan a la versión 1.3 de su documento: la tabla 7.1 debe decir que borrar un cliente da 409 si tiene equipos, y agregar el 409 por cuenta activa del portal; `valor` puede llegar `null` y se muestra como «Sin datos»; `variacion` es `null` en dos indicadores; un método que no existe responde 405; el administrador no hace las acciones de técnico de la tabla 9.1, solo iniciar el diagnóstico.

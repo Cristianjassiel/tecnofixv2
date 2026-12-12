@@ -2,9 +2,13 @@
 
 **Stack:** Vite + React + Tailwind v4 + React Router (definido por los agentes del profe)
 **Para quién:** los integrantes que van a escribir y ejecutar los agentes de OpenCode del frontend.
-**Versión del documento:** 1.2 — 6 de diciembre de 2026 (cambia la sección 8.1: destinos de `cobradoHoy` y `recibidasHoy`)
-**Va junto con:** `docs/backend/documento-tecnico.md` (versión 1.3), que define la API.
+**Versión del documento:** 1.3 — 11 de diciembre de 2026
+**Va junto con:** `docs/backend/documento-tecnico.md` (versión 1.4.5), que define la API.
 **Ubicación en el repositorio:** `docs/frontend/documento-proyecto.md`.
+
+**Cambios en la 1.3:** la paleta queda decidida (opción A, «Azul técnico»); se agregan los datos del taller para el ticket (1.5); dependencias y versión de Node aprobadas; 13 cuentas de demostración en lugar de 7; los datos simulados reproducen también el acceso y las reglas del flujo que el backend ya implementó; `Indicador.valor` puede llegar `null` y `variacion` es `null` en dos indicadores; un método que una ruta no atiende responde 405; nuevos 409 al borrar un cliente, al cambiar el cliente de un equipo y cuando el administrador intenta cambiarse su propio rol; se corrige la frase de las fechas (5.3), la tabla 7.1 y la ubicación del archivo de endpoints; se documenta la excepción de `sessionStorage` en modo simulado.
+
+**Cambios en la 1.2:** la sección 8.1 fija los destinos de `cobradoHoy` y `recibidasHoy`.
 
 ---
 
@@ -59,11 +63,25 @@ Profesional, cercano y claro. Textos cortos, en segunda persona («Tu equipo est
 
 La revisión es en una sola computadora, con todo levantado por compose en `http://localhost:8080`. La aplicación debe permitir recorrer el flujo completo de una orden con los cuatro roles, en unos 5 minutos, sin errores ni pantallas vacías (guion en `deploy/README.md`).
 
+### 1.5 Datos del taller
+
+Los usa el ticket (F4) y el pie del portal del cliente. Son inventados, como todo el proyecto, y se cambian en un solo lugar: una constante del frontend, no texto repetido en cada pantalla.
+
+| Dato | Valor |
+|---|---|
+| Nombre | TecnoFix Dolores |
+| Dirección | Calle Hidalgo 45, Centro, Dolores Hidalgo, Guanajuato |
+| Teléfono | 418 182 0000 |
+| Correo | contacto@tecnofix.mx |
+| Horario | Lunes a viernes de 9:00 a 19:00, sábados de 9:00 a 14:00 |
+
 ---
 
-## 2. Dirección visual recomendada
+## 2. Dirección visual
 
-**La decisión final de colores es del equipo del frontend.** Esto es una recomendación con los contrastes ya verificados (WCAG 2.2 AA). El agente de diseño UI la usa como punto de partida para el skill `ui-ux-pro-max` y la ajusta si el equipo decide otra cosa.
+**Decidido: la opción A, «Azul técnico»** (2.1), con los contrastes ya verificados (WCAG 2.2 AA). El agente de diseño UI la usa tal cual. Las alternativas de 2.2 quedan solo como registro de lo que se consideró; cambiarlas ahora pediría aprobación de Cristian, porque los agentes del paso 3 ya construyen sobre estos tokens.
+
+Si el skill `ui-ux-pro-max` no está instalado en la computadora de quien ejecuta el agente, se avisa al orquestador y se continúa con los tokens de esta sección: no es un bloqueo.
 
 ### 2.1 Paleta recomendada: «Azul técnico»
 
@@ -348,7 +366,7 @@ Lo único que el front valida por su cuenta son los formularios (sección 6), co
 | Porcentaje de variación | Con signo y flecha | ▲ +12 % |
 | Días promedio | Un decimal + «días» | 3.4 días |
 
-Todas las fechas de la API vienen en ISO 8601 con zona; se muestran en hora de México.
+Las fechas con hora vienen de la API en ISO 8601 con zona (`2026-12-03T10:15:00-06:00`) y se muestran en hora de México. Las de solo fecha vienen como `AAAA-MM-DD` (`fechaEntregaEstimada`, `desde`, `hasta`) y **no se convierten de zona**: se muestran tal cual, porque convertirlas puede correr el día. Las fechas que el frontend manda a la API en un filtro o en un formulario también van como `AAAA-MM-DD`.
 
 ---
 
@@ -556,7 +574,7 @@ En pantallas pequeñas, cada listado pasa a tarjetas con los campos marcados com
 | Registrado | `fechaRegistro` | sí | no |
 | Acceso al portal | sí / no (tiene usuario) | no | no |
 
-Búsqueda: nombre, teléfono, correo. Sin filtros. Acción principal: «Nuevo cliente». Desde la fila: ver, editar, eliminar (solo admin; 409 si tiene órdenes, con el mensaje de la API).
+Búsqueda: nombre, teléfono, correo. Sin filtros. Acción principal: «Nuevo cliente». Desde la fila: ver, editar, eliminar (solo admin). Eliminar responde 409 si el cliente tiene equipos registrados, aunque no tengan órdenes, y también si tiene cuenta activa del portal; en los dos casos se muestra el mensaje de la API, que dice qué hacer primero (documento del backend, sección 10).
 
 ### 7.2 Equipos (C4)
 
@@ -646,6 +664,11 @@ Visualizaciones del administrador:
 | `ordenesPorEstado` | Barras horizontales ordenadas, con el color de cada estado |
 | `actividadReciente` | Lista con badge de estado y tiempo relativo |
 
+Dos reglas de la API que el frontend debe respetar al pintar las tarjetas (documento del backend, 11.1):
+
+- **`valor` puede llegar `null`**: es un promedio o una razón sin datos en el periodo, como `tiempoPromedio` o `calificacionPromedio` cuando no hubo órdenes. No es `0`, que sí es un dato real. La tarjeta muestra «Sin datos», sin flecha ni variación.
+- **`variacion` es `null` siempre** en `ordenesAbiertas` y `cotizacionesPendientes`, porque cuentan existencias y no hechos de un periodo. La tarjeta no muestra flecha ni porcentaje.
+
 ### 8.2 Reportes (D2)
 
 Pestañas, una por reporte del backend (11.2), con el periodo de la tabla 6.20 arriba y los botones «Descargar Excel» y «Descargar PDF» (descargan el archivo que genera el backend con `?formato=xlsx|pdf`).
@@ -677,13 +700,14 @@ Cambios que cada integrante aplica al archivo del agente antes de usarlo. El res
 **Orquestador** (`orquestador.md`, uno solo para front y back):
 - Entradas: este documento y el del backend.
 - Agregar al equipo el agente **Flujo de órdenes** (sección 10) y en la fase 3 lanzar: autenticación, dashboard, flujo y 4 instancias de CRUD (clientes, equipos, servicios, usuarios) en paralelo.
-- Dependencia aprobada desde el inicio: `chart.js` y `react-chartjs-2`.
+- Dependencias aprobadas (Cristian, 11 de diciembre): `chart.js` y `react-chartjs-2` para las gráficas; `react-router` 8; `vitest` 5.1.2 solo para desarrollo; `@vitejs/plugin-react` y `@tailwindcss/vite`. Todas con versión fija y **sin ESLint**. Cualquier otra se pide a Cristian.
+- Versión de Node del proyecto: **22**, la misma que usa la revisión automática. Se fija en el proyecto (`engines` y `.nvmrc`) con el mínimo que pida `react-router` 8. Quien tenga otra versión instalada comprueba que `npm run build` también pase con la 22.
 
 **Arquitecto** (`front-arquitecto.md`):
-- No propone una convención REST: toma `docs/api/openapi.yaml` y el documento del backend como fuente. `docs/api/endpoints.md` del front se reduce a un enlace al OpenAPI.
+- No propone una convención REST: toma `docs/api/openapi.yaml` y el documento del backend como fuente. El archivo de endpoints del frontend vive dentro del propio proyecto (`frontend/docs/endpoints.md`), no en `docs/api/`, que es del arquitecto del backend, y se reduce a un enlace al OpenAPI.
 - Agregar el control `archivo` a la lista de controles de las reglas (con `maximo` en bytes y `formatos` aceptados).
 - Los repositorios simulados deben **reproducir el flujo de órdenes del backend**: la misma tabla de transiciones (documento del backend 9.1) y el mismo cálculo de `accionesPermitidas`. Si no, las pantallas funcionarán con mocks y fallarán con la API.
-- Usuarios simulados: los mismos del backend (`roberto`, `ana`, `luis`, `jorge`, `maria`, `joseluis`, `anakaren`, contraseña `demo1234`).
+- Usuarios simulados: las mismas cuentas que publicó el backend en el paso 2, **13 en total**, con contraseña `demo1234`. Las documentadas para el guion siguen siendo `roberto` (administrador), `ana` (recepción), `luis` y `jorge` (técnicos) y `maria`, `joseluis` y `anakaren` (clientes); las demás son clientes con cuenta cuyas órdenes pasaron por aprobación. La lista exacta está en la bitácora de plataforma del backend.
 - La matriz `domain/auth/permisos.js` es copia exacta de `docs/backend/permisos.md`.
 - `vite.config.js` con el proxy de `/api` y `/media` hacia `http://localhost:8000` (documento del backend 2.2).
 - Cliente HTTP: mismo origen. Sin CORS y sin `credentials: "include"` (basta el valor por defecto `same-origin`). Antes de la primera escritura, `GET /api/auth/csrf/`; en cada POST/PUT/PATCH/DELETE, cabecera `X-CSRFToken` **leída de la cookie en ese momento** (Django la cambia al iniciar sesión).
@@ -696,6 +720,7 @@ Cambios que cada integrante aplica al archivo del agente antes de usarlo. El res
 **Autenticación** (`front-autenticacion.md`):
 - Agregar las 4 pantallas de recuperar contraseña (P2 a P5).
 - La sesión vive en la cookie httpOnly del backend; el front la consulta con `GET /api/auth/me/` al cargar. Nada en `localStorage`.
+- **Excepción solo para el modo simulado** (aprobada por Cristian el 11 de diciembre): en `sessionStorage` se guardan únicamente el identificador del usuario simulado y el estado de los datos simulados, para poder probar los guardianes de ruta escribiendo la dirección a mano. Nunca contraseñas, tokens ni credenciales. Con la API real no se usa: la sesión es solo la cookie del backend, y el Integrador API deja ese código apagado.
 - Mensaje de bloqueo con cuenta regresiva (429 con `reintentarEn`).
 
 **Dashboard** (`front-dashboard.md`):
@@ -715,6 +740,8 @@ Cambios que cada integrante aplica al archivo del agente antes de usarlo. El res
 - No hay CORS ni renovación de tokens: sesión por cookie en el mismo origen.
 - Un 401 en cualquier endpoint que no sea login → `SESION_EXPIRADA` → ir a `/login` conservando la ruta de regreso.
 - Un 403 con mensaje de CSRF → pedir de nuevo `/api/auth/csrf/` y reintentar **una sola vez**.
+- Un **405** significa que la ruta no atiende ese método: es un error de programación del frontend, no del usuario. Se muestra el mensaje genérico de la API y se registra en la consola; no se reintenta.
+- Un **409** llega en casos nuevos además de la transición inválida: borrar un cliente con equipos o con cuenta activa del portal, cambiar el cliente de un equipo que ya tiene órdenes, y cuando el administrador intenta cambiarse su propio rol. En todos se muestra el mensaje de la API tal cual, porque explica qué hacer, y se vuelve a pedir el recurso.
 
 ---
 
@@ -782,6 +809,8 @@ Se escribe con la misma estructura de los agentes del profe (rol, misión, entra
 
 - Al menos 25 registros por entidad, iguales en volumen y estilo a `seed_demo` del backend (documento del backend 14.1): nombres, equipos y montos verosímiles de Dolores Hidalgo y alrededores.
 - Los mismos 7 casos de la tabla de `preparar_demo`, para poder ensayar el guion sin backend.
+- **El acceso también se simula**, porque Autenticación prueba con estos datos y no puede editar los repositorios del arquitecto: el bloqueo tras cinco intentos fallidos, que responde con el tiempo de espera en segundos; la recuperación de contraseña, que responde igual exista o no el correo y rechaza un enlace inválido o vencido; y la sesión vencida.
+- **Las reglas del flujo son las que el backend ya implementó**, no una interpretación propia (documento del backend, 9.1 y sección 15.4): el administrador solo puede iniciar el diagnóstico, mientras que cotizar, terminar y marcar sin reparación piden ser el técnico asignado; subir evidencia sigue las reglas de `flujo.py`; no hay límite de órdenes de garantía por orden original. Cuando el paso 3 del backend esté en `main`, `acciones_permitidas` de `flujo.py` es la referencia para comprobarlo.
 - Las mismas formas de error (`{ mensaje, codigo, errores }`) y los mismos códigos.
 - Latencia y fallas configurables, como pide el arquitecto del profe, para ver los estados de carga y error.
 
