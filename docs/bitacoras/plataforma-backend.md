@@ -571,3 +571,109 @@ Las correcciones de plataforma están hechas y revisadas. No se lanzó a QA. El 
 2. Segunda vuelta de back-qa-seguridad, en otra sesión, con su veredicto.
 
 Sin dudas pendientes. Sesión cerrada.
+
+## Cuarta sesión del 11 de diciembre de 2026
+
+**Paso:** 4, segunda vuelta de back-qa-seguridad. **Estado:** abierto.
+
+### Puerta
+Abierta: el paso 3 está en main (a34ae72) y `backend-plataforma` (45c5670) contiene main más las correcciones de plataforma. `backend/tests/` y `docs/qa/` siguen sin commit, como estaba acordado. PostgreSQL 16.16 responde.
+
+### Línea base
+La comprobada al cerrar la sesión anterior: 767 pruebas contra PostgreSQL, 0 fallas.
+
+### Decisiones de Cristian que faltaban en esta bitácora
+| Asunto | Decisión de **Cristian** |
+| --- | --- |
+| Cierre de sesión del panel | No se registra en la bitácora de seguridad |
+| Intentos rechazados durante un bloqueo (duda D del reporte) | No se registran uno por uno |
+| `charset` que no es de texto con parámetros en la dirección (500 dentro de Django) | Límite conocido; se anota y no es defecto |
+
+### Agentes lanzados
+Solo back-qa-seguridad. Resultado más abajo.
+
+| Agente | Tarea | Resultado | Revisión del orquestador |
+| --- | --- | --- | --- |
+| back-qa-seguridad | Segunda vuelta: 14 defectos, pruebas que faltaban, revisiones automáticas y veredicto | **Aprobado**, con cero críticos y cero altos abiertos. QA-01 a QA-14 corregidos y comprobados. 34 pruebas nuevas (la suite transversal pasa de 135 a 169), `serialized_rollback = True` en sus dos clases. Cuatro defectos nuevos: 2 medios y 2 bajos | **Aceptada**, con la gravedad de QA-18 pendiente de Cristian. Solo tocó `backend/tests/` y `docs/qa/` |
+
+### Comprobación final del orquestador
+- Suite completa contra PostgreSQL: **801 pruebas, 0 fallas, 6 fallas esperadas** (defectos abiertos). El orden al azar y el inverso los corrió solo el agente, con el mismo resultado.
+- Cobertura de los archivos de 13.4: entre 98 % y 100 % (mínimo 80 %).
+- `ruff check` y `ruff format --check` limpios (165 archivos); `makemigrations --check` sin cambios; contrato idéntico y sin advertencias.
+- `pip-audit` sin fallas conocidas; `bandit` con 0 altos, 0 medios y 2 bajos ya conocidos.
+- Corrí las 6 pruebas de los defectos abiertos sin la marca de falla esperada: fallan por la causa que dice el reporte. Leí el reporte, las pruebas nuevas y la causa de QA-18 en el código.
+
+### Defectos nuevos (abiertos)
+| Defecto | Gravedad | Qué pasa | Dueño | Área |
+| --- | --- | --- | --- | --- |
+| QA-15 | Bajo | `?activo=x` en servicios y usuarios responde 200 y debe dar 400. En usuarios también se ignoran `1` y `0` | back-crud (catálogo) y back-autenticacion | Funcionalidades |
+| QA-16 | Medio | Un reporte en JSON con `Accept` de PDF o Excel responde 406 y debe dar 200 (11.2 y 20). Al corregir hay que ajustar `test_el_json_sigue_negociando_con_accept` | back-reportes | Funcionalidades |
+| QA-17 | Bajo | Un carácter no válido se explica en inglés | back-arquitecto | Plataforma |
+| QA-18 | Medio, **por confirmar** | `registrar_orden` no bloquea el equipo. Si al mismo tiempo lo borran, el alta responde 500; si le cambian el cliente, la orden queda con el cliente nuevo, que la ve | back-flujo-ordenes | Funcionalidades |
+
+Aviso para Bryan, que le pasa **Cristian**: QA-15, QA-16 y QA-18. Sus pruebas llevan `expectedFailure`: al corregir, la revisión automática queda en rojo con «unexpected success» hasta que QA quite la marca. La corrección y el cambio de la prueba tienen que fusionarse juntos.
+
+### Dudas pendientes de **Cristian**
+| Duda | Recomendación |
+| --- | --- |
+| Gravedad de QA-18. Crítico es «alguien ve datos ajenos», y en el segundo caso el cliente nuevo ve una orden que no es suya. QA lo deja en medio: hacen falta dos personas del personal sobre el mismo equipo en el mismo instante, y el resultado es igual que cambiar primero el cliente y registrar después, que está permitido. Si es crítico, el veredicto pasa a «no aprobado». Nota del orquestador: después, la API ya no deja regresar el equipo (409) | Dejarlo en medio y corregirlo antes del paso 7: basta bloquear el equipo al registrar la orden |
+| H. Quien no tiene acceso al panel y escribe ahí su contraseña correcta es rechazado sin registro, y su contador se reinicia | Registrarlo como `login_fallido` con origen `panel` |
+| A, C, E y G de la primera vuelta siguen sin decisión | Las del reporte, sección 9 |
+
+### Avisos
+- **Cristian, para el documento técnico:** la 1.4.5 todavía no recoge la serie por cliente, las cuentas sin rol ni los ocho indicadores con `variacion` nula.
+- **Sin probar:** la copia de la matriz de permisos del frontend (`frontend/` no está en esta rama), Nginx, Gunicorn y `prod.py` (paso 7), la diferencia de tiempo de la recuperación y `crear_administrador` a mano en una terminal.
+
+### Cierre de la sesión
+La entrega está revisada. El paso 4 queda **listo para fusionar si Cristian confirma QA-18 como medio**. Falta:
+1. Cristian confirma la gravedad de QA-18.
+2. Cristian revisa, hace los commits (esta vez con `backend/tests/` y `docs/qa/`) y fusiona en main.
+3. El paso 6 del frontend se abre cuando esto esté en main y el QA del frontend apruebe con datos simulados.
+
+### Decisiones de Cristian sobre los defectos y las dudas de la segunda vuelta
+| Asunto | Decisión de **Cristian** |
+| --- | --- |
+| QA-18 | **Medio.** Hacen falta dos personas del personal sobre el mismo equipo en el mismo instante; ni un cliente ni alguien de fuera lo provoca. Se corrige en la próxima vuelta de Bryan, no hasta el paso 7 |
+| H. Contraseña correcta en el panel de alguien sin acceso | Se registra como `login_fallido` con origen `panel`. Defecto **QA-19**, bajo, de back-autenticacion |
+| A. `recuperar/` y `recuperar/confirmar/` sin token de seguridad | No es defecto: son la excepción, porque un formulario trampa no gana nada con ellas. Se aclara en 15.7 del documento técnico |
+| C. Contador de la IP | Un acceso correcto reinicia **solo** el contador del usuario, no el de la IP. Defecto **QA-20**, medio (lo frena el límite de 10 por minuto), de back-autenticacion, con su prueba marcada como falla esperada. Cambia 8.3 del documento técnico |
+| E. Diferencia de tiempo al pedir la recuperación | Límite conocido; se acepta para la revisión local |
+| G. Tope del costo final | Límite conocido; se acepta: una cotización de más de 100,000 no es un caso real del taller |
+
+Se vuelve a llamar a back-qa-seguridad solo para la prueba de QA-20 y para llevar estas decisiones al reporte.
+
+### Encargo corto a back-qa-seguridad
+| Agente | Tarea | Resultado | Revisión del orquestador |
+| --- | --- | --- | --- |
+| back-qa-seguridad | Prueba de QA-20 y decisiones de Cristian en el reporte | Prueba `qa20`, con `expectedFailure`. QA-19, reproducido y sin prueba en la suite. Reporte actualizado; la sección 9 queda sin dudas abiertas | **Aceptada.** Leí los dos cambios completos. Corrí la suite contra PostgreSQL: **802 pruebas, 0 fallas, 7 fallas esperadas**; ruff limpio. Sin la marca, `qa20` falla por su causa: el fallo 20 de la IP responde 401 en vez de 429 |
+
+El orden al azar, el inverso, la cobertura, `pip-audit`, `bandit`, las migraciones y el contrato vienen de la corrida anterior (801 pruebas). Desde entonces solo cambió una prueba de QA.
+
+### Defectos abiertos al cerrar
+Esta tabla sustituye a la anterior.
+
+| Defecto | Gravedad | Dueño | Área |
+| --- | --- | --- | --- |
+| QA-15 | Bajo | back-crud (catálogo) y back-autenticacion | Funcionalidades |
+| QA-16 | Medio | back-reportes | Funcionalidades |
+| QA-17 | Bajo | back-arquitecto | Plataforma |
+| QA-18 | Medio | back-flujo-ordenes | Funcionalidades |
+| QA-19 | Bajo | back-autenticacion | Funcionalidades |
+| QA-20 | Medio | back-autenticacion | Funcionalidades |
+
+La escala de la ficha de QA pone «evitar el bloqueo» como ejemplo de alto. QA-20 queda en medio por decisión de **Cristian**: lo frena el límite de 10 por minuto, cada cuenta conserva su bloqueo y el código hacía lo que 8.3 decía hasta hoy.
+
+### Avisos
+- **Bryan, por medio de Cristian:** QA-15, QA-16, QA-18, QA-19 y QA-20 van en su próxima vuelta.
+  - QA-20: no basta con quitar el reinicio. El acceso correcto también aparta un lugar en el contador de la IP y debe liberarlo; si no, 20 accesos correctos desde el mostrador bloquearían a todos.
+  - QA-19: el rechazo también reinicia el contador del usuario. La decisión de Cristian solo habla del registro.
+  - Todos menos QA-19 tienen pruebas con `expectedFailure`: QA quita la marca en la misma fusión que la corrección; si no, la revisión automática queda en rojo.
+- **Plataforma:** QA-17 va en la próxima vuelta de back-arquitecto. Después, QA comprueba las correcciones y vuelve a correr toda la suite.
+- **Cristian, para el documento técnico:** 8.3 (contador de la IP), 15.7 (excepción del token de seguridad) y lo que ya estaba pendiente: serie por cliente, cuentas sin rol y los ocho indicadores.
+
+### Cierre de la sesión
+**Veredicto de QA: aprobado**, con cero críticos y cero altos abiertos. Sin dudas pendientes. El trabajo del paso 4 está terminado y revisado; el paso queda cerrado cuando esté en main. Falta:
+1. Cristian revisa, hace los commits con `backend/tests/`, `docs/qa/` y esta bitácora, y fusiona en main.
+2. Cristian avisa a Bryan y a Daniel. El paso 6 del frontend se abre con esto en main y el QA del frontend aprobado con datos simulados.
+
+Sesión cerrada.
