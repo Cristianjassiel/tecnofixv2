@@ -192,6 +192,34 @@ class ListadoDeServiciosTests(BaseServiciosTests):
         )
         self.assertEqual(self.client.get(RUTA, {"activo": "true"}).data["total"], 3)
 
+    def test_el_filtro_activo_acepta_true_false_1_y_0(self):
+        self.entrar(self.administrador)
+        for valor, total in (("true", 3), ("1", 3), ("false", 1), ("0", 1)):
+            with self.subTest(activo=valor):
+                respuesta = self.client.get(RUTA, {"activo": valor})
+                self.assertEqual(respuesta.status_code, 200)
+                self.assertEqual(respuesta.data["total"], total)
+        self.assertEqual(
+            self.nombres(self.client.get(RUTA, {"activo": "0"})),
+            ["Limpieza interna"],
+        )
+
+    def test_el_filtro_activo_vacio_no_filtra(self):
+        self.entrar(self.administrador)
+        respuesta = self.client.get(RUTA, {"activo": ""})
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(respuesta.data["total"], 4)
+
+    def test_un_valor_de_activo_no_valido_responde_400_en_su_campo(self):
+        self.entrar(self.administrador)
+        respuesta = self.client.get(RUTA, {"activo": "x"})
+        self.assertEqual(respuesta.status_code, 400)
+        cuerpo = respuesta.json()
+        self.assertEqual(cuerpo["codigo"], "VALIDACION")
+        self.assertEqual(
+            cuerpo["errores"]["activo"], "Activo debe ser verdadero o falso."
+        )
+
     def test_combina_busqueda_filtros_y_orden(self):
         self.entrar(self.administrador)
         respuesta = self.client.get(
@@ -241,6 +269,8 @@ class ListadoDeServiciosTests(BaseServiciosTests):
         self.assertNotIn("Limpieza interna", self.nombres(respuesta))
         # Ni pidiéndolos con el filtro.
         self.assertEqual(self.client.get(RUTA, {"activo": "false"}).data["total"], 0)
+        self.assertEqual(self.client.get(RUTA, {"activo": "0"}).data["total"], 0)
+        self.assertEqual(self.client.get(RUTA, {"activo": "x"}).status_code, 400)
 
     def test_el_tecnico_recibe_404_al_pedir_un_servicio_inactivo(self):
         self.entrar(self.tecnico)
