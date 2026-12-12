@@ -2,16 +2,18 @@
 
 Fecha: 11 de diciembre de 2026, segunda vuelta. Revisión probada: rama `backend-plataforma`, commit `45c5670` (contiene `main`, `a34ae72`), más esta suite, todavía sin commit. Documento técnico 1.4.5. La primera vuelta (10 de diciembre, `e2e245f`) terminó en «no aprobado».
 
+**Actualización del 12 de diciembre de 2026, solo para QA-17.** Se revisó la corrección de QA-17 sobre `c6e4310`, con los cambios todavía sin commit y el documento técnico 1.4.6. El resto de la revisión no se repitió.
+
 ## 1. Veredicto
 
-**Aprobado.** Cero defectos críticos y cero altos abiertos. Los 14 defectos anteriores (QA-01 a QA-14) están corregidos y comprobados. Quedan abiertos 3 medios y 3 bajos.
+**Aprobado.** Cero defectos críticos y cero altos abiertos. Los 14 defectos anteriores (QA-01 a QA-14) están corregidos y comprobados. QA-17 también lo está, desde el 12 de diciembre. Quedan abiertos 3 medios y 2 bajos, todos del área de funcionalidades.
 
 | Gravedad | Corregidos y comprobados | Abiertos |
 |---|---|---|
 | Crítico | 1 (QA-14) | 0 |
 | Alto | 5 (QA-01 a QA-05) | 0 |
 | Medio | 4 (QA-06 a QA-09) | 3 (QA-16, QA-18, QA-20) |
-| Bajo | 4 (QA-10 a QA-13) | 3 (QA-15, QA-17, QA-19) |
+| Bajo | 5 (QA-10 a QA-13 y QA-17) | 2 (QA-15, QA-19) |
 
 Después de la segunda vuelta, Cristian confirmó la gravedad de QA-18 y resolvió las dudas que quedaban (sección 9). De ahí salen QA-19 y QA-20.
 
@@ -25,7 +27,7 @@ DB_NAME=tecnofix_qa .venv/bin/python manage.py test tests --noinput --settings=c
 DB_NAME=tecnofix_qa .venv/bin/python manage.py test tests -k qa14 --noinput --settings=config.settings.test # un defecto
 ```
 
-Las pruebas con `qaNN` en el nombre son las del defecto QA-NN. Las de los defectos **abiertos** (7 pruebas; QA-19 no tiene) exigen el comportamiento correcto y llevan la marca `expectedFailure`: la suite termina en verde y cuenta «expected failures=7». Cuando el dueño corrija el defecto, la suite fallará con «unexpected success» para avisar que hay que quitar la marca, y eso le toca a QA.
+Las pruebas con `qaNN` en el nombre son las del defecto QA-NN. Las de los defectos **abiertos** (6 pruebas; QA-19 no tiene) exigen el comportamiento correcto y llevan la marca `expectedFailure`: la suite termina en verde y cuenta «expected failures=6». Cuando el dueño corrija el defecto, la suite fallará con «unexpected success» para avisar que hay que quitar la marca, y eso le toca a QA.
 
 ## 3. Plan
 
@@ -50,7 +52,7 @@ La versión 1.4.5 no agregó puntos a esta ficha.
 | Token de seguridad en las escrituras | Cumple en toda escritura con sesión y en el inicio de sesión. `recuperar/` y `recuperar/confirmar/` son la excepción (decisión de Cristian, sección 9) | `test_sesion_y_formularios.py` |
 | Bloqueo y límite de peticiones | Cumple, también con intentos simultáneos y en el panel, salvo el contador de la IP, que se reinicia con un acceso correcto (QA-20) | `test_bloqueo_y_limites.py` |
 | Datos colados | Cumple | `test_datos_colados.py` |
-| Forma de los errores | Cumple en la API. Quedan dos casos límite: QA-17 y un 500 con peticiones simultáneas (QA-18) | `test_errores.py` |
+| Forma de los errores | Cumple en la API. Queda un caso límite: un 500 con peticiones simultáneas (QA-18) | `test_errores.py` |
 | Respuestas iguales al contrato | Cumple, salvo QA-15 y QA-16. El contrato regenerado es idéntico | `test_contrato.py` |
 | Bitácora: eventos de 8.6 y solo lectura | Cumple: los 14 eventos por la API; los inicios de sesión, fallos y bloqueos del panel; nadie la modifica. Falta un registro en el panel (QA-19) | `test_bitacora_de_seguridad.py`, `test_reglas_de_datos.py` |
 | El estado solo cambia por el flujo | Cumple | `test_reglas_de_datos.py`, `test_flujo_completo.py` |
@@ -72,7 +74,7 @@ Los cuatro marcados con «nuevo» los agregó la 1.4.5.
 | IP del cliente inventada (nuevo) | Cumple con la variable apagada y encendida. Que Nginx sobrescriba la cabecera se revisa en B5 | `test_bloqueo_y_limites.py` (`qa01`) |
 | Bloqueo borrado al llenar la caché (nuevo) | Cumple, también al rebasar el máximo de entradas | `test_bloqueo_y_limites.py` (`qa04`) |
 | Cambios de cuentas sin rastro (nuevo) | Cumple: el panel no crea, edita ni borra cuentas ni grupos | `test_reglas_de_datos.py` (`qa05`) |
-| Peticiones mal armadas (nuevo) | Cumple, salvo el límite conocido de la sección 8 | `test_errores.py` (`qa07`) |
+| Peticiones mal armadas (nuevo) | Cumple, salvo el límite conocido de la sección 8 | `test_errores.py` (`qa07`, `qa17`) |
 | Enumeración de usuarios | Cumple en mensajes y códigos, también con cuentas sin rol. La diferencia de tiempo es un límite conocido (sección 8) | `test_bloqueo_y_limites.py`, `test_cuentas_sin_rol.py` |
 | Sesión robada por XSS | Cumple en el backend: cookie `httpOnly` | `test_sesion_y_formularios.py` |
 | Subida de archivos | Cumple. Nginx no existe todavía | `test_archivos.py` |
@@ -119,8 +121,17 @@ Las pruebas `qaNN` en rojo de la primera vuelta pasan ahora. Las de QA-13 y QA-1
 | QA-12 · Un error sale en inglés | Bajo | back-arquitecto | El cuerpo `null` da un mensaje en español | `qa12` |
 | QA-13 · Las fábricas crean nombres que la API rechaza | Bajo | back-base-datos | 30 clientes y 30 cuentas de las fábricas cumplen el contrato y la API acepta de vuelta sus nombres | `qa13` |
 | QA-14 · Cambiar el cliente de un equipo con órdenes muestra al nuevo las órdenes del anterior | Crítico | back-crud (clientes) | PATCH y PUT: 409, nada cambia en la base y el otro cliente recibe 404 en la orden, su historial y sus fotos. También con órdenes cerradas y de garantía. Sin órdenes se permite. En el panel el cliente no cambia, aunque se mande en el formulario | `qa14` (5) |
+| QA-17 · Un carácter no válido se explica en inglés, y en un campo de opciones da 500 | Bajo | back-arquitecto | El medio carácter y el carácter nulo dan 400 en su campo con el texto que fijó Cristian. El detalle está abajo | `qa17` |
 
 QA-14 es la duda B de la primera vuelta, registrada como crítica por decisión de Cristian.
+
+**QA-17, comprobado el 12 de diciembre de 2026**
+
+- **Pasos:** `POST /api/clientes/` con `"direccion": "Calle \ud800"` (medio carácter, escrito así en el JSON). **Antes:** 400 con «Surrogate characters are not allowed: U+D800.». **Ahora:** 400 `VALIDACION` en `direccion` con «El texto tiene un carácter que no es válido. Revísalo y escríbelo de nuevo.». El texto es decisión de Cristian del 12 de diciembre de 2026 y vale también para el carácter nulo (`\u0000`).
+- **El 500 que no estaba en este reporte.** Lo encontró back-arquitecto al corregir: un medio carácter en un campo de opciones respondía 500, porque el mensaje repetía el valor y la respuesta no se podía escribir. Se reprodujo con la versión anterior de `errores.py` en 12 campos: `tipo` de equipo (alta, PUT y PATCH), `categoriaFalla` y `prioridad` de la orden, `categoriaFalla` de la garantía, `metodoPago` al entregar y al devolver, y `rol` y `especialidad` de usuario (alta y PATCH). Ahora los 12 dan 400 con el mismo texto. Queda corregido dentro de QA-17, sin defecto aparte, por decisión de Cristian. La primera búsqueda de QA con valores raros no lo detectó.
+- **Cómo se comprobó:** las mismas 3,290 peticiones contra la versión anterior y la corregida, con PostgreSQL: cada campo de cada escritura con JSON, los parámetros de las consultas y el formulario de fotos. La versión anterior da 36 respuestas 500 y la corregida ninguna. Solo cambian 144 respuestas, todas con un carácter no válido. Los demás errores conservan su código y su mensaje. Ningún mensaje sale en inglés.
+- **Si el campo falla por otra regla,** sale el mensaje de esa regla (`contratos.md`): por ejemplo, el teléfono pide 10 dígitos. Por lo mismo, un carácter nulo en un campo de opciones responde 400 con «"…" no es una elección válida.», en español, como antes.
+- **Pruebas:** `qa17`, ya sin `expectedFailure`, exige ahora el 400 con la forma única y el error en `direccion`; falla con la versión anterior. El 500 lo cubre la prueba del módulo, `apps/core/tests/test_caracteres_no_validos.py`.
 
 ### 5.2 Abiertos
 
@@ -140,14 +151,6 @@ QA-14 es la duda B de la primera vuelta, registrada como crítica por decisión 
 - **Obtenido:** 406 `DESCONOCIDO`.
 - **Alcance:** un navegador normal manda también `*/*` y no lo nota. La prueba del módulo `test_el_json_sigue_negociando_con_accept` da por bueno el 406: se ajusta con la corrección.
 - **Prueba:** `qa16`, con `expectedFailure`.
-
-#### QA-17 · Bajo · Un carácter no válido se explica en inglés
-
-- **Dueño:** back-arquitecto (`apps/core/errores.py`).
-- **Pasos:** `POST /api/clientes/` con `"direccion": "Calle \ud800"` (medio carácter, escrito así en el JSON).
-- **Esperado:** mensaje en español (5.4). **Obtenido:** 400 con «Surrogate characters are not allowed: U+D800.».
-- **Alcance:** ningún formulario normal lo produce. Es el único mensaje en inglés que quedó al mandar 17 valores raros en cada campo de cada escritura con JSON.
-- **Prueba:** `qa17`, con `expectedFailure`.
 
 #### QA-18 · Medio · Registrar una orden no protege al equipo de un cambio simultáneo
 
@@ -181,22 +184,21 @@ QA-14 es la duda B de la primera vuelta, registrada como crítica por decisión 
 
 ## 6. Revisiones automáticas
 
-«Última corrida» es la que se hizo al agregar `qa20`. Lo demás viene de la corrida anterior, con la suite de 801 pruebas, y no se repitió: desde entonces solo cambió `tests/test_bloqueo_y_limites.py`.
-
+«Última corrida» es la del 12 de diciembre de 2026, con la corrección de QA-17 y su texto final. Lo demás viene de la segunda vuelta y no se repitió: desde entonces solo cambiaron `apps/core/errores.py`, sus pruebas y las de esta suite.
 
 | Revisión | Resultado |
 |---|---|
-| Suite completa contra PostgreSQL, orden normal (**última corrida**) | 802 pruebas: 795 pasan, 0 fallan y 7 son fallas esperadas (QA-15 a QA-18 y QA-20) |
+| Suite completa contra PostgreSQL, orden normal (**última corrida**) | 809 pruebas: 803 pasan, 0 fallan y 6 son fallas esperadas: QA-15 (2), QA-16, QA-18 (2) y QA-20 |
 | Suite completa, orden al azar (`--shuffle 20261211`), corrida anterior | 801 pruebas, 0 fallas y 6 esperadas |
 | Suite completa, orden inverso (`--reverse`), corrida anterior | 801 pruebas, 0 fallas y 6 esperadas |
-| De las 802, suite transversal | 170 pruebas: 163 pasan y 7 son fallas esperadas. En la primera vuelta eran 135 |
+| De las 809, suite transversal | 170 pruebas: 164 pasan y 6 son fallas esperadas. En la primera vuelta eran 135 |
 | Antes de agregar pruebas, el código tal como se recibió | 767 pruebas, 0 fallas |
-| `ruff check` y `ruff format --check` (**última corrida**) | Sin errores; 165 archivos con formato, incluidas estas pruebas |
+| `ruff check` y `ruff format --check` (**última corrida**) | Sin errores; 166 archivos con formato, incluidas estas pruebas |
 | `pip-audit -r requirements.lock` | Sin fallas conocidas |
 | `bandit -r apps -x "*/tests/*"` | 0 altos, 0 medios, 2 bajos, los mismos de antes: un mensaje confundido con contraseña (`cuentas/services.py:49`) y `escape` de XML (`reportes/exportar.py:17`) |
-| `makemigrations --check` | Sin cambios pendientes |
+| `makemigrations --check` (**última corrida**) | Sin cambios pendientes |
 | `check` con `dev` y con `test` | Sin problemas |
-| Contrato regenerado con `--validate --fail-on-warn` | Idéntico a `openapi.yaml`, sin advertencias, con `dev` y con `test` |
+| Contrato regenerado con `--validate --fail-on-warn` (**última corrida**) | Idéntico a `openapi.yaml`, sin advertencias, con `dev` y con `test` |
 | Búsqueda de 15.4 (`\.estado *=[^=]`) | Ningún resultado fuera de `flujo.py` |
 
 Cobertura (mínimo 80 %):
@@ -244,6 +246,7 @@ No queda ninguna abierta. Todas las decidió **Cristian**.
 | F | Superusuario con `rol: null` en `auth/me/` | 401; el panel sí lo acepta |
 | G | El tope del costo final es menor que el de una cotización | Límite conocido (sección 8) |
 | H | El panel rechaza sin registro a quien no tiene acceso y escribe bien su contraseña | Se registra como `login_fallido` con origen `panel`. Es QA-19 |
+| — | Texto del mensaje de QA-17 y registro del 500 (12 de diciembre de 2026) | «El texto tiene un carácter que no es válido. Revísalo y escríbelo de nuevo.», también para el carácter nulo. El 500 queda dentro de QA-17 |
 | — | Gravedad de QA-18 | Medio. Se corrige en la próxima vuelta de funcionalidades, no hasta el paso 7 |
 
 Diferencia entre documentos: 6.1, 8.2, 10, 11.1 y 20 del documento técnico 1.4.5 todavía no recogen las decisiones sobre la serie por cliente, las cuentas sin rol y los ocho indicadores; `contratos.md` sí. Faltan además las aclaraciones de 8.3 (duda C) y 15.7 (duda A).
