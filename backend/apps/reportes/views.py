@@ -110,19 +110,17 @@ class VistaResumen(APIView):
 
 
 class NegociacionDeReporte(DefaultContentNegotiation):
-    """Con ``formato`` distinto de ``json`` no se negocia con ``Accept``.
+    """En los reportes nunca se negocia con ``Accept`` (11.2 y 20).
 
-    El archivo sale como ``HttpResponse`` sin pasar por un renderer, así que un
-    ``Accept: application/pdf`` o el de Excel es válido aunque los renderers
-    solo hablen JSON (QA-09). Lo que sí pasa por un renderer son los errores
-    (400, 401, 403), que siempre salen en JSON con el formato único.
+    El formato lo decide solo el parámetro ``formato``: el archivo sale como
+    ``HttpResponse`` sin pasar por un renderer (QA-09), y el JSON y los errores
+    (400, 401, 403) salen siempre con el renderer JSON del proyecto, pida lo que
+    pida la cabecera ``Accept`` (QA-16). Así nunca hay 406.
     """
 
     def select_renderer(self, request, renderers, format_suffix=None):
-        if request.query_params.get("formato", "json") != "json":
-            renderer = renderers[0]
-            return renderer, renderer.media_type
-        return super().select_renderer(request, renderers, format_suffix)
+        renderer = renderers[0]
+        return renderer, renderer.media_type
 
 
 class VistaReporte(APIView):

@@ -429,6 +429,20 @@ Numeración del grupo «Decide Cristian» del reporte final:
     - **Otras fallas:** ninguna.
   - Los cambios están dentro de `apps/{clientes,cuentas,reportes}/`, más `openapi.yaml`, `permisos.md` y esta bitácora. La rama estaba al día con `origin/backend-funcionalidades`: la vuelta anterior ya tenía commit.
   - **Vuelta corta cerrada**, lista para que Bryan revise y haga el commit.
+
+### Decisiones de Cristian sobre las dudas de autenticación (las transmitió Bryan)
+| Duda | Decisión | ¿El código ya lo cumple? |
+| --- | --- | --- |
+| ¿Se cierra la sesión sin rol cuando `me/` responde 401? | `me/` con una sesión sin rol responde 401 `SESION_EXPIRADA` y **no** cierra la sesión | Sí. `SesionConRol.has_permission` (`permisos.py`) solo lanza `NotAuthenticated`, que `core/errores.py` convierte en 401 `SESION_EXPIRADA`. No llama `logout()`, que solo usa `cerrar_sesion()`. No hubo que cambiar código |
+| ¿Qué responden los demás endpoints a una sesión sin rol? | 403 `SIN_PERMISO` | Sí. `TienePermiso` deja pasar la sesión autenticada, `puede()` devuelve `False` porque `rol_de()` es `None`, y DRF responde 403 `SIN_PERMISO` |
+| ¿Se rechaza un rol más otro grupo que no es de rol? | Se rechaza (6.1) | Sí. `rol_de()` (`models.py`) devuelve `None` si la cuenta no tiene exactamente un grupo, así que el login da 401 y `me/` da 401 |
+
+Revisé las tres por lectura del código, sin cambiarlo. Las pruebas de `test_cuentas_sin_rol.py` cubren el 401 de `me/`. No cubren de forma explícita que la sesión siga abierta, el 403 de otros endpoints ni el caso de un rol más otro grupo. Se puede pedir esa cobertura en una vuelta futura.
+
+### Pendiente para después de la segunda vuelta de QA (no se hace todavía)
+| Defecto | Esperado | Dueños | Estado |
+| --- | --- | --- | --- |
+| `?activo=x` (un valor no válido) en los listados de servicios y de usuarios responde 200 | 400 con el formato único, como dice el contrato | `back-crud` catálogo (servicios) y `back-autenticacion` (usuarios) | **Pendiente.** Se lanza después de la segunda vuelta de QA. Lo pidió Bryan |
 - **Aviso para plataforma (serie):** `apps/clientes/tests/test_modelos.py::test_el_numero_de_serie_es_unico` (de back-base-datos) supone una serie global, así que fallará cuando cambie la restricción. Mientras tanto, el mensaje «Este cliente ya tiene…» no es exacto si la serie la tiene otro cliente.
 
 ### Dudas nuevas
@@ -442,3 +456,58 @@ Numeración del grupo «Decide Cristian» del reporte final:
 | reportes | Redacción del mensaje de la fecha límite, que los documentos no fijan | Se queda como propuso el agente, salvo que Bryan pida otra | Agente; **Bryan** puede cambiarla |
 | clientes | Solo una cuenta **activa** impide borrar al cliente; si está desactivada, se borra el cliente y el usuario se conserva (6.3), con rol de cliente y sin cliente detrás | Decisión del agente | **Pendiente: Bryan con Cristian** |
 | clientes | El número de serie es único: si un equipo con órdenes cambia de dueño, dar de alta un equipo nuevo con la misma serie responde 400 | Los documentos no lo resuelven | **Pendiente: Bryan con Cristian** |
+
+## Sesión del 12 de diciembre de 2026: Vuelta de QA B4 (segunda)
+
+**Paso:** 3, nueva vuelta por los defectos abiertos del reporte de QA B4 (aprobado). La pidió Bryan.
+
+### Puerta
+QA B4 está aprobada y en main (`50265b7`). La rama `backend-funcionalidades` incluye `origin/main` (`e9fc19d`, documento técnico 1.4.6). Los defectos abiertos de esta área están en el reporte (5.2) y en el documento técnico (8.3, 8.6, 11.2 y la tabla de defectos abiertos).
+
+**Incidencia del entorno:** en la copia de trabajo faltan `backend/tests/` y `docs/qa/` (están en `HEAD`, pero borrados del disco y excluidos en `.git/info/exclude`). Leí el reporte desde `HEAD` con `git show`. Para correr la suite completa hacen falta en disco: se consulta a Bryan.
+
+### Asignación
+| Defecto | Gravedad | Agente | Archivo | Referencia |
+| --- | --- | --- | --- | --- |
+| QA-18 | Medio | `back-flujo-ordenes` | `apps/ordenes/services.py` (`registrar_orden`) | Reporte 5.2 |
+| QA-20 | Medio | `back-autenticacion` | `apps/cuentas/services.py` | 8.3 |
+| QA-16 | Medio | `back-reportes` | `apps/reportes/views.py` | 11.2 |
+| QA-15 | Bajo | `back-crud` catálogo y `back-autenticacion` | `apps/catalogo/filtros.py`, `apps/cuentas/filtros.py` | contratos.md 5.1 y 5.3 |
+| QA-19 | Bajo | `back-autenticacion` | `apps/cuentas/panel.py` | 8.6 |
+
+Las pruebas `qa15`, `qa16`, `qa18` y `qa20` de `backend/tests/` llevan `expectedFailure`. Al corregir saldrán como «unexpected success». No se tocan: Cristian quita las marcas en la fusión.
+
+### Dudas y decisiones
+| De | Duda | Respuesta | Quién decidió |
+| --- | --- | --- | --- |
+| Orquestador | QA-15: ¿qué valores de `activo` son válidos? El contrato solo dice `type: boolean` | `true`, `false`, `1` y `0`, en servicios y en usuarios. Cualquier otro (también `True` o `FALSE`) da 400 | Bryan |
+| Orquestador | ¿Se restauran `backend/tests/` y `docs/qa/` en el disco para correr la suite completa? | Sí, con `git restore` a la versión de `HEAD`, sin cambiar su contenido | Bryan |
+| autenticación | QA-15: el contrato sigue con `activo` como `boolean`, y un booleano de OpenAPI no anuncia `1` ni `0`. Para anunciarlos habría que pasarlo a texto con `enum` | No se cambia: sería tocar lo publicado | **Pendiente: Bryan con Cristian** (si se cambia, hay que avisar al frontend) |
+| autenticación | QA-20: una contraseña correcta rechazada por el panel no cuenta como fallo de la IP, ni ocupa lugar | Coincide con 8.3 y 8.6 (el panel usa `autenticar()`) | Orquestador, citando 8.3 y 8.6 |
+| autenticación | QA-20: con intentos simultáneos, la IP puede bloquearse con 19 fallos reales si un acceso correcto aún tiene su lugar apartado | Nunca deja pasar más de 20. Se acepta | Agente; **Bryan** puede pedir otra cosa |
+
+### Entregas y revisión
+- **`back-flujo-ordenes` (QA-18): aprobado.**
+  - `registrar_orden` bloquea el equipo con `select_for_update` antes de crear la orden. Si el equipo ya no existe, responde 400 en `errores.equipo` (antes daba 500).
+  - Prueba nueva: `apps/ordenes/tests/test_alta_simultanea.py`, 3 pruebas con hilos que comprueban la espera en `pg_stat_activity`, con `serialized_rollback`. Sin el arreglo fallan las tres.
+  - Resultado: 129 pruebas, OK.
+- **`back-autenticacion`: aprobado.**
+  - **QA-20:** `reiniciar_bloqueo` ya no toca la IP. El acceso correcto libera su propio lugar (`_liberar_intento_de_la_ip`), y los fallos anteriores solo se alargan cuando el intento ya fue un fallo. 3 pruebas nuevas en `test_sesion.py`: el fallo 20 da 429 aunque haya un acceso correcto en medio; 25 accesos correctos no bloquean la IP; el contador del usuario sí se reinicia.
+  - **QA-19:** en `panel.py`, quien no tiene acceso al panel y escribe su contraseña correcta queda como `login_fallido` con `origen: panel`, sin la contraseña. Los nombres y las firmas públicas no cambiaron. 2 pruebas nuevas en `test_panel.py`.
+  - **QA-15 (usuarios):** `filtros.py` cambió a un `CharFilter` con su método. El mensaje es «Elige un estado válido: activos (true o 1) o inactivos (false o 0).». La descripción del parámetro cambió (solo el texto del contrato). 2 pruebas nuevas.
+  - Resultado: 154 pruebas, OK.
+- **`back-crud` catálogo (QA-15): aprobado.** `FiltroActivo` usa un campo propio con un widget de texto. El error sale por el FilterSet, igual que `tipoEquipo`, con el mensaje «Activo debe ser verdadero o falso.». El técnico sigue viendo solo los activos. 3 pruebas nuevas y 2 líneas más en una existente. Resultado: 74 pruebas, OK.
+- **`back-reportes` (QA-16): aprobado.** `NegociacionDeReporte` ya nunca negocia con `Accept`: el formato lo decide solo `formato`. Reemplazó la prueba que daba por bueno el 406 y agregó pruebas de los 4 reportes con 4 `Accept` distintos, con y sin `formato=json`. Los errores siguen en JSON. Resultado: 49 pruebas, OK.
+- **Observación:** los mensajes del 400 de `activo` no son iguales en servicios y en usuarios. Los dos están en español. Unificarlos queda para Bryan, si lo quiere.
+
+### Verificación final del orquestador
+- **Suite completa** (PostgreSQL, `DB_NAME=tecnofix_qa`, módulos y `backend/tests/`): **817 pruebas, 0 fallas y 0 errores.** El resultado es «FAILED» solo por los éxitos inesperados.
+  - **Éxitos inesperados (6), todos esperados:** `qa15` (2), `qa16`, `qa18` (2) y `qa20`. Confirman los arreglos. Las marcas `expectedFailure` las quita Cristian en la fusión.
+  - **Falla esperada de otra área (1):** `qa17`, de back-arquitecto (`core/errores.py`).
+  - **Otras fallas:** ninguna.
+- `ruff check` está limpio y `ruff format --check` pasa en 149 archivos.
+- El contrato se regeneró con `--validate --fail-on-warn` (código 0) y sale **idéntico** a `openapi.yaml`. Solo cambió el texto del parámetro `activo` de usuarios.
+- Los cambios quedaron dentro de `apps/{catalogo,cuentas,ordenes,reportes}/`, `openapi.yaml` y esta bitácora. `backend/tests/` y `docs/qa/` se restauraron sin cambios.
+
+### Cierre
+**Vuelta cerrada.** Bryan revisa y hace el commit en `backend-funcionalidades`, la sube y avisa a Cristian para que quite las marcas `expectedFailure` y fusione. QA-19 no tiene prueba en la suite de QA: tiene las suyas en `apps/cuentas/tests/test_panel.py`. El documento técnico (8.3, 8.6, 11.2 y la tabla de defectos) todavía marca QA-15, 16, 18, 19 y 20 como abiertos: le toca a quien lleva el documento.

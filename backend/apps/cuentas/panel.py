@@ -51,8 +51,20 @@ class FormularioDeAccesoAlPanel(AdminAuthenticationForm):
             ) from error
         except AuthenticationFailed as error:
             raise self.get_invalid_login_error() from error
-        # Sin acceso al panel (no es del personal): mismo error que un fallo.
-        self.confirm_login_allowed(usuario)
+        try:
+            # Sin acceso al panel (no es del personal): mismo error que un fallo.
+            self.confirm_login_allowed(usuario)
+        except ValidationError:
+            # QA-19 (8.6): queda como ``login_fallido`` del panel. La contraseña
+            # era correcta, así que ``autenticar`` ya reinició el contador del
+            # usuario y no ocupó lugar en el de la IP.
+            registrar_auditoria(
+                AccionAuditoria.LOGIN_FALLIDO,
+                texto_usuario,
+                detalle={"usuario_tecleado": texto_usuario, **ORIGEN_PANEL},
+                request=self.request,
+            )
+            raise
         self.user_cache = usuario
         # La vista del panel abre la sesión justo después de validar el formulario.
         registrar_auditoria(

@@ -3447,7 +3447,8 @@ paths:
         name: activo
         schema:
           type: boolean
-        description: Solo activos o inactivos.
+        description: Solo activos (`true` o `1`) o inactivos (`false` o `0`). Otro
+          valor responde 400.
       - in: query
         name: orden
         schema:

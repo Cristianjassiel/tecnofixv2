@@ -281,6 +281,39 @@ class BloqueoTests(APITestCase):
         )
         self.assertEqual(desde_otra_ip.status_code, 200)
 
+    def _entrar_bien(self, usuario="ana", ip="10.0.0.1"):
+        # Cada acceso correcto con su propio navegador, como otra persona.
+        return APIClient().post(
+            LOGIN,
+            {"usuario": usuario, "contrasena": CONTRASENA_DE_PRUEBA},
+            format="json",
+            REMOTE_ADDR=ip,
+        )
+
+    def test_qa20_un_acceso_correcto_no_reinicia_el_contador_de_la_ip(self):
+        # El límite por minuto está apagado (setUp): el 429 solo puede ser el bloqueo.
+        codigos = [self._login(usuario=f"nadie{n}").status_code for n in range(10)]
+        self.assertEqual(self._entrar_bien().status_code, 200)
+        codigos += [self._login(usuario=f"nadie{n}").status_code for n in range(10, 20)]
+        self.assertEqual(codigos, [401] * 19 + [429])
+        bloqueo = RegistroAuditoria.objects.get(accion=AccionAuditoria.CUENTA_BLOQUEADA)
+        self.assertEqual(bloqueo.detalle["motivo"], "ip")
+        self.assertEqual(self._entrar_bien().status_code, 429)
+        self.assertEqual(self._entrar_bien(ip="10.0.0.2").status_code, 200)
+
+    def test_qa20_los_accesos_correctos_no_ocupan_lugar_en_el_contador_de_la_ip(self):
+        for _ in range(25):
+            self.assertEqual(self._entrar_bien().status_code, 200)
+        # Los 25 accesos no contaron: la IP todavía aguanta sus 19 fallos.
+        codigos = [self._login(usuario=f"nadie{n}").status_code for n in range(20)]
+        self.assertEqual(codigos, [401] * 19 + [429])
+
+    def test_qa20_un_acceso_correcto_si_reinicia_el_contador_del_usuario(self):
+        self._fallar(4)
+        self.assertEqual(self._entrar_bien().status_code, 200)
+        self.assertEqual({r.status_code for r in self._fallar(4)}, {401})
+        self.assertEqual(self._login().status_code, 429)
+
     @override_settings(CONFIAR_EN_X_FORWARDED_FOR=True)
     def test_la_ip_sale_de_x_forwarded_for(self):
         for numero in range(20):
