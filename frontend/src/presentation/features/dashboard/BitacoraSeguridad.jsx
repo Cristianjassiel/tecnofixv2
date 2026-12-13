@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Modal, Paginacion, Tabla } from "../../components/ui/index.js";
 import Icono from "../../components/ui/Icono.jsx";
 import { formatearFechaHora } from "../../../utils/formatos.js";
-import { AccesoDashboard, EstadoOperacion, useCarga } from "./comun.jsx";
+import { AccesoDashboard, BotonActualizar, EstadoOperacion, useActualizarAlVolver, useCarga } from "./comun.jsx";
 
 const ACCIONES = ["login_correcto", "login_fallido", "cuenta_bloqueada", "logout", "recuperacion_solicitada", "contrasena_cambiada", "usuario_creado", "usuario_editado", "usuario_activado", "usuario_desactivado", "precio_cambiado", "servicio_activado", "servicio_desactivado", "reporte_exportado"];
 const ETIQUETAS = { login_correcto: "Inicio de sesión correcto", login_fallido: "Inicio de sesión fallido", cuenta_bloqueada: "Cuenta bloqueada", logout: "Cierre de sesión", recuperacion_solicitada: "Recuperación solicitada", contrasena_cambiada: "Contraseña cambiada", usuario_creado: "Usuario creado", usuario_editado: "Usuario editado", usuario_activado: "Usuario activado", usuario_desactivado: "Usuario desactivado", precio_cambiado: "Precio cambiado", servicio_activado: "Servicio activado", servicio_desactivado: "Servicio desactivado", reporte_exportado: "Reporte exportado" };
@@ -15,6 +15,7 @@ export function BitacoraSeguridad({ casosDeUso, sesion }) {
   const [pagina, setPagina] = useState(1);
   const [seleccionado, setSeleccionado] = useState(null);
   const carga = useCarga(() => casosDeUso.bitacoras.listarAuditoria({ ...filtros, pagina, porPagina: 20 }), [casosDeUso, filtros, pagina]);
+  useActualizarAlVolver(carga.cargar);
   const cambiar = (campo, valor) => setValores((anterior) => ({ ...anterior, [campo]: valor }));
   const aplicar = (evento) => { evento.preventDefault(); setFiltros(Object.fromEntries(Object.entries(valores).filter(([, valor]) => valor !== ""))); setPagina(1); };
   const limpiar = () => { setValores(INICIALES); setFiltros({}); setPagina(1); };
@@ -28,7 +29,7 @@ export function BitacoraSeguridad({ casosDeUso, sesion }) {
   ];
   return <AccesoDashboard sesion={sesion} permiso="auditoria:ver" roles={["administrador"]}>
     <main className="mx-auto w-full max-w-7xl space-y-5 p-4 md:p-6" aria-labelledby="auditoria-titulo">
-      <header><p className="text-sm font-semibold uppercase tracking-wide text-primario">Consulta de seguridad</p><h1 id="auditoria-titulo" className="text-3xl font-bold text-texto">Bitácora de seguridad</h1><p className="mt-1 text-texto-secundario">Solo lectura. El detalle muestra los datos anteriores y posteriores al cambio cuando existen.</p></header>
+      <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"><div><p className="text-sm font-semibold uppercase tracking-wide text-primario">Consulta de seguridad</p><h1 id="auditoria-titulo" className="text-3xl font-bold text-texto">Bitácora de seguridad</h1><p className="mt-1 text-texto-secundario">Solo lectura. El detalle muestra los datos anteriores y posteriores al cambio cuando existen.</p></div><BotonActualizar alActualizar={carga.cargar} cargando={carga.estado === "cargando"} /></header>
       <form onSubmit={aplicar} className="grid grid-cols-1 gap-3 rounded-lg border border-borde bg-superficie p-4 sm:grid-cols-2 xl:grid-cols-5" aria-label="Filtrar bitácora de seguridad">
         <label className="grid gap-1 text-sm font-medium">Acción<select className="min-h-11 rounded-md border border-borde-fuerte bg-superficie px-3 font-normal" value={valores.accion} onChange={(e) => cambiar("accion", e.target.value)}><option value="">Todas</option>{ACCIONES.map((accion) => <option key={accion} value={accion}>{ETIQUETAS[accion]}</option>)}</select></label>
         <label className="grid gap-1 text-sm font-medium">ID de usuario<input inputMode="numeric" className="min-h-11 rounded-md border border-borde-fuerte px-3 font-normal" value={valores.usuario} onChange={(e) => cambiar("usuario", e.target.value)} /></label>

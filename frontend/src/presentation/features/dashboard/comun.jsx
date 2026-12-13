@@ -43,6 +43,32 @@ export function EstadoOperacion({ estado, error, reintentar, vacio }) {
   return null;
 }
 
+export function BotonActualizar({ alActualizar, cargando }) {
+  return <button
+    type="button"
+    onClick={alActualizar}
+    disabled={cargando}
+    aria-label="Actualizar bitácora"
+    className="min-h-11 rounded-md border border-borde-fuerte bg-superficie px-4 py-2 font-semibold text-texto hover:border-primario focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco disabled:cursor-not-allowed disabled:opacity-60"
+  >
+    {cargando ? "Actualizando…" : "Actualizar"}
+  </button>;
+}
+
+export function useActualizarAlVolver(cargar) {
+  useEffect(() => {
+    const actualizarSiVisible = () => {
+      if (document.visibilityState === "visible") void cargar();
+    };
+    window.addEventListener("focus", actualizarSiVisible);
+    document.addEventListener("visibilitychange", actualizarSiVisible);
+    return () => {
+      window.removeEventListener("focus", actualizarSiVisible);
+      document.removeEventListener("visibilitychange", actualizarSiVisible);
+    };
+  }, [cargar]);
+}
+
 export function useCarga(operacion, dependencias = []) {
   const [estado, setEstado] = useState("cargando");
   const [datos, setDatos] = useState(null);

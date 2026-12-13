@@ -3,7 +3,7 @@ import { Link } from "react-router";
 import { Paginacion, Tabla } from "../../components/ui/index.js";
 import BadgeEstado from "../../components/ui/taller/BadgeEstado.jsx";
 import { formatearFechaHora } from "../../../utils/formatos.js";
-import { AccesoDashboard, EstadoOperacion, useCarga } from "./comun.jsx";
+import { AccesoDashboard, BotonActualizar, EstadoOperacion, useActualizarAlVolver, useCarga } from "./comun.jsx";
 
 const ESTADOS = ["recibido", "diagnostico", "revision", "arreglando", "terminado", "entregado", "rechazado", "devuelto"];
 const INICIALES = { folio: "", usuario: "", estadoNuevo: "", desde: "", hasta: "" };
@@ -13,6 +13,7 @@ export function BitacoraOrdenes({ casosDeUso, sesion }) {
   const [filtros, setFiltros] = useState({});
   const [pagina, setPagina] = useState(1);
   const carga = useCarga(() => casosDeUso.bitacoras.listarBitacora({ ...filtros, pagina, porPagina: 20 }), [casosDeUso, filtros, pagina]);
+  useActualizarAlVolver(carga.cargar);
   const cambiar = (campo, valor) => setValores((anterior) => ({ ...anterior, [campo]: valor }));
   const aplicar = (evento) => {
     evento.preventDefault();
@@ -31,7 +32,7 @@ export function BitacoraOrdenes({ casosDeUso, sesion }) {
 
   return <AccesoDashboard sesion={sesion} permiso="bitacora:ver" roles={["administrador"]}>
     <main className="mx-auto w-full max-w-7xl space-y-5 p-4 md:p-6" aria-labelledby="bitacora-ordenes-titulo">
-      <header><p className="text-sm font-semibold uppercase tracking-wide text-primario">Consulta de actividad</p><h1 id="bitacora-ordenes-titulo" className="text-3xl font-bold text-texto">Bitácora de órdenes</h1><p className="mt-1 text-texto-secundario">Solo lectura. Los movimientos más recientes aparecen primero.</p></header>
+      <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"><div><p className="text-sm font-semibold uppercase tracking-wide text-primario">Consulta de actividad</p><h1 id="bitacora-ordenes-titulo" className="text-3xl font-bold text-texto">Bitácora de órdenes</h1><p className="mt-1 text-texto-secundario">Solo lectura. Los movimientos más recientes aparecen primero.</p></div><BotonActualizar alActualizar={carga.cargar} cargando={carga.estado === "cargando"} /></header>
       <form onSubmit={aplicar} className="grid grid-cols-1 gap-3 rounded-lg border border-borde bg-superficie p-4 sm:grid-cols-2 xl:grid-cols-5" aria-label="Filtrar bitácora de órdenes">
         <label className="grid gap-1 text-sm font-medium">Folio<input inputMode="numeric" className="min-h-11 rounded-md border border-borde-fuerte px-3 font-normal" value={valores.folio} onChange={(e) => cambiar("folio", e.target.value)} /></label>
         <label className="grid gap-1 text-sm font-medium">ID de usuario<input inputMode="numeric" className="min-h-11 rounded-md border border-borde-fuerte px-3 font-normal" value={valores.usuario} onChange={(e) => cambiar("usuario", e.target.value)} /></label>
