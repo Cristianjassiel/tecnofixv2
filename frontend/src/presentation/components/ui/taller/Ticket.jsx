@@ -38,9 +38,11 @@ export function EncabezadoTicket({ folio, datosTaller = DATOS_DEL_TALLER, fechaR
 }
 
 /**
- * Bloque «Datos del taller», con la forma de DATOS_DEL_TALLER:
- * { nombre, ciudad, estado, telefono (10 dígitos) }. «direccion» y «horario»
- * se muestran si algún día la configuración los trae.
+ * Bloque «Datos del taller», con la forma de DATOS_DEL_TALLER (sección 1.5):
+ * { nombre, direccion (ya incluye ciudad y estado), telefono (10 dígitos),
+ *   correo, horario }. Muestra nombre, dirección, teléfono formateado y horario;
+ * el correo no va en el ticket. «ciudad» y «estado» sueltos son opcionales y
+ * solo se muestran si se pasan en «datos».
  */
 export function DatosTallerTicket({ datos = DATOS_DEL_TALLER }) {
   if (!datos) return null;

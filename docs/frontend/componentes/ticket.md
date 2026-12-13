@@ -9,7 +9,7 @@
 |---|---|---|
 | `HojaTicket` | `children` | En pantalla parece una hoja; en papel ocupa la página |
 | `EncabezadoTicket` | `folio`, `fechaRecepcion` (ya formateada), `datosTaller` (por defecto `DATOS_DEL_TALLER`), `children` | Marca y datos del taller a la izquierda; «Orden de servicio» y el folio grande a la derecha |
-| `DatosTallerTicket` | `datos` (por defecto `DATOS_DEL_TALLER`: `{ nombre, ciudad, estado, telefono }`; `direccion` y `horario` opcionales) | Bloque «Datos del taller». Los valores vienen de `src/composicion/configuracion.js` (del arquitecto) y no se copian; el teléfono se formatea con `formatearTelefono` («Teléfono: 418 555 0100») |
+| `DatosTallerTicket` | `datos` (por defecto `DATOS_DEL_TALLER`, sección 1.5: `{ nombre, direccion, telefono, correo, horario }`; `ciudad` y `estado` sueltos, opcionales) | Bloque «Datos del taller»: nombre, dirección (ya incluye ciudad y estado), teléfono y horario; el correo no se muestra. Los valores vienen de `src/composicion/configuracion.js` (del arquitecto) y no se copian; el teléfono se formatea con `formatearTelefono` («Teléfono: 418 182 0000») |
 | `SeccionTicket` | `titulo`, `children` | Sección que no se parte entre hojas |
 | `DatosTicket` | `datos: [{ etiqueta, valor }]` | Pares dato y valor |
 | `FirmaTicket` | `etiquetas` (por defecto «Firma del cliente», «Recibió (TecnoFix)») | Espacio de 2.5 cm con línea para cada firma |
