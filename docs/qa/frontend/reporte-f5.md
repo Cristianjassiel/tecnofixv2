@@ -2,8 +2,8 @@
 
 **Fecha:** 13 de diciembre de 2026  
 **Entorno:** `frontend/`, modo simulados (`crearComposicion({ modo: "simulados" })`), vitest 5.1.2  
-**Build:** `npm run build` correcto (verificado por Daniel en el paso 4, sin cambios de código desde entonces)  
-**Commit:** rama `Frontend`, sin commit ni push (pendiente de Daniel)  
+**Build:** `npm run build` correcto (verificado en el paso 4; se reverto un cambio de LayoutApp del commit f955986 por decisión de Cristian en el paso 5)  
+**Commit:** rama `Frontend`, commit y push pendientes de Daniel  
 **Documento base:** `docs/frontend/documento-proyecto.md` v1.3.2 (secciones 3 a 8, 10 a 12)  
 **Suite ejecutada:** `npm test` → `vitest run` contra los datos simulados del arquitecto (misma forma que el contrato de la API, mismas 13 cuentas de demostración con contraseña `demo1234`). Sin navegador, sin API real, sin `playwright` ni `testing-library` (por decisión de Cristian).
 
@@ -11,18 +11,18 @@
 
 ## 1. Veredicto
 
-**Aprobado** (suite automatizada con datos simulados).
+**No aprobado**.
 
-La suite completa pasa: **31 archivos, 455 pruebas, 0 fallas, 0 omitidas**. Cada caso con resultado observado está aprobado. Quedan dos defectos conocidos (tablet: «Cerrar sesión» duplicado; menú lateral se replega al cambiar de página), asignados a `front-navegacion`, y varias verificaciones pendientes de navegador o de API real (paso 6) que se listan en la sección 7.
+La suite automatizada pasa: **31 archivos, 455 pruebas, 0 fallas, 0 omitidas**. Sin embargo, el paso 5 exige casos ejecutados en navegador con resultado observado, y esos no se completaron. Además hay un defecto ALTO abierto que rompe el paso 1 del guion de la sección 12 y un criterio de aceptación de F1.
 
 | Gravedad | Abiertos | Dueño |
 |---|---|---|
 | Crítico | 0 | — |
-| Alto | 0 | — |
+| Alto | 1 (F5-03) | front-flujo-ordenes |
 | Medio | 0 | — |
 | Bajo | 2 (F5-01, F5-02) | front-navegacion |
 
-Hay 0 defectos críticos, 0 altos y 0 medios abiertos.
+Hay 0 defectos críticos, 1 defecto alto y 0 defectos medios abiertos. Con defectos altos abiertos o casos obligatorios pendientes en navegador, el veredicto es «No aprobado» (decisión de Cristian).
 
 ---
 
@@ -79,7 +79,7 @@ Duration    6.67 s
 
 | Paso | Actor | Qué se verifica | Resultado observado | Evidencia |
 |---|---|---|---|---|
-| 1 | `ana` (recepción) | Registra orden con cliente y equipo nuevos, imprime el ticket | Aprobado | `recorrido.test.jsx` pasos 1a–1f: `VistaTicket` contiene folio, datos del taller, equipo, serie, accesorios, falla, fecha estimada, garantía 30 días, firma; no muestra «Método de pago» (sin entrega) |
+| 1 | `ana` (recepción) | Registra orden con cliente y equipo nuevos, imprime el ticket | Fallido | No existen «Nuevo cliente» ni «Nuevo equipo» en F1; rompe el paso 1 del guion y un criterio de aceptación de F1. Defecto F5-03 (ALTO), dueño front-flujo-ordenes. |
 | 2 | `luis` (técnico) | Inicia diagnóstico y envía cotización con servicio del catálogo | Aprobado | `recorrido.test.jsx` paso 2: estado pasa a `diagnostico` luego `revision`; `modales.test.jsx` M2/M3; `acciones.test.jsx` |
 | 3 | `maria` (cliente, 360 px) | Ve aviso «Tienes una cotización por revisar», revisa cotización y la aprueba | Aprobado | `recorrido.test.jsx` paso 3: tarjeta del cliente muestra aviso; `VistaCotizacion` muestra «Aprobar reparación», «Rechazar», cargo de diagnóstico; estado pasa a `arreglando` |
 | 4 | `luis` (técnico) | Termina la reparación | Aprobado | `recorrido.test.jsx` paso 4: `M5 terminar` con `notasReparacion`; `costoFinal` precargado con el total; estado pasa a `terminado` |
@@ -138,8 +138,9 @@ Duration    6.67 s
 |---|---|---|---|---|---|---|---|
 | F5-01 | En tablet (~900 px) «Cerrar sesión» aparece dos veces | Abrir la app en tablet (~900 px); observar el header y el aside | tablet (~900 px) | Reportado en el paso 4 (bitácora de Daniel) | Bajo | front-navegacion | Abierto |
 | F5-02 | El menú lateral plegable vuelve a plegarse al cambiar de página | Navegar entre páginas con el menú desplegado; el aside se replega solo | tablet / escritorio | Reportado en el paso 4 (bitácora de Daniel) | Bajo | front-navegacion | Abierto |
+| F5-03 | No existen «Nuevo cliente» ni «Nuevo equipo» en F1; rompería el paso 1 del guion de la sección 12 y un criterio de aceptación de F1 | Abrir F1 como recepcionista; intentar registrar un cliente y un equipo nuevos desde el formulario | escritorio | El paso 1 del guion queda «Fallido» | Alto | front-flujo-ordenes | Abierto |
 
-Ambos defectos son conocidos del paso 4 y se llevan a este reporte por decisión de Cristian. Se devuelven a `front-navegacion`; QA los volverá a probar cuando el dueño los corrija.
+F5-01 y F5-02 son conocidos del paso 4 y se llevan a este reporte por decisión de Cristian. Se devuelven a `front-navegacion`; QA los volverá a probar cuando el dueño los corrija. F5-03 se coordina con Joseph (front-flujo-ordenes).
 
 ---
 
@@ -170,7 +171,7 @@ Cuando Daniel ejecute la parte de navegador (`npm run dev` en Chrome), front-qa 
 
 ## 9. Dudas abiertas
 
-Ninguna que impida aprobar la fase F5 con datos simulados.
+El defecto F5-03 (ALTO) impide aprobar la fase F5; se coordina con Joseph (front-flujo-ordenes). Las verificaciones de navegador (Lighthouse, 360 px, impresión, formularios con casos límite) requieren que Daniel ejecute `npm run dev` en Chrome y devuelva lo que vio; sin resultado observado, esos casos quedan pendientes, no aprobados.
 
 ---
 
@@ -178,8 +179,9 @@ Ninguna que impida aprobar la fase F5 con datos simulados.
 
 - **Entorno:** frontend/, modo simulados, vitest 5.1.2
 - **Compilación:** `npm run build` correcto
-- **Pruebas realizadas:** `npm test` → 31 archivos, 455 pruebas, 0 fallas, 0 omitidas
-- **Defectos abiertos:** 2 (F5-01, F5-02), ambos de `front-navegacion`, severidad baja
-- **Veredicto de la fase:** Aprobado (suite automatizada con datos simulados)
-- **Pendiente:** verificaciones de navegador (Lighthouse, 360 px, impresión) y todo lo que requiere API real (Mailpit, descargas Excel/PDF, regresión) → paso 6
-- **Commit/push:** no realizados (pendiente de Daniel)
+- **Pruebas realizadas:** `npm test` → 31 archivos, 455 pruebas, 0 fallas, 0 omitidas (suite automatizada solo; no cubre los casos obligatorios de navegador del paso 5)
+- **Defectos abiertos:** 3 (F5-01, F5-02 de `front-navegacion` severidad baja; F5-03 de `front-flujo-ordenes` severidad ALTA)
+- **Veredicto de la fase:** No aprobado (defecto ALTO abierto y casos obligatorios de navegador sin resultado observado)
+- **Paso 1 del guion (sección 12):** Fallido (no existen «Nuevo cliente» ni «Nuevo equipo» en F1)
+- **Pendiente:** verificaciones de navegador (Lighthouse, 360 px, impresión, formularios con casos límite) y todo lo que requiere API real (Mailpit, descargas Excel/PDF, regresión) → paso 6
+- **Commit/push:** pendiente de Daniel

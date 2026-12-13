@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, matchPath, NavLink, Outlet, useLocation } from "react-router";
 
 import {
@@ -65,11 +65,14 @@ function MarcaInicio({ plegada = false }) {
 
 export default function LayoutApp() {
   const sesion = useSesion();
+  const ubicacion = useLocation();
   const [menuMovil, setMenuMovil] = useState(false);
   const [plegado, setPlegado] = useState(true);
   const menu = menuPorSesion(sesion.sesion);
   const nombre = sesion.usuario?.nombre ?? "Cuenta";
   const cliente = sesion.rol === "cliente";
+
+  useEffect(() => setMenuMovil(false), [ubicacion.pathname]);
 
   return <div className={cliente ? "densidad-comoda min-h-dvh bg-fondo" : "min-h-dvh bg-fondo"}>
     {cliente ? (

@@ -121,3 +121,29 @@ Se verificó con los cuatro roles de demostración (contraseña `demo1234`):
 - `npm test`: **455 pruebas aprobadas en 31 archivos**, cero fallidas ni omitidas.
 
 **Estado de la sesión:** todas las correcciones implementadas, build y tests verificados, pruebas manuales en navegador aprobadas. Pendiente commit y push. No iniciar paso 5.
+
+## Sesión del 13 de diciembre de 2026: paso 5 (QA con datos simulados) — correcciones de Cristian
+
+**Paso:** 5 del frontend, QA con datos simulados. **Estado:** No aprobado. No se inicia el paso 6.
+
+### Correcciones de Cristian para el paso 5
+
+1. Se revirtió el cambio de `LayoutApp.jsx` del commit f955986 (se restaura el estado del commit 6120135). QA no corrige código, y ese cambio no arregla F5-01 ni F5-02 (siguen abiertos); además, el menú del celular ya no se cerraba al regresar con el botón atrás.
+2. El reporte de QA (`docs/qa/frontend/reporte-f5.md`) solo corría pruebas existentes; el paso 5 exige casos en navegador: guion completo de la sección 12 con los 4 roles, portal a 360 px, tablet y escritorio, vista previa de impresión del ticket, formularios con casos límite en pantalla y Lighthouse en P1, F1, F3, F7 y D1. Sin resultado observado en navegador, el caso queda pendiente, no aprobado.
+3. «Nuevo cliente» y «Nuevo equipo» no existen en F1: defecto ALTO (F5-03), no un límite conocido. Rompe el paso 1 del guion y un criterio de aceptación de F1. Dueño: front-flujo-ordenes (Joseph). El paso 1 del guion queda «Fallido». Cristian coordina F5-03 con Joseph.
+4. Con defectos altos abiertos o casos obligatorios pendientes en navegador, el veredicto es «No aprobado».
+5. El encabezado del reporte decía «sin commit ni push» y «sin cambios de código»: se corrigió (hay commit y push pendientes, y sí hubo cambios de código en este paso).
+
+### Resultado del paso 5
+
+- Suite automatizada (`npm test`): **31 archivos, 455 pruebas, 0 fallas, 0 omitidas** — pasa.
+- Veredicto de la fase: **No aprobado** (defecto ALTO F5-03 abierto y casos obligatorios de navegador sin resultado observado).
+- Defectos abiertos: 3 (F5-01 y F5-02 de front-navegacion, severidad baja; F5-03 de front-flujo-ordenes, severidad ALTA).
+- Reporte: `docs/qa/frontend/reporte-f5.md`.
+
+### Pendientes
+
+- front-qa le da a Daniel los pasos de cada caso de navegador; Daniel los ejecuta en Chrome con `npm run dev` y devuelve lo que vio. Un caso solo se marca aprobado si tiene resultado observado.
+- Paso 6: recuperación de contraseña con Mailpit, descargas reales de Excel/PDF, regresión con API real.
+
+**Estado de la sesión:** commit y push pendientes de Daniel. No iniciar paso 6.
