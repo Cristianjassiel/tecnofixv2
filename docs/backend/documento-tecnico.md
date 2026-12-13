@@ -2,8 +2,10 @@
 
 **Stack:** Django 5.2 LTS + Django REST Framework
 **Para quién:** los integrantes del equipo que van a escribir los agentes de OpenCode del backend (y los agentes del frontend que consumen la API).
-**Versión del documento:** 1.4.7 — 12 de diciembre de 2026
+**Versión del documento:** 1.4.8 — 12 de diciembre de 2026
 **Va junto con:** `docs/frontend/documento-proyecto.md`, que define pantallas y tablas de formularios.
+
+**Cambios en la 1.4.8:** se fija el plazo del enlace de recuperación de contraseña: 3 días, el valor por defecto de Django (8.4). Lo preguntó el arquitecto del frontend para sus datos simulados.
 
 **Cambios en la 1.4.7:** se cierran todos los defectos del paso 4 (QA-15 a QA-20 corregidos y comprobados; ninguno abierto). El mensaje de un carácter no válido queda fijado (5.4); el filtro `activo` acepta `true`, `false`, `1` y `0`; el historial de una orden va del más reciente al más antiguo; tres límites conocidos más: el bloqueo por IP con accesos simultáneos, la búsqueda `q` que distingue acentos y los espacios en el filtro `activo` de usuarios (sección 22).
 
@@ -833,7 +835,7 @@ Forma de la sesión (igual que el contrato del frontend, más `permisos`):
 ### 8.4 Recuperar contraseña (los 4 pasos del front)
 
 1. El front manda el correo a `/api/auth/recuperar/`. El backend responde 204 siempre.
-2. Si el correo existe y la cuenta está activa, se envía un enlace `FRONTEND_URL/recuperar/<uid>/<token>` generado con `default_token_generator` de Django. El correo llega a la bandeja de Mailpit (`http://localhost:8025`); en el plan B sin contenedores se imprime en la terminal de `runserver`.
+2. Si el correo existe y la cuenta está activa, se envía un enlace `FRONTEND_URL/recuperar/<uid>/<token>` generado con `default_token_generator` de Django. El enlace sirve **3 días** (el valor por defecto de `PASSWORD_RESET_TIMEOUT`, 259 200 segundos; el proyecto no lo cambia); vencido, `/confirmar/` responde 400 como un token inválido. El correo llega a la bandeja de Mailpit (`http://localhost:8025`); en el plan B sin contenedores se imprime en la terminal de `runserver`.
 3. La pantalla del front manda `uid`, `token` y la nueva contraseña a `/confirmar/`. Se validan los `AUTH_PASSWORD_VALIDATORS` de Django (longitud mínima 8, no común, no solo números, no parecida al usuario).
 4. Al confirmar, el token deja de servir (Django lo invalida porque cambió la contraseña) y se reinicia el contador de bloqueo.
 

@@ -2,9 +2,11 @@
 
 **Stack:** Vite + React + Tailwind v4 + React Router (definido por los agentes del profe)
 **Para quién:** los integrantes que van a escribir y ejecutar los agentes de OpenCode del frontend.
-**Versión del documento:** 1.3.1 — 11 de diciembre de 2026
-**Va junto con:** `docs/backend/documento-tecnico.md` (versión 1.4.6), que define la API.
+**Versión del documento:** 1.3.2 — 12 de diciembre de 2026
+**Va junto con:** `docs/backend/documento-tecnico.md` (versión 1.4.8), que define la API.
 **Ubicación en el repositorio:** `docs/frontend/documento-proyecto.md`.
+
+**Cambios en la 1.3.2:** dudas del paso 3 del frontend. La columna de terminadas del panel del técnico muestra sus órdenes en `terminado`, sin filtrar por fecha (F5, 4.7); el bloqueo del inicio de sesión responde al quinto intento fallido, no al sexto (12); el enlace de recuperación vence a los 3 días (documento técnico 8.4).
 
 **Cambios en la 1.3.1:** ajustes por el cierre del paso 4 del backend (documento técnico 1.4.6). El número de serie es único por cliente, no en todo el taller (6.5); `variacion` es `null` en ocho indicadores, no en dos (8.1); una cuenta sin rol recibe el mismo 401 del inicio de sesión y `me/` puede responder 401 a una sesión abierta en el panel (9, integrador API).
 
@@ -313,7 +315,7 @@ Las acciones sobre una orden no son pantallas aparte: se abren como **modales de
 
 **F4 — Ticket.** Datos del taller, folio grande, fecha de recepción, cliente, equipo (con número de serie), accesorios recibidos, falla reportada, fecha estimada, términos (garantía de 30 días en reparaciones) y espacio para firma. Si la orden está entregada o devuelta, agrega la sección «Entrega» (fecha, método de pago y monto).
 
-**F5 — Panel del técnico.** Sus órdenes agrupadas en columnas por estado: Por diagnosticar (`recibido`, `diagnostico`), Esperando al cliente (`revision`), En reparación (`arreglando`), Terminadas en el periodo. Las urgentes arriba y marcadas. Arriba, sus indicadores del dashboard. En pantallas pequeñas, las columnas pasan a pestañas.
+**F5 — Panel del técnico.** Sus órdenes agrupadas en columnas por estado: Por diagnosticar (`recibido`, `diagnostico`), Esperando al cliente (`revision`), En reparación (`arreglando`), Terminadas (`terminado`: ya reparadas, esperando la entrega). La columna no filtra por fecha, porque la orden corta no trae la fecha de terminación; cuántas terminó en el periodo lo dice el indicador `terminadasEnPeriodo` de arriba. Las urgentes arriba y marcadas. Arriba, sus indicadores del dashboard. En pantallas pequeñas, las columnas pasan a pestañas.
 
 **F6 — Mis órdenes.** Tarjetas (no tabla: el cliente está en celular), con equipo, folio, estado y, si hay cotización pendiente, un aviso destacado «Tienes una cotización por revisar».
 
@@ -837,7 +839,7 @@ Además de lo que ya pide el agente de QA del profe:
 - Cada rol solo ve su menú y su inicio (3.1 y 3.2); entrar por URL a una ruta ajena muestra E1.
 - Un cliente que abre `/mis-ordenes/<folio de otro>` ve E2.
 - Ningún botón de acción de orden aparece fuera de `accionesPermitidas`.
-- Bloqueo de login: el sexto intento muestra la cuenta regresiva.
+- Bloqueo de login: el quinto intento fallido ya responde 429 y muestra la cuenta regresiva.
 - Recuperar contraseña de punta a punta con la bandeja de Mailpit.
 - Impresión del ticket (vista previa de impresión del navegador).
 - Contraste y foco con la paleta elegida (Lighthouse ≥ 95 en accesibilidad en P1, F1, F3, F7 y D1).
