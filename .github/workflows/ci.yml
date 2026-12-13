@@ -140,3 +140,5 @@ jobs:
         run: npm ci
       - name: Compilar
         run: npm run build
+      - name: Correr pruebas
+        run: npm test

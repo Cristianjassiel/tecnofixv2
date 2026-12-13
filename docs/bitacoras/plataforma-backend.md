@@ -783,3 +783,39 @@ Las dos se quedan como están. Son límites conocidos, no defectos, y ya están 
 
 ### Cierre de la sesión
 El trabajo está terminado y revisado. Falta que Cristian revise, haga los commits y fusione `backend-plataforma` en main: la rama lleva juntas las correcciones de Bryan y las pruebas sin la marca. Después avisa a Bryan y a Daniel. Sin dudas pendientes. Sesión cerrada.
+
+## Sesión del 12 de diciembre de 2026: pruebas del frontend en la revisión automática
+
+Área: plataforma del backend. La ejecuta **Cristian**. Vuelta corta de back-despliegue; **no es el paso 7**, que sigue sin abrirse.
+
+### Puerta
+Abierta: `backend-plataforma` coincide con `origin/main` (c2f139e), que ya contiene la revisión automática del paso 0 y el frontend con sus pruebas.
+
+### Decisiones de Cristian
+- La revisión automática del frontend corre también las pruebas (`npm test`) después de compilar, con Node 22, una sola vez, y falla si alguna falla. Resuelve el aviso «Revisión automática» de la sesión anterior.
+- No cambia nada más del flujo, ni del backend, ni del compose.
+
+### Agentes lanzados
+1. back-despliegue: agregar ese paso en `.github/workflows/ci.yml` y comprobarlo con el frontend de main.
+
+### Entrega
+| Agente | Resultado | Revisión del orquestador |
+| --- | --- | --- |
+| back-despliegue | Agregó el paso «Correr pruebas» (`npm test`) después de «Compilar» en el trabajo del frontend. Son dos líneas; no tocó nada más | **Aceptada** a la primera |
+
+### Comprobación final del orquestador
+Corrida por mi cuenta, en una copia limpia de `origin/main` (c2f139e) con Node 22.23.1 y `CI=true`:
+- `ci.yml` es YAML válido, el paso nuevo es el último del trabajo del frontend y este sigue con Node 22.
+- `npm ci` y `npm run build` terminan bien. `npm test`: 16 archivos, **261 pruebas aprobadas**; corre una vez (`vitest run`) y termina solo con código 0.
+- Con una prueba que falla a propósito, solo en la copia, `npm test` termina con código 1: la revisión fallaría.
+- No se corrieron las pruebas del backend: no cambió nada suyo.
+
+### Defectos
+Ninguno.
+
+### Pendientes
+- **Ver la revisión automática en GitHub:** solo se comprobó en local; correrá allá cuando Cristian suba la rama.
+- **Documento técnico, sección 14.3 (integración continua):** todavía dice «Frontend: `npm ci` → `npm run build`». Falta agregar `npm test`. Lo decide y lo actualiza Cristian.
+
+### Cierre de la sesión
+El encargo está terminado y revisado. Falta que Cristian revise, haga el commit, suba la rama y la fusione en main. El paso 7 sigue sin abrirse. Sesión cerrada.
