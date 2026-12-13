@@ -6,7 +6,7 @@ import { formatearDias, formatearDinero, formatearVariacion, formatearFechaHora,
 import { AccesoDashboard, EstadoOperacion, relativa, rolDeSesion, useCarga, valorFecha } from './comun.jsx';
 import { GraficaAccesible, COLORES } from './Graficas.jsx';
 
-const INDICADORES_POR_ROL = {
+export const INDICADORES_POR_ROL = {
   administrador: [
     ['ordenesAbiertas','Órdenes abiertas','ordenes'],['ingresos','Ingresos','mxn'],['tiempoPromedio','Tiempo promedio de reparación','dias'],['calificacionPromedio','Calificación promedio','estrellas'],['cotizacionesPendientes','Cotizaciones sin respuesta','ordenes'],
   ],
@@ -14,6 +14,10 @@ const INDICADORES_POR_ROL = {
     ['listasParaEntregar','Listas para entregar','ordenes'],['cotizacionesPendientes','Cotizaciones sin respuesta','ordenes'],['fechaVencida','Entrega estimada vencida','ordenes'],['recibidasHoy','Recibidas hoy','ordenes'],['cobradoHoy','Cobrado hoy','mxn'],
   ],
 };
+export const INDICADORES_SIN_VARIACION = Object.freeze([
+  'ordenesAbiertas', 'cotizacionesPendientes', 'listasParaEntregar', 'fechaVencida',
+  'misAbiertas', 'misUrgentes', 'porDiagnosticar', 'enReparacion',
+]);
 const ICONOS = {
   ordenesAbiertas: ['receipt_long', 'info'], ingresos: ['payments', 'exito'], tiempoPromedio: ['schedule', 'info'],
   calificacionPromedio: ['star', 'exito'], cotizacionesPendientes: ['request_quote', 'advertencia'],
@@ -23,7 +27,7 @@ const ICONOS = {
 };
 const SUBIR_ES_BUENO = { ingresos: true, cobradoHoy: true, tiempoPromedio: false, calificacionPromedio: true, cotizacionesPendientes: false, fechaVencida: false };
 
-function destino(indicador) {
+export function destinoIndicador(indicador) {
   switch (indicador.id) {
     case 'ordenesAbiertas': return '/ordenes';
     case 'ingresos': return '/reportes?reporte=ingresos';
@@ -38,15 +42,20 @@ function destino(indicador) {
   }
 }
 
-function valorIndicador(indicador) {
-  if (indicador.valor == null) return '—';
+export function valorIndicador(indicador) {
+  if (indicador.valor == null) return 'Sin datos';
   if (indicador.unidad === 'mxn') return formatearDinero(indicador.valor);
   if (indicador.unidad === 'dias') return formatearDias(indicador.valor);
   if (indicador.unidad === 'estrellas') return `${Number(indicador.valor).toFixed(1)} / 5`;
   return String(indicador.valor);
 }
 
-function indicadoresDe(resumen, rol) {
+export function variacionIndicador(indicador) {
+  if (indicador.variacion == null || INDICADORES_SIN_VARIACION.includes(indicador.id)) return undefined;
+  return formatearVariacion(indicador.variacion * 100);
+}
+
+export function indicadoresDe(resumen, rol) {
   const recibidos = new Map((Array.isArray(resumen.indicadores) ? resumen.indicadores : []).map(i=>[i.id,i]));
   return (INDICADORES_POR_ROL[rol] ?? []).map(([id,etiqueta,unidad])=>recibidos.get(id) ?? {id,etiqueta,unidad,valor:null,variacion:null});
 }
@@ -67,12 +76,12 @@ export function DashboardInicio({ casosDeUso, sesion }) {
       </header>
       <EstadoOperacion estado={carga.estado} error={carga.error} reintentar={carga.cargar} />
       {carga.estado === 'listo' && carga.datos && <>
-        {(!Array.isArray(carga.datos.indicadores) || carga.datos.indicadores.length !== INDICADORES_POR_ROL[rol]?.length || !Array.isArray(carga.datos.actividadReciente) || !carga.datos.series || (rol === 'administrador' && (!carga.datos.series.ordenesPorDia || !carga.datos.series.ingresosPorDia || !carga.datos.series.ordenesPorEstado)) || (rol !== 'administrador' && !carga.datos.series.ordenesPorEstado)) && <p role="status" className="rounded-md border border-advertencia bg-advertencia-suave p-3 text-advertencia-fuerte">La respuesta del backend está incompleta. Se muestran los valores disponibles y los datos faltantes aparecen como —.</p>}
+        {(!Array.isArray(carga.datos.indicadores) || carga.datos.indicadores.length !== INDICADORES_POR_ROL[rol]?.length || !Array.isArray(carga.datos.actividadReciente) || !carga.datos.series || (rol === 'administrador' && (!carga.datos.series.ordenesPorDia || !carga.datos.series.ingresosPorDia || !carga.datos.series.ordenesPorEstado)) || (rol !== 'administrador' && !carga.datos.series.ordenesPorEstado)) && <p role="status" className="rounded-md border border-advertencia bg-advertencia-suave p-3 text-advertencia-fuerte">La respuesta del backend está incompleta. Se muestran los valores disponibles y los datos faltantes aparecen como «Sin datos».</p>}
         <section aria-label="Indicadores" className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
           {indicadoresDe(carga.datos, rol).map((indicador) => {
             const [icono, tono] = ICONOS[indicador.id] ?? ['analytics', 'primario'];
-            const href = destino(indicador);
-            const variacion = indicador.variacion == null ? undefined : formatearVariacion(indicador.variacion * 100);
+            const href = destinoIndicador(indicador);
+            const variacion = variacionIndicador(indicador);
             const tarjeta = <TarjetaIndicador etiqueta={indicador.etiqueta} valor={valorIndicador(indicador)} icono={icono} tono={tono} variacion={variacion} tendencia={SUBIR_ES_BUENO[indicador.id] === undefined ? 'neutral' : (indicador.variacion > 0) === SUBIR_ES_BUENO[indicador.id] ? 'buena' : indicador.variacion < 0 ? 'mala' : 'neutral'} descripcionVariacion={indicador.variacion == null ? (indicador.valor == null ? 'Sin datos disponibles' : '') : 'respecto al periodo anterior'} />;
             return href ? <Link key={indicador.id} to={href} className="block rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco" aria-label={`${indicador.etiqueta}: ${valorIndicador(indicador)}. Abrir destino relacionado.`}>{tarjeta}</Link> : <div key={indicador.id}>{tarjeta}</div>;
           })}

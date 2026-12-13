@@ -8,16 +8,20 @@ import { AccesoDashboard, BotonActualizar, EstadoOperacion, useActualizarAlVolve
 const ESTADOS = ["recibido", "diagnostico", "revision", "arreglando", "terminado", "entregado", "rechazado", "devuelto"];
 const INICIALES = { folio: "", usuario: "", estadoNuevo: "", desde: "", hasta: "" };
 
+export function prepararFiltrosBitacoraOrdenes(valores) {
+  return Object.fromEntries(Object.entries(valores).filter(([, valor]) => valor !== ""));
+}
+
 export function BitacoraOrdenes({ casosDeUso, sesion }) {
   const [valores, setValores] = useState(INICIALES);
   const [filtros, setFiltros] = useState({});
   const [pagina, setPagina] = useState(1);
-  const carga = useCarga(() => casosDeUso.bitacoras.listarBitacora({ ...filtros, pagina, porPagina: 20 }), [casosDeUso, filtros, pagina]);
+  const carga = useCarga(() => casosDeUso.bitacoras.listarBitacora({ ...prepararFiltrosBitacoraOrdenes(filtros), pagina, porPagina: 20 }), [casosDeUso, filtros, pagina]);
   useActualizarAlVolver(carga.cargar);
   const cambiar = (campo, valor) => setValores((anterior) => ({ ...anterior, [campo]: valor }));
   const aplicar = (evento) => {
     evento.preventDefault();
-    setFiltros(Object.fromEntries(Object.entries(valores).filter(([, valor]) => valor !== "")));
+    setFiltros(prepararFiltrosBitacoraOrdenes(valores));
     setPagina(1);
   };
   const limpiar = () => { setValores(INICIALES); setFiltros({}); setPagina(1); };

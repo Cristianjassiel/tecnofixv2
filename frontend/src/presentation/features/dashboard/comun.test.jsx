@@ -1,5 +1,6 @@
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { BotonActualizar } from "./comun.jsx";
+import { AccesoDashboard, BotonActualizar, rolDeSesion } from "./comun.jsx";
 
 describe("BotonActualizar", () => {
   it("solicita volver a cargar la bitácora al activarse", () => {
@@ -19,5 +20,20 @@ describe("BotonActualizar", () => {
     expect(boton.props.disabled).toBe(true);
     expect(boton.props.children).toBe("Actualizando…");
     expect(boton.props["aria-label"]).toBe("Actualizar bitácora");
+  });
+});
+
+describe("contrato y permisos del Dashboard", () => {
+  it("lee el rol desde sesion.usuario.rol y deniega si la sesión no cumple el contrato", () => {
+    expect(rolDeSesion({ usuario: { rol: "administrador" } })).toBe("administrador");
+    expect(rolDeSesion({ rol: "administrador" })).toBeNull();
+    const html = renderToStaticMarkup(<AccesoDashboard sesion={{ rol: "administrador", permisos: ["dashboard:ver"] }} permiso="dashboard:ver" roles={["administrador"]}><p>Privado</p></AccesoDashboard>);
+    expect(html).toContain("Acceso no disponible");
+    expect(html).not.toContain("Privado");
+  });
+
+  it("muestra contenido solo con rol y permiso documentados", () => {
+    const html = renderToStaticMarkup(<AccesoDashboard sesion={{ usuario: { rol: "administrador" }, permisos: ["dashboard:ver"] }} permiso="dashboard:ver" roles={["administrador"]}><p>Permitido</p></AccesoDashboard>);
+    expect(html).toContain("Permitido");
   });
 });

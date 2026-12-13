@@ -9,15 +9,19 @@ const ETIQUETAS = { login_correcto: "Inicio de sesión correcto", login_fallido:
 const ICONOS = { login_correcto: "login", login_fallido: "warning", cuenta_bloqueada: "lock", logout: "logout", recuperacion_solicitada: "mail", contrasena_cambiada: "key", usuario_creado: "person_add", usuario_editado: "manage_accounts", usuario_activado: "person_check", usuario_desactivado: "person_off", precio_cambiado: "payments", servicio_activado: "check_circle", servicio_desactivado: "cancel", reporte_exportado: "download" };
 const INICIALES = { accion: "", usuario: "", desde: "", hasta: "", q: "" };
 
+export function prepararFiltrosBitacoraSeguridad(valores) {
+  return Object.fromEntries(Object.entries(valores).filter(([, valor]) => valor !== ""));
+}
+
 export function BitacoraSeguridad({ casosDeUso, sesion }) {
   const [valores, setValores] = useState(INICIALES);
   const [filtros, setFiltros] = useState({});
   const [pagina, setPagina] = useState(1);
   const [seleccionado, setSeleccionado] = useState(null);
-  const carga = useCarga(() => casosDeUso.bitacoras.listarAuditoria({ ...filtros, pagina, porPagina: 20 }), [casosDeUso, filtros, pagina]);
+  const carga = useCarga(() => casosDeUso.bitacoras.listarAuditoria({ ...prepararFiltrosBitacoraSeguridad(filtros), pagina, porPagina: 20 }), [casosDeUso, filtros, pagina]);
   useActualizarAlVolver(carga.cargar);
   const cambiar = (campo, valor) => setValores((anterior) => ({ ...anterior, [campo]: valor }));
-  const aplicar = (evento) => { evento.preventDefault(); setFiltros(Object.fromEntries(Object.entries(valores).filter(([, valor]) => valor !== ""))); setPagina(1); };
+  const aplicar = (evento) => { evento.preventDefault(); setFiltros(prepararFiltrosBitacoraSeguridad(valores)); setPagina(1); };
   const limpiar = () => { setValores(INICIALES); setFiltros({}); setPagina(1); };
   const datos = carga.datos ?? { items: [], total: 0, pagina, porPagina: 20 };
   const columnas = [

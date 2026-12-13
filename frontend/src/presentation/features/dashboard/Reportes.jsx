@@ -13,6 +13,14 @@ const REPORTES = [
   { id: 'fallas-frecuentes', api: 'fallasFrecuentes', etiqueta: 'Fallas frecuentes' },
 ];
 
+export function validarPeriodoReporte(periodo) {
+  return validarFormulario(FORMULARIO_PERIODO_REPORTES, periodo);
+}
+
+export function solicitarArchivoReporte(casosDeUso, nombreReporte, periodo, formato) {
+  return casosDeUso.reportes.descargarReporte(nombreReporte, { ...periodo, formato });
+}
+
 function TablaDatos({ titulo, columnas, filas }) {
   return <div className="max-w-full overflow-x-auto rounded-lg border border-borde bg-superficie">
     <table className="w-full min-w-[32rem] border-collapse text-left text-sm">
@@ -85,13 +93,13 @@ export function DashboardReportes({ casosDeUso, sesion }) {
   function cambiarCampo(campo, valor) {
     const nuevos = { ...periodo, [campo]: valor };
     setPeriodo(nuevos);
-    const { errores: nuevosErrores } = validarFormulario(FORMULARIO_PERIODO_REPORTES, nuevos);
+    const { errores: nuevosErrores } = validarPeriodoReporte(nuevos);
     setErrores(nuevosErrores);
   }
 
   function aplicarPeriodo(evento) {
     evento.preventDefault();
-    const { valido, errores: nuevosErrores } = validarFormulario(FORMULARIO_PERIODO_REPORTES, periodo);
+    const { valido, errores: nuevosErrores } = validarPeriodoReporte(periodo);
     setErrores(nuevosErrores);
     if (!valido) return;
     setAplicar({ ...periodo });
@@ -101,7 +109,7 @@ export function DashboardReportes({ casosDeUso, sesion }) {
   async function descargar(formato) {
     setDescarga({ estado: 'cargando', mensaje: '' });
     try {
-      const archivo = await casosDeUso.reportes.descargarReporte(reporte.api, { ...aplicar, formato });
+      const archivo = await solicitarArchivoReporte(casosDeUso, reporte.api, aplicar, formato);
       const url = URL.createObjectURL(archivo.blob);
       const enlace = document.createElement('a');
       enlace.href = url;

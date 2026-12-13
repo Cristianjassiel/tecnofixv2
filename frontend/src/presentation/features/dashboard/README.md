@@ -18,3 +18,8 @@ import {
 - D3 y D4 ofrecen bitácoras de solo lectura con filtros y paginación.
 - La visibilidad se determina con `sesion.usuario.rol` y `sesion.permisos`.
 - Las rutas y destinos quedan a cargo del agente de Navegación.
+
+Las pruebas del módulo verifican el contrato de sesión, los resúmenes de las 13
+cuentas simuladas, indicadores y destinos de 8.1, el periodo y exportaciones de
+D2, filtros de 7.6 y la alternativa accesible de las gráficas. Ejecútalas desde
+`frontend/` con `pnpm exec vitest run src/presentation/features/dashboard`.
