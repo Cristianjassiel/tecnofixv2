@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useCasosDeUso } from "../../../composicion/ProveedorDeCasosDeUso.jsx";
 import { puede } from "../../../domain/auth/permisos.js";
-import { ESPECIALIDADES, ROLES, TIPOS_EQUIPO } from "../../../domain/entidades/opciones.js";
+import { ROLES, TIPOS_EQUIPO } from "../../../domain/entidades/opciones.js";
 import {
   FORMULARIO_CLIENTE,
   FORMULARIO_EQUIPO,
@@ -19,6 +19,7 @@ import {
   EstadoVacio,
   Formulario,
   Insignia,
+  Interruptor,
   Modal,
   Paginacion,
   Selector,
@@ -96,7 +97,10 @@ export function FormularioRecursoCrud({ recurso, valores = {}, alCambiar, errore
       const opciones = campo === "cliente" ? clientes.map((c) => ({ valor: String(c.id), etiqueta: `${c.nombreCompleto} · ${c.telefono ?? ""}` })) : (def.opciones ?? []);
       return <Selector key={campo} {...props} opciones={opciones.map((o) => ({ valor: String(o.valor), etiqueta: o.etiqueta }))} textoVacio="Selecciona una opción" value={value == null ? "" : String(value)} onChange={onChange} />;
     }
-    if (def.control === "casilla") return <Casilla key={campo} etiqueta={def.etiqueta} checked={Boolean(value)} onChange={onChange} />;
+    if (def.control === "casilla") {
+      const ControlCasilla = def.interruptor ? Interruptor : Casilla;
+      return <ControlCasilla key={campo} etiqueta={def.etiqueta} ayuda={def.ayuda} error={errores[campo]} checked={Boolean(value)} onChange={onChange} />;
+    }
     const tipo = def.control === "correo" ? "email" : def.control === "contrasena" ? "password" : def.control === "numero" ? "number" : "text";
     return <CampoTexto key={campo} {...props} tipo={tipo} value={value} onChange={onChange} minLength={def.minimo} maxLength={def.maximo} min={def.minimo} max={def.maximo} step={def.decimales ? "0.01" : undefined} autoComplete={def.autocomplete} placeholder={def.placeholder} prefijo={def.prefijo} inputMode={def.inputMode} />;
   })}</div>;
@@ -112,6 +116,56 @@ function mensajeError(error) {
   if (codigo === 409 || codigo === "CONFLICTO") return error?.message ?? error?.mensaje ?? "No se puede completar porque el registro tiene información relacionada.";
   if (codigo === 400 || codigo === "VALIDACION") return error?.message ?? error?.mensaje ?? "Revisa los campos señalados.";
   return error?.message ?? error?.mensaje ?? "No se pudo completar la operación. Inténtalo de nuevo.";
+}
+
+/** Convierte el estado de lista a los filtros que consumen los casos de uso. */
+export function crearFiltrosCrud({ recurso, pagina = 1, porPagina = POR_PAGINA, busqueda = "", orden, tipo = "", activo = "", cliente = "", rol = "" }) {
+  const filtros = { pagina, porPagina };
+  if (busqueda.trim()) filtros.q = busqueda.trim();
+  if (orden) filtros.orden = `${orden.direccion === "desc" ? "-" : ""}${orden.campo}`;
+  if (recurso === "equipos") {
+    if (tipo) filtros.tipo = tipo;
+    if (cliente) filtros.cliente = Number(cliente);
+  }
+  if (recurso === "servicios") {
+    if (tipo) filtros.tipoEquipo = tipo;
+    if (activo !== "") filtros.activo = activo === "true";
+  }
+  if (recurso === "usuarios") {
+    if (rol) filtros.rol = rol;
+    if (activo !== "") filtros.activo = activo === "true";
+  }
+  return filtros;
+}
+
+/** Usuario y contraseña son exclusivos del alta; nunca viajan en una edición. */
+export function prepararDatosCrud(recurso, datos, modo) {
+  const resultado = { ...datos };
+  if (recurso === "usuarios" && modo === "editar") {
+    delete resultado.usuario;
+    delete resultado.contrasena;
+  }
+  return resultado;
+}
+
+/** Extrae los errores 400 del contrato para asignarlos a los controles del formulario. */
+export function erroresPorCampoCrud(error) {
+  return error?.errores && typeof error.errores === "object" ? error.errores : {};
+}
+
+/** Acciones por fila aisladas para aplicar y verificar permisos de cada recurso. */
+export function AccionesFilaCrud({ recurso, sesion, fila, alVer, alEditar, alEliminar, alCambiarEstado }) {
+  const config = RECURSOS[recurso];
+  if (!config) return null;
+  const puedeEditar = puede(sesion?.permisos, `${config.permiso}:editar`);
+  const esCatalogoOUsuario = recurso === "servicios" || recurso === "usuarios";
+  return <>
+    {puede(sesion?.permisos, `${config.permiso}:ver`) && <Boton tamano="sm" variante="fantasma" anchoAutomatico onClick={alVer}>Ver</Boton>}
+    {puedeEditar && <Boton tamano="sm" variante="fantasma" anchoAutomatico onClick={alEditar}>Editar</Boton>}
+    {(recurso === "clientes" || recurso === "equipos") && puede(sesion?.permisos, `${config.permiso}:eliminar`) && <Boton tamano="sm" variante="fantasma" anchoAutomatico onClick={alEliminar}>Eliminar</Boton>}
+    {esCatalogoOUsuario && puedeEditar && !(recurso === "usuarios" && fila.id === sesion?.usuario?.id && fila.activo) &&
+      <Boton tamano="sm" variante="fantasma" anchoAutomatico onClick={alCambiarEstado}>{fila.activo ? "Desactivar" : "Activar"}</Boton>}
+  </>;
 }
 
 /** Una pantalla CRUD aislada. Navegación le pasa el recurso y el callback de ruta. */
@@ -142,25 +196,12 @@ export function PaginaCrud({ recurso, sesion, navegar, vista = "lista", accion, 
   const permisoVer = config ? `${config.permiso}:ver` : "";
   const permitido = Boolean(config && puede(sesion?.permisos, permisoVer));
   const api = config ? casos[config.caso] : null;
-  const esCatalogoOUsuario = recurso === "servicios" || recurso === "usuarios";
-
   const cargar = useCallback(async () => {
     if (!config || !api || !permitido) return;
     setCargando(true);
     setError("");
     try {
-      const filtros = { pagina, porPagina: POR_PAGINA };
-      if (busqueda.trim()) filtros.q = busqueda.trim();
-      if (orden) filtros.orden = `${orden.direccion === "desc" ? "-" : ""}${orden.campo}`;
-      if (recurso === "equipos") {
-        if (filtroTipo) filtros.tipo = filtroTipo;
-        if (filtroCliente) filtros.cliente = Number(filtroCliente);
-      }
-      if (esCatalogoOUsuario) {
-        if (recurso === "servicios" && filtroTipo) filtros.tipoEquipo = filtroTipo;
-        if (filtroActivo !== "") filtros.activo = filtroActivo === "true";
-        if (recurso === "usuarios" && filtroRol) filtros.rol = filtroRol;
-      }
+      const filtros = crearFiltrosCrud({ recurso, pagina, busqueda, orden, tipo: filtroTipo, activo: filtroActivo, cliente: filtroCliente, rol: filtroRol });
       const respuesta = await api[config.listar](filtros);
       setFilas(respuesta?.items ?? []);
       setTotal(respuesta?.total ?? 0);
@@ -171,7 +212,7 @@ export function PaginaCrud({ recurso, sesion, navegar, vista = "lista", accion, 
     } finally {
       setCargando(false);
     }
-  }, [config, api, permitido, pagina, busqueda, orden, recurso, filtroTipo, filtroCliente, filtroActivo, filtroRol, esCatalogoOUsuario]);
+  }, [config, api, permitido, pagina, busqueda, orden, recurso, filtroTipo, filtroCliente, filtroActivo, filtroRol]);
 
   useEffect(() => { cargar(); }, [cargar]);
 
@@ -219,12 +260,7 @@ export function PaginaCrud({ recurso, sesion, navegar, vista = "lista", accion, 
     setErrores(validacion.errores);
     setError("");
     if (!validacion.valido) return;
-    const datos = { ...validacion.datos };
-    // El usuario y la contraseña solo existen al crear; no se mandan al editar.
-    if (modal === "editar" && recurso === "usuarios") {
-      delete datos.usuario;
-      delete datos.contrasena;
-    }
+    const datos = prepararDatosCrud(recurso, validacion.datos, modal);
     setGuardando(true);
     try {
       if (modal === "editar") await api[config.editar](registro.id, datos);
@@ -233,7 +269,7 @@ export function PaginaCrud({ recurso, sesion, navegar, vista = "lista", accion, 
       setMensaje(modal === "editar" ? "Los cambios se guardaron." : `${config.singular[0].toUpperCase()}${config.singular.slice(1)} creado correctamente.`);
       await cargar();
     } catch (e) {
-      setErrores((actuales) => ({ ...actuales, ...(e?.errores ?? {}) }));
+      setErrores((actuales) => ({ ...actuales, ...erroresPorCampoCrud(e) }));
       setError(mensajeError(e));
     } finally { setGuardando(false); }
   }
@@ -300,7 +336,6 @@ export function PaginaCrud({ recurso, sesion, navegar, vista = "lista", accion, 
 
   const permisoCrear = `${config.permiso}:crear`;
   const permisoEditar = `${config.permiso}:editar`;
-  const permisoEliminar = `${config.permiso}:eliminar`;
 
   return (
     <main className="mx-auto flex w-full max-w-7xl flex-col gap-5 p-4 md:p-6">
@@ -328,14 +363,7 @@ export function PaginaCrud({ recurso, sesion, navegar, vista = "lista", accion, 
         </>}
       </section>
 
-      <Tabla titulo={config.titulo} tituloVisible columnas={columnas} filas={filas} cargando={cargando} orden={orden} alOrdenar={(nuevo) => { setOrden(nuevo); setPagina(1); }} vacio={<EstadoVacio titulo="No hay registros" mensaje="Prueba cambiar la búsqueda o los filtros." />} acciones={(fila) => <>
-        <Boton tamano="sm" variante="fantasma" anchoAutomatico onClick={() => abrirDetalle(fila)}>Ver</Boton>
-        {puede(sesion?.permisos, permisoEditar) && <Boton tamano="sm" variante="fantasma" anchoAutomatico onClick={() => abrirEditar(fila)}>Editar</Boton>}
-        {recurso === "clientes" && puede(sesion?.permisos, permisoEliminar) && <Boton tamano="sm" variante="fantasma" anchoAutomatico onClick={() => setConfirmar(fila)}>Eliminar</Boton>}
-        {recurso === "equipos" && puede(sesion?.permisos, permisoEliminar) && <Boton tamano="sm" variante="fantasma" anchoAutomatico onClick={() => setConfirmar(fila)}>Eliminar</Boton>}
-        {recurso === "servicios" && puede(sesion?.permisos, permisoEditar) && <Boton tamano="sm" variante="fantasma" anchoAutomatico onClick={() => setConfirmar(fila)}>{fila.activo ? "Desactivar" : "Activar"}</Boton>}
-        {recurso === "usuarios" && puede(sesion?.permisos, permisoEditar) && !(fila.id === sesion?.usuario?.id && fila.activo) && <Boton tamano="sm" variante="fantasma" anchoAutomatico onClick={() => setConfirmar(fila)}>{fila.activo ? "Desactivar" : "Activar"}</Boton>}
-      </>} />
+      <Tabla titulo={config.titulo} tituloVisible columnas={columnas} filas={filas} cargando={cargando} orden={orden} alOrdenar={(nuevo) => { setOrden(nuevo); setPagina(1); }} vacio={<EstadoVacio titulo="No hay registros" mensaje="Prueba cambiar la búsqueda o los filtros." />} acciones={(fila) => <AccionesFilaCrud recurso={recurso} sesion={sesion} fila={fila} alVer={() => abrirDetalle(fila)} alEditar={() => abrirEditar(fila)} alEliminar={() => setConfirmar(fila)} alCambiarEstado={() => setConfirmar(fila)} />} />
       <Paginacion total={total} pagina={pagina} porPagina={POR_PAGINA} alCambiar={setPagina} />
 
       <Modal abierto={Boolean(modal && modal !== "detalle")} alCerrar={() => !guardando && setModal(null)} titulo={`${modal === "editar" ? "Editar" : "Crear"} ${config.singular}`} descripcion="Completa los campos y guarda los cambios." ocupado={guardando} pie={<><Boton variante="secundario" onClick={() => setModal(null)} disabled={guardando}>Cancelar</Boton><Boton type="submit" form="crud-form" cargando={guardando}>{modal === "editar" ? "Guardar cambios" : `Crear ${config.singular}`}</Boton></>}>
