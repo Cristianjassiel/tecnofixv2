@@ -1,0 +1,6 @@
+# Configuración de las herramientas de estilo del backend de TecnoFix Dolores.
+# Se usan las reglas predeterminadas de ruff; solo se ajusta lo que Django genera.
+
+[tool.ruff.lint.per-file-ignores]
+# Django escribe las migraciones con listas en los atributos de clase.
+"**/migrations/*.py" = ["RUF012"]
