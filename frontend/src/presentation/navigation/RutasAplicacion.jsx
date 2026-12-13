@@ -20,12 +20,12 @@ function ErrorDeSesion() {
   return <PaginaError tipo={sesion.error?.estadoHttp === 500 ? "E3" : "E4"} alReintentar={sesion.recargar} />;
 }
 
-function ErrorDeRenderizado({ children }) {
+export function ErrorDeRenderizado({ children }) {
   const location = useLocation();
-  return <LimiteDeError key={location.pathname}>{children}</LimiteDeError>;
+  return <LimiteDeError location={location}>{children}</LimiteDeError>;
 }
 
-class LimiteDeError extends Component {
+export class LimiteDeError extends Component {
   constructor(props) {
     super(props);
     this.state = { error: false };
@@ -37,6 +37,15 @@ class LimiteDeError extends Component {
 
   componentDidCatch(error) {
     console.error("Error inesperado al mostrar una pantalla de TecnoFix.", error);
+  }
+
+  componentDidUpdate(prevProps) {
+    // Al cambiar de ruta se limpia el error sin remontar el límite (ni el
+    // layout que está dentro), así «Volver al inicio» sale de E3 y el menú
+    // del celular conserva su estado entre navegaciones.
+    if (prevProps.location?.pathname !== this.props.location?.pathname) {
+      this.setState({ error: false });
+    }
   }
 
   render() {

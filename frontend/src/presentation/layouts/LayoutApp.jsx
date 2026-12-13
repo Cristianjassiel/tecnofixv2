@@ -104,7 +104,7 @@ export default function LayoutApp() {
         <div className="md:block lg:hidden"><EnlacesMenu menu={menu} plegado={plegado} /></div>
         <div className="hidden lg:block"><EnlacesMenu menu={menu} /></div>
       </div>
-      <div className="border-t border-borde p-2 md:block lg:hidden"><AccionCerrarSesion plegado={plegado} /></div>
+      <div className="border-t border-borde p-2 md:block"><AccionCerrarSesion plegado={plegado} /></div>
     </aside>
 
     {!cliente && <PanelLateral abierto={menuMovil} alCerrar={() => setMenuMovil(false)}>
@@ -116,7 +116,6 @@ export default function LayoutApp() {
     <div className={`min-h-dvh md:pl-16 lg:pl-64 ${cliente ? "lg:pl-64" : ""}`}>
       <header className="no-imprimir hidden min-h-16 items-center justify-end gap-4 border-b border-borde bg-superficie px-6 md:flex">
         <p className="truncate text-sm text-texto-secundario">{nombre} · {ETIQUETAS_ROL[sesion.rol] ?? ""}</p>
-        <AccionCerrarSesion />
       </header>
       <main id="contenido-principal" className="mx-auto w-full max-w-screen-2xl p-4 md:p-6 lg:p-8">
         <Outlet />
