@@ -96,4 +96,28 @@ Abierta. En la rama `Frontend` se ejecutó `git fetch origin` y se integró `ori
 - La integración de permisos y los casos responsive se cubren con pruebas de render estático y clases adaptables; no se hizo revisión visual manual en navegador.
 - **Prueba manual solicitada antes del commit:** se inició `npm run dev`, pero la sesión aislada no consigue conectarse al puerto local 5173 desde Chrome (y las solicitudes locales expiran aunque Vite anuncie que escucha). No se pudo confirmar visualmente el E2 con los dos folios, E1 de Ana en `/usuarios` ni E2 de una ruta inventada. Quedan por hacer en un navegador conectado al servidor local.
 
-**Estado de la sesión:** implementación y suite automatizada verificadas; decisiones anotadas. Pendiente la prueba manual en navegador antes de ejecutar los commits y el push solicitados. No iniciar paso 5.
+### Correcciones y pruebas de esta sesión (solicitud del usuario)
+
+- Se movieron los archivos de `presentation/navegacion/` a `presentation/navigation/` (router, vistas de error, catálogo de rutas, prueba) y los layouts a `presentation/layouts/`. Se ajustaron los imports en `App.jsx`, `RutasAplicacion.jsx` y `LayoutApp.jsx`.
+- `RutaConPermiso` ahora inyecta `sesion` (de `useSesion()`), `casosDeUso` (de `useCasosDeUso()`) y `navegar` (de `useNavigate()`) como props a cada pantalla, y agrega `key={entrada.id}` al `<Pantalla>`. Esto corrige que Inicio, Clientes, Equipos, Catálogo, Usuarios, Reportes y las dos bitácoras mostraran «Acceso denegado» o «Acceso no disponible».
+- `LimiteDeError` se reinicia al cambiar de ruta: `ErrorDeRenderizado` usa `key={location.pathname}` para montar un nuevo límite con estado limpio, de modo que tras un E3 el «Volver al inicio» sí sale del error.
+- Se eliminó el botón «Cerrar sesión» duplicado en escritorio (se dejaba solo el del header de escritorio; el del aside en `lg` se removió).
+- Se montó `<ProveedorNotificaciones>` alrededor del router en `App.jsx`.
+- Se agregaron pruebas en `navegacion.test.jsx` que abren cada ruta del menú con su rol (dentro de `ProveedorDeCasosDeUso` con casos de uso reales de `crearComposicion`) y comprueban que sale la pantalla y no el aviso de acceso.
+
+### Prueba manual en navegador (`npm run dev`, `localhost:5173`)
+Se verificó con los cuatro roles de demostración (contraseña `demo1234`):
+- **roberto** (administrador): `/inicio`, `/ordenes/nueva`, `/ordenes`, `/clientes`, `/equipos`, `/reportes`, `/catalogo`, `/usuarios`, `/bitacora`, `/auditoria` — todas sin aviso de acceso.
+- **ana** (recepcionista): `/inicio`, `/ordenes/nueva`, `/ordenes`, `/clientes`, `/equipos` — todas sin aviso de acceso.
+- **luis** (técnico): `/tecnico`, `/equipos` — ambas sin aviso de acceso.
+- **maria** (cliente): `/mis-ordenes` — sin aviso de acceso.
+- **maria** → `/mis-ordenes/1002` (folio ajeno): «No encontramos esta orden».
+- **maria** → `/mis-ordenes/9999` (folio inexistente): «No encontramos esta orden».
+- **ana** → `/usuarios`: E1 «No tienes permiso».
+- Ruta inventada `/ruta-inventada`: E2 «No encontramos esta página».
+
+### Build y tests
+- `npm run build`: correcto.
+- `npm test`: **455 pruebas aprobadas en 31 archivos**, cero fallidas ni omitidas.
+
+**Estado de la sesión:** todas las correcciones implementadas, build y tests verificados, pruebas manuales en navegador aprobadas. Pendiente commit y push. No iniciar paso 5.

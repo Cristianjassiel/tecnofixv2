@@ -1,19 +1,51 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, beforeEach } from "vitest";
 
 import { crearErrorApi, CODIGOS_ERROR } from "../../domain/entidades/errores.js";
-import { ProveedorDeSesionDePrueba } from "../features/autenticacion/index.js";
+import { crearComposicion } from "../../composicion/index.js";
+import { ProveedorDeCasosDeUso } from "../../composicion/ProveedorDeCasosDeUso.jsx";
+import { ProveedorDeSesionDePrueba, permisosDelRol } from "../features/autenticacion/index.js";
 import { cargarDetalleDelCliente, OrdenNoEncontrada } from "../features/mis-ordenes/cargar.js";
 import { PaginaError } from "./PaginasError.jsx";
 import { RUTAS_APP, RUTAS_PUBLICAS, inicioPorRol, menuPorSesion, propiedadesDeRuta } from "./catalogoRutas.js";
 import { RutasAplicacion } from "./RutasAplicacion.jsx";
 
 const permisos = {
-  administrador: ["dashboard:ver", "reportes:ver", "bitacora:ver", "auditoria:ver", "ordenes:crear", "ordenes:ver", "ordenes:diagnosticar", "clientes:ver", "equipos:ver", "catalogo:editar", "usuarios:ver"],
+  administrador: ["dashboard:ver", "reportes:ver", "bitacora:ver", "auditoria:ver", "ordenes:crear", "ordenes:ver", "ordenes:diagnosticar", "clientes:ver", "equipos:ver", "catalogo:editar", "catalogo:ver", "usuarios:ver"],
   recepcionista: ["dashboard:ver", "ordenes:crear", "ordenes:ver", "clientes:ver", "equipos:ver"],
   tecnico: ["ordenes:diagnosticar", "equipos:ver"],
   cliente: ["ordenes:ver", "ordenes:aprobar"],
+};
+
+const USUARIO_POR_ROL = {
+  administrador: "roberto",
+  recepcionista: "ana",
+  tecnico: "luis",
+  cliente: "maria",
+};
+
+/** Renderiza el router con sesión de prueba y casos de uso (vacíos para render estático). */
+function renderConRutas(entradas, rol, casosDeUso = {}) {
+  return renderToStaticMarkup(
+    <MemoryRouter initialEntries={entradas}>
+      <ProveedorDeCasosDeUso casosDeUso={casosDeUso}>
+        <ProveedorDeSesionDePrueba rol={rol} permisos={permisos[rol]}>
+          <RutasAplicacion />
+        </ProveedorDeSesionDePrueba>
+      </ProveedorDeCasosDeUso>
+    </MemoryRouter>,
+  );
+}
+
+const AVISOS_DE_ACCESO = ["Acceso no disponible", "Acceso denegado", "No tienes permiso"];
+
+/** Rutas del menú por rol (tabla 3.2 y manifiestos de módulos). */
+const RUTAS_POR_ROL = {
+  administrador: ["/inicio", "/ordenes/nueva", "/ordenes", "/clientes", "/equipos", "/reportes", "/catalogo", "/usuarios", "/bitacora", "/auditoria"],
+  recepcionista: ["/inicio", "/ordenes/nueva", "/ordenes", "/clientes", "/equipos"],
+  tecnico: ["/tecnico", "/equipos"],
+  cliente: ["/mis-ordenes"],
 };
 
 describe("catálogo de navegación", () => {
@@ -58,13 +90,7 @@ describe("catálogo de navegación", () => {
   });
 
   it("muestra E1 al cliente que intenta entrar directamente a una ruta administrativa", () => {
-    const html = renderToStaticMarkup(
-      <MemoryRouter initialEntries={["/reportes"]}>
-        <ProveedorDeSesionDePrueba rol="cliente" permisos={permisos.cliente}>
-          <RutasAplicacion />
-        </ProveedorDeSesionDePrueba>
-      </MemoryRouter>,
-    );
+    const html = renderConRutas(["/reportes"], "cliente");
     expect(html).toContain("No tienes permiso");
     expect(html).not.toContain("No encontramos esta página");
     expect(html).toContain("Mis órdenes");
@@ -72,24 +98,12 @@ describe("catálogo de navegación", () => {
   });
 
   it("muestra E2 en una ruta inexistente para una sesión activa", () => {
-    const html = renderToStaticMarkup(
-      <MemoryRouter initialEntries={["/ruta-que-no-existe"]}>
-        <ProveedorDeSesionDePrueba rol="recepcionista" permisos={permisos.recepcionista}>
-          <RutasAplicacion />
-        </ProveedorDeSesionDePrueba>
-      </MemoryRouter>,
-    );
+    const html = renderConRutas(["/ruta-que-no-existe"], "recepcionista");
     expect(html).toContain("No encontramos esta página");
   });
 
   it("integra el acceso directo de un cliente a /mis-ordenes/<folio> con la ruta F7 protegida", () => {
-    const html = renderToStaticMarkup(
-      <MemoryRouter initialEntries={["/mis-ordenes/folio-ajeno"]}>
-        <ProveedorDeSesionDePrueba rol="cliente" permisos={permisos.cliente}>
-          <RutasAplicacion />
-        </ProveedorDeSesionDePrueba>
-      </MemoryRouter>,
-    );
+    const html = renderConRutas(["/mis-ordenes/folio-ajeno"], "cliente");
     expect(html).toContain("Cargando pantalla");
     expect(html).not.toContain("No encontramos esta página");
     expect(html).not.toContain("No tienes permiso");
@@ -113,4 +127,32 @@ describe("catálogo de navegación", () => {
     const html = renderToStaticMarkup(<MemoryRouter><OrdenNoEncontrada /></MemoryRouter>);
     expect(html).toContain("No encontramos esta orden");
   });
+});
+
+describe("rutas del menú por rol", () => {
+  let casosDeUso;
+
+  beforeEach(async () => {
+    const composicion = await crearComposicion({
+      modo: "simulados",
+      opcionesSimulados: { latenciaMs: 0, almacen: null, ahora: () => new Date("2026-12-12T12:00:00-06:00") },
+    });
+    casosDeUso = composicion.casosDeUso;
+  });
+
+  for (const [rol, rutas] of Object.entries(RUTAS_POR_ROL)) {
+    for (const ruta of rutas) {
+      it(`muestra la pantalla de ${ruta} para ${rol} sin aviso de acceso`, async () => {
+        const usuario = USUARIO_POR_ROL[rol];
+        await casosDeUso.sesion.iniciarSesion({ usuario, contrasena: "demo1234" });
+        const sesion = await casosDeUso.sesion.obtenerSesion();
+        expect(sesion.usuario.rol).toBe(rol);
+
+        const html = renderConRutas([ruta], rol, casosDeUso);
+        for (const aviso of AVISOS_DE_ACCESO) {
+          expect(html).not.toContain(aviso, `${ruta} para ${rol} no debe mostrar «${aviso}»`);
+        }
+      });
+    }
+  }
 });

@@ -1,8 +1,9 @@
 import { Component, Suspense } from "react";
-import { Navigate, Route, Routes, useParams } from "react-router";
+import { Navigate, Route, Routes, useParams, useLocation, useNavigate } from "react-router";
 
 import { IndicadorCarga } from "../components/ui/index.js";
 import { GuardPermiso, GuardSesion, useSesion } from "../features/autenticacion/index.js";
+import { useCasosDeUso } from "../../composicion/ProveedorDeCasosDeUso.jsx";
 import { RUTA_INICIO } from "../features/autenticacion/sesion/rutaDeRegreso.js";
 import LayoutApp from "../layouts/LayoutApp.jsx";
 import LayoutPublico from "../layouts/LayoutPublico.jsx";
@@ -20,7 +21,8 @@ function ErrorDeSesion() {
 }
 
 function ErrorDeRenderizado({ children }) {
-  return <LimiteDeError>{children}</LimiteDeError>;
+  const location = useLocation();
+  return <LimiteDeError key={location.pathname}>{children}</LimiteDeError>;
 }
 
 class LimiteDeError extends Component {
@@ -49,12 +51,15 @@ function InicioPorRol() {
 }
 
 function RutaConPermiso({ entrada }) {
-  const { rol } = useSesion();
+  const { rol, sesion } = useSesion();
+  const casosDeUso = useCasosDeUso();
+  const navegar = useNavigate();
   const parametros = useParams();
   const Pantalla = entrada.Componente;
   const propiedades = propiedadesDeRuta(entrada, parametros);
+
   const contenido = <Suspense fallback={<IndicadorCarga texto="Cargando pantalla…" />}>
-    <Pantalla {...propiedades} />
+    <Pantalla key={entrada.id} {...propiedades} sesion={sesion} casosDeUso={casosDeUso} navegar={navegar} />
   </Suspense>;
 
   if (entrada.roles && !entrada.roles.includes(rol)) return <PantallaSinPermiso />;

@@ -105,7 +105,6 @@ export default function LayoutApp() {
         <div className="hidden lg:block"><EnlacesMenu menu={menu} /></div>
       </div>
       <div className="border-t border-borde p-2 md:block lg:hidden"><AccionCerrarSesion plegado={plegado} /></div>
-      <div className="hidden border-t border-borde p-2 lg:block"><AccionCerrarSesion /></div>
     </aside>
 
     {!cliente && <PanelLateral abierto={menuMovil} alCerrar={() => setMenuMovil(false)}>
