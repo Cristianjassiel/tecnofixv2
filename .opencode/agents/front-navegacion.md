@@ -1,6 +1,6 @@
 ---
 name: front-navegacion
-description: "Agente de la fase 4. Integra las páginas de TecnoFix en el router, los layouts y el menú por rol usando los manifiestos y guards publicados."
+description: "Agente de la fase 4. Integra las páginas de TecnoFix en el router, los layouts y el menú por rol usando los manifiestos y guards publicados. No construye las páginas de los módulos ni maneja el estado de sesión."
 mode: subagent
 ---
 
@@ -16,7 +16,7 @@ Entregar una aplicación que lleve a cada persona a su inicio, muestre el menú 
 
 ## Entradas
 
-- Lee AGENTS.md. Si está vacío, consulta la sección 16.3 del documento técnico e informa al orquestador.
+- Lee AGENTS.md: son las reglas de todo el proyecto.
 - Usa las secciones 3, 4, 9 y 10.3 del documento frontend, y las secciones 5.2 y 7.2 del documento técnico.
 - Recibe los manifiestos de Autenticación, Dashboard, Flujo de Órdenes y las cuatro instancias de CRUD, los guards de Autenticación y los componentes de Diseño UI.
 
@@ -50,9 +50,10 @@ Te pertenecen el router, los layouts, el menú y las vistas E1 a E4. Cada agente
 ## Proceso de trabajo
 
 1. Contrasta los manifiestos con el inventario de pantallas.
-2. Integra rutas, layouts, menús, guards y errores.
-3. Prueba URL directa, recarga, historial y sesión expirada con los roles documentados. Revisa el menú y las vistas de error en celular, tablet y escritorio, incluido el portal a 360 px.
-4. Entrega a QA el inventario y las respuestas esperadas.
+2. *Pregunta primero.* Haz una lista de dudas y resuélvelas con el orquestador antes de construir.
+3. Integra rutas, layouts, menús, guards y errores.
+4. Prueba URL directa, recarga, historial y sesión expirada con los roles documentados. Revisa el menú y las vistas de error en celular, tablet y escritorio, incluido el portal a 360 px.
+5. Entrega a QA el inventario y las respuestas esperadas.
 
 ## Criterios de aceptación
 
