@@ -60,3 +60,40 @@ Ninguno pendiente en el alcance de esta vuelta. Los conflictos 409 aplicables y 
 - Revisar esta vuelta y realizar los commits manualmente. No hacer commit ni push desde esta sesión.
 
 **Estado de la sesión:** revisión y verificaciones completadas; se detiene antes de los commits para que Daniel los realice o los solicite.
+
+## Sesión del 13 de diciembre de 2026: paso 4 (navegación)
+
+**Paso:** 4 del frontend, front-navegacion. **Estado:** implementación y revisión local completadas; queda para revisión de Daniel y sus commits. No se inicia el paso 5.
+
+### Puerta
+Abierta. En la rama `Frontend` se ejecutó `git fetch origin` y se integró `origin/main` (avance desde `632c200` hasta `818b435`) antes de iniciar. El paso 3 de Joseph y Daniel ya está en `main`. El documento vigente del frontend es la versión 1.3.2.
+
+### Entradas y contratos revisados
+- `.opencode/agents/front-navegacion.md`, `AGENTS.md`, secciones 3, 4, 9, 10.3 y 12 de `docs/frontend/documento-proyecto.md`, y las reglas del menú y los guards publicados por Diseño UI y Autenticación.
+- Hay manifiestos para Autenticación (`RUTAS_AUTENTICACION`), Flujo de Órdenes (`RUTAS_ORDENES`), portal (`RUTAS_MIS_ORDENES`), Dashboard (`RUTAS_DASHBOARD`) y CRUD (`MANIFIESTO_RUTAS_CRUD`). Se conservaron sin cambios.
+- Los manifiestos difieren en nombres de campos: Dashboard y CRUD usan `path`; los de Autenticación y Flujo usan `ruta`. El router propio admite ambas formas. Las entradas CRUD con `parametroId: "id"` reciben el valor real de `useParams()` según su README.
+- Confirmé el contrato real de E2 del portal: `mis-ordenes/cargar.js` propaga `CODIGOS_ERROR.NO_ENCONTRADO` (HTTP 404), y F7/F8/F9 usan la vista `OrdenNoEncontrada` común para folio inexistente o ajeno. No se inventó otra señal ni se modificó ese módulo.
+- Comparación de errores: la tabla 4.6 define E3 para error de render o HTTP 500 y E4 cuando la API no responde. La sección 12 pide explícitamente probar E1 en ruta ajena y E2 con folio ajeno. Daniel decidió que F7 conserva el mensaje «No encontramos esta orden» como E2 y que los módulos mantienen sus propios errores de API. El router muestra E3 ante errores de render y E4 cuando no puede revisar la sesión por falta de conexión.
+
+### Trabajo entregado
+- Se reemplazó el `App.jsx` provisional por el router de la aplicación y el proveedor de sesión.
+- Se creó `presentation/navegacion/catalogoRutas.js`: normaliza los campos de los manifiestos sin reescribirlos, integra las rutas publicadas, configura el inicio por rol y arma el menú según la tabla 3.2, roles y permisos.
+- Se crearon `LayoutApp.jsx` y `LayoutPublico.jsx`. El menú se adapta a celular, tablet y escritorio; el portal del cliente no usa cajón lateral en móvil y muestra su nombre y «Cerrar sesión» en la barra superior.
+- Se crearon las vistas E1 a E4 y el límite de errores de render en `PaginasError.jsx` y `RutasAplicacion.jsx`. Las rutas privadas están bajo `GuardSesion` y cada ruta con permiso usa `GuardPermiso`. E1 aparece en una URL existente sin permiso; E2 cubre rutas desconocidas; los errores de render y la falla de sesión se clasifican como E3/E4 según el estado de la API.
+- Se agregó `navegacion.test.jsx`: verifica que se registran los manifiestos sin rutas duplicadas, inicios de los cuatro roles, menús y permisos por rol, parámetro `id`, E1 en una ruta ajena, E2 para una ruta desconocida y el contrato 404 del portal. Tras la solicitud adicional del orquestador, prueba también que la URL directa `/mis-ordenes/folio-ajeno` hace match con F7 y pasa la sesión y el permiso del cliente.
+
+### Revisión y verificación
+- `pnpm run build`: correcto. Vite muestra una advertencia existente de paquete JS mayor de 500 kB; el build termina exitosamente.
+- Verificación independiente inicial: `pnpm run build` terminó correctamente y `pnpm test` reportó **436 pruebas aprobadas en 31 archivos**, cero fallidas ni omitidas. Vite mostró una advertencia de paquete JS mayor de 500 kB.
+- Tras añadir el test de integración de URL directa, `pnpm test` reporta **437 pruebas aprobadas en 31 archivos**, cero fallidas ni omitidas. No hubo cambios en módulos ajenos; la build previa sigue siendo aplicable porque el cambio nuevo solo amplía el archivo de pruebas.
+- No se hizo commit ni push: Daniel los autorizó después de la prueba rápida en navegador, que sigue bloqueada porque Chrome no logra conectarse al servidor local de esta sesión.
+
+### Observaciones y pendientes
+- **Decisiones del usuario (Daniel) para el paso 4:** (1) el mensaje «No encontramos esta orden» que F7 muestra para un folio ajeno o inexistente cumple E2; se conserva el módulo de Joseph sin cambios. (2) Los errores de API que cada módulo presenta en su propia pantalla se quedan así. El router sí muestra E3 ante una excepción de render y E4 si no puede revisar la sesión por falta de conexión. Ambas decisiones fueron decididas por el usuario.
+- Los manifiestos de Dashboard y CRUD no comparten la misma forma que Autenticación y Órdenes; se adaptaron localmente en el router y las fuentes quedaron intactas.
+- **Alcance de la prueba E2:** F7 responde a `NO_ENCONTRADO` para folio ajeno o inexistente y utiliza la vista común `OrdenNoEncontrada`; el test dirigido comprueba por separado esta señal y su render. La nueva prueba integrada abre literalmente `/mis-ordenes/folio-ajeno`, comprueba el match y el guard, pero el arnés del proyecto usa `renderToStaticMarkup`, que no ejecuta los efectos de `useCarga`; tampoco hay dependencia de DOM/render cliente instalada. Por eso Vitest no puede observar el cambio de esa URL desde «Cargando» hasta E2 sin modificar el módulo de Joseph o añadir una dependencia. No se hizo ninguna de esas cosas. La verificación visual completa del folio ajeno queda para QA en navegador.
+- Las pantallas de módulos capturan y presentan errores de operaciones API dentro de su propio estado (por ejemplo `useCarga` en órdenes y `EstadoOperacion` en Dashboard). Por decisión de Daniel, esos errores se quedan en cada módulo; no se modifican otros agentes para elevarlos al router.
+- La integración de permisos y los casos responsive se cubren con pruebas de render estático y clases adaptables; no se hizo revisión visual manual en navegador.
+- **Prueba manual solicitada antes del commit:** se inició `npm run dev`, pero la sesión aislada no consigue conectarse al puerto local 5173 desde Chrome (y las solicitudes locales expiran aunque Vite anuncie que escucha). No se pudo confirmar visualmente el E2 con los dos folios, E1 de Ana en `/usuarios` ni E2 de una ruta inventada. Quedan por hacer en un navegador conectado al servidor local.
+
+**Estado de la sesión:** implementación y suite automatizada verificadas; decisiones anotadas. Pendiente la prueba manual en navegador antes de ejecutar los commits y el push solicitados. No iniciar paso 5.
