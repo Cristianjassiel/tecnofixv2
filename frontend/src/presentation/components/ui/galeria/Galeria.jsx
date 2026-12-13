@@ -540,7 +540,7 @@ function Contenido() {
               { clave: "porDiagnosticar", titulo: "Por diagnosticar", icono: "troubleshoot", elementos: ORDENES.slice(0, 2) },
               { clave: "esperando", titulo: "Esperando al cliente", icono: "hourglass_top", elementos: ORDENES.slice(0, 1) },
               { clave: "reparacion", titulo: "En reparación", icono: "build", elementos: [] },
-              { clave: "terminadas", titulo: "Terminadas en el periodo", icono: "task_alt", elementos: ORDENES.slice(2) },
+              { clave: "terminadas", titulo: "Terminadas", icono: "task_alt", elementos: ORDENES.slice(2) },
             ]}
             renderElemento={(orden) => (
               <a href="#taller" className="flex flex-col gap-2 rounded-md border border-borde bg-superficie p-3 shadow-sm hover:border-primario">

@@ -91,8 +91,13 @@ describe("ticket: datos del taller (2.7, A13)", () => {
 
     const html = renderToStaticMarkup(createElement(DatosTallerTicket));
     expect(html).toContain(DATOS_DEL_TALLER.nombre);
-    expect(html).toContain(`${DATOS_DEL_TALLER.ciudad}, ${DATOS_DEL_TALLER.estado}`);
-    expect(html).toContain("Teléfono: 418 555 0100");
-    expect(html).not.toContain("Tel.");
+    expect(html).toContain(DATOS_DEL_TALLER.direccion);
+    expect(html).toContain(DATOS_DEL_TALLER.horario);
+    expect(html).toContain("Teléfono: 418 182 0000");
+    // Sin abreviaturas (Tel., Col., Gto., C.P., Lun., Sáb.) y sin el correo, que no se pidió.
+    for (const abreviatura of ["Tel.", "Col.", "Gto.", "C.P.", "Lun.", "Sáb."]) {
+      expect(html).not.toContain(abreviatura);
+    }
+    expect(html).not.toContain(DATOS_DEL_TALLER.correo);
   });
 });

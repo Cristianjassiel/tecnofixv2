@@ -5,7 +5,7 @@
 - Por diagnosticar
 - Esperando al cliente
 - En reparación
-- Terminadas en el periodo
+- Terminadas
 
 ## Propiedades
 
