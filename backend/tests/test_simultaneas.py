@@ -1,7 +1,7 @@
 """Dos personas a la vez: ninguna regla se rompe y nada responde 500."""
 
 import threading
-from unittest import expectedFailure, mock
+from unittest import mock
 
 from django.db import connections
 from django.test import TransactionTestCase
@@ -227,9 +227,6 @@ class SimultaneasTests(SinRuido, TransactionTestCase):
             edicion.join()
         return codigos
 
-    # QA-18 está abierto: quitar las marcas al corregirlo.
-
-    @expectedFailure
     def test_qa18_cambiar_el_cliente_mientras_se_registra_una_orden(self):
         """QA-18: la edición debe esperar a la orden y entonces responder 409."""
         equipo = crear_equipo(self.cliente)
@@ -242,7 +239,6 @@ class SimultaneasTests(SinRuido, TransactionTestCase):
         )
         self.assertEqual(codigos, {"alta": 201, "edicion": 409})
 
-    @expectedFailure
     def test_qa18_borrar_el_equipo_mientras_se_registra_una_orden(self):
         """QA-18: ninguna de las dos peticiones responde 500."""
         equipo = crear_equipo(self.cliente)

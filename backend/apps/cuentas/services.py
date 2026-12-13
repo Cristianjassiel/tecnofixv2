@@ -88,6 +88,11 @@ def segundos_de_bloqueo(usuario_normalizado, ip):
 # de la caché: su llave primaria impide que dos peticiones aparten el mismo
 # lugar. El intento se aparta ANTES de revisar la contraseña, así que con 5
 # lugares nunca se revisan más de 5 contraseñas seguidas, lleguen como lleguen.
+#
+# Un acceso correcto no es un fallo (8.3, QA-20): libera su propio lugar en el
+# contador de la IP sin tocar los de los demás, y el siguiente intento ocupa el
+# hueco. Tampoco alarga la vida de los fallos anteriores: eso solo lo hace un
+# fallo, cuando ya se sabe que lo es.
 
 
 def _claves_de_intentos(tipo, valor, limite):
@@ -107,9 +112,6 @@ def _apartar_intento(tipo, valor, limite):
     for numero, clave in enumerate(claves, start=1):
         if clave in ocupadas or not cache.add(clave, True, duracion):
             continue
-        # Como un contador: los intentos anteriores duran 15 minutos desde el último.
-        for anterior in claves[: numero - 1]:
-            cache.touch(anterior, duracion)
         return numero
     return None
 
@@ -126,6 +128,17 @@ def _apartar_intentos(usuario_normalizado, ip):
     return apartados
 
 
+def _alargar_fallos_anteriores(tipo, valor, limite, propio):
+    """Como un contador: tras un fallo, los fallos anteriores duran 15 minutos
+    desde el último. Solo se alargan los que siguen vigentes."""
+    duracion = int(DURACION_DEL_BLOQUEO.total_seconds())
+    claves = _claves_de_intentos(tipo, valor, limite)
+    # Leerlas borra las vencidas, para que ``touch`` no reviva ninguna.
+    for clave in cache.get_many(claves):
+        if clave != claves[propio - 1]:
+            cache.touch(clave, duracion)
+
+
 def _bloquear_si_llego_al_limite(usuario_normalizado, ip, apartados):
     """Tras un fallo, bloquea cada contador cuyo intento fue el último permitido.
     Devuelve el motivo del primer bloqueo y su fin, o ``(None, None)``."""
@@ -133,6 +146,7 @@ def _bloquear_si_llego_al_limite(usuario_normalizado, ip, apartados):
     motivo = hasta = None
     for tipo, valor, limite in _sujetos_del_bloqueo(usuario_normalizado, ip):
         if apartados.get(tipo, 0) < limite:
+            _alargar_fallos_anteriores(tipo, valor, limite, apartados[tipo])
             continue
         fin = timezone.now() + DURACION_DEL_BLOQUEO
         # Primero el bloqueo y luego vaciar el contador: un intento simultáneo
@@ -144,17 +158,24 @@ def _bloquear_si_llego_al_limite(usuario_normalizado, ip, apartados):
     return motivo, hasta
 
 
-def reiniciar_bloqueo(usuario_normalizado, ip=None):
-    """Reinicia el contador y el bloqueo del usuario y, si se da, el contador de la IP."""
-    claves = [
-        *_claves_de_intentos(
-            "usuario", usuario_normalizado, FALLOS_PARA_BLOQUEAR_USUARIO
-        ),
-        _clave("bloqueo:usuario", usuario_normalizado),
-    ]
-    if ip:
-        claves += _claves_de_intentos("ip", ip, FALLOS_PARA_BLOQUEAR_IP)
-    cache.delete_many(claves)
+def reiniciar_bloqueo(usuario_normalizado):
+    """Reinicia el contador y el bloqueo del usuario. El de la IP nunca se
+    reinicia: un acceso correcto solo libera su propio lugar (8.3, QA-20)."""
+    cache.delete_many(
+        [
+            *_claves_de_intentos(
+                "usuario", usuario_normalizado, FALLOS_PARA_BLOQUEAR_USUARIO
+            ),
+            _clave("bloqueo:usuario", usuario_normalizado),
+        ]
+    )
+
+
+def _liberar_intento_de_la_ip(ip, apartados):
+    """Un acceso correcto no ocupa lugar en el contador de la IP: devuelve el
+    suyo y deja intactos los de los fallos (8.3, QA-20)."""
+    if ip and "ip" in apartados:
+        cache.delete(_clave(f"intento:ip:{apartados['ip']}", ip))
 
 
 # ---------------------------------------------------------------------------
@@ -264,7 +285,8 @@ def autenticar(
             raise Throttled(wait=_segundos_de_espera(usuario_normalizado, ip))
         raise AuthenticationFailed()
 
-    reiniciar_bloqueo(usuario_normalizado, ip)
+    _liberar_intento_de_la_ip(ip, apartados)
+    reiniciar_bloqueo(usuario_normalizado)
     return usuario
 
 

@@ -6,6 +6,7 @@ from rest_framework.test import APITestCase
 
 from apps.clientes.tests.fabricas import crear_cliente
 from apps.core.models import RegistroAuditoria
+from apps.cuentas.filtros import MENSAJE_ACTIVO_INVALIDO
 from apps.cuentas.models import Usuario, rol_de
 from apps.cuentas.tests.fabricas import (
     CONTRASENA_DE_PRUEBA,
@@ -165,6 +166,32 @@ class UsuariosTests(APITestCase):
         self.assertEqual(usuarios(rol="tecnico"), ["jorge", "luis"])
         self.assertEqual(usuarios(rol="tecnico", activo="false"), ["jorge"])
         self.assertNotIn("superusuario", usuarios())
+
+    def test_qa15_el_filtro_activo_acepta_true_false_1_y_0(self):
+        crear_tecnico(first_name="Jorge", usuario="jorge", is_active=False)
+
+        def usuarios(activo):
+            respuesta = self.client.get(USUARIOS, {"activo": activo})
+            self.assertEqual(respuesta.status_code, 200)
+            return sorted(usuario["usuario"] for usuario in respuesta.json()["items"])
+
+        for valor in ("true", "1"):
+            with self.subTest(valor=valor):
+                self.assertEqual(usuarios(valor), ["roberto"])
+        for valor in ("false", "0"):
+            with self.subTest(valor=valor):
+                self.assertEqual(usuarios(valor), ["jorge"])
+        self.assertEqual(usuarios(""), ["jorge", "roberto"])
+
+    def test_qa15_otro_valor_de_activo_responde_400(self):
+        respuesta = self.client.get(USUARIOS, {"activo": "x"})
+        self.assertEqual(respuesta.status_code, 400)
+        cuerpo = respuesta.json()
+        self.assertEqual(cuerpo["codigo"], "VALIDACION")
+        self.assertEqual(
+            cuerpo["errores"],
+            {"activo": MENSAJE_ACTIVO_INVALIDO},
+        )
 
     def test_orden_por_nombre_usuario_y_rol(self):
         crear_tecnico(first_name="Zoe", usuario="a.zoe")

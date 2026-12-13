@@ -1,10 +1,12 @@
 """Forma única de los errores (sección 5.4) ante peticiones normales y abusivas."""
 
 import json
-from unittest import expectedFailure, mock
+from unittest import mock
 
 from django.db import DatabaseError
 
+from apps.catalogo.tests.fabricas import crear_servicio
+from apps.cuentas.tests.fabricas import crear_recepcionista
 from apps.ordenes.models import Estado
 
 from .contrato import fallas_de_forma
@@ -281,21 +283,34 @@ class DefectosDeFormaTests(PruebaTransversal):
         self.assertEqual(list(respuesta.json()["errores"]), ["direccion"])
         self.assertNotIn("Surrogate characters", respuesta.content.decode())
 
-    # -- Abiertos. ``expectedFailure`` no da por bueno lo que pasa hoy: cuando se
-    # corrijan, la suite avisa con «unexpected success» y se quita la marca.
+    def revisar_el_filtro_activo(self, ruta):
+        """Filtra con true, 1, false y 0; cualquier otro valor da 400."""
+        sesion = navegador(self.administrador)
+        for valor, activo in (
+            ("true", True),
+            ("1", True),
+            ("false", False),
+            ("0", False),
+        ):
+            with self.subTest(ruta=ruta, activo=valor):
+                respuesta = sesion.get(ruta, {"activo": valor})
+                self.assertEqual(respuesta.status_code, 200)
+                self.assertEqual(
+                    {fila["activo"] for fila in respuesta.json()["items"]}, {activo}
+                )
+        for valor in ("x", "True", "FALSE", "2", "null", "si"):
+            with self.subTest(ruta=ruta, activo=valor):
+                respuesta = sesion.get(ruta, {"activo": valor})
+                self.assertError(respuesta, 400, "VALIDACION")
+                self.assertEqual(list(respuesta.json()["errores"]), ["activo"])
 
-    def revisar_activo_no_valido(self, ruta):
-        respuesta = navegador(self.administrador, comparar=False).get(
-            f"{ruta}?activo=x"
-        )
-        self.assertError(respuesta, 400, "VALIDACION")
-
-    @expectedFailure
     def test_qa15_activo_no_valido_en_servicios(self):
         """QA-15: un filtro no válido responde 400 (contratos.md, 5.3)."""
-        self.revisar_activo_no_valido("/api/servicios/")
+        crear_servicio()
+        crear_servicio(activo=False)
+        self.revisar_el_filtro_activo("/api/servicios/")
 
-    @expectedFailure
     def test_qa15_activo_no_valido_en_usuarios(self):
         """QA-15: un filtro no válido responde 400 (contratos.md, 5.1)."""
-        self.revisar_activo_no_valido("/api/usuarios/")
+        crear_recepcionista(is_active=False)
+        self.revisar_el_filtro_activo("/api/usuarios/")

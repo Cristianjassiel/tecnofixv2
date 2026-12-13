@@ -15,6 +15,7 @@ from apps.cuentas.tests.fabricas import (
     CONTRASENA_DE_PRUEBA,
     crear_administrador,
     crear_recepcionista,
+    crear_tecnico,
 )
 
 IP = "10.0.20.1"
@@ -107,6 +108,34 @@ class FormularioDeAccesoAlPanelTests(TestCase):
         self.assertFalse(formulario.is_valid())
         self.assertEqual(self._codigos(formulario), ["invalid_login"])
         self.assertFalse(self._registros(AccionAuditoria.LOGIN_CORRECTO).exists())
+
+    def test_qa19_sin_acceso_al_panel_queda_un_login_fallido_del_panel(self):
+        crear_tecnico(usuario="tomas")
+        formulario = self._formulario(CONTRASENA_DE_PRUEBA, usuario="tomas")
+        self.assertFalse(formulario.is_valid())
+        self.assertEqual(self._codigos(formulario), ["invalid_login"])
+        self.assertEqual(
+            formulario.errors["__all__"], self._formulario().errors["__all__"]
+        )
+        registro = self._registros(AccionAuditoria.LOGIN_FALLIDO).get(
+            usuario_texto="tomas"
+        )
+        self.assertEqual(
+            registro.detalle, {"usuario_tecleado": "tomas", "origen": "panel"}
+        )
+        self.assertEqual(registro.ip, IP)
+        self.assertNotIn(CONTRASENA_DE_PRUEBA, str(registro.detalle))
+        self.assertFalse(self._registros(AccionAuditoria.LOGIN_CORRECTO).exists())
+
+    def test_qa19_sin_acceso_al_panel_reinicia_el_contador_del_usuario(self):
+        crear_tecnico(usuario="tomas")
+        for _ in range(4):
+            self._formulario(usuario="tomas").is_valid()
+        self._formulario(CONTRASENA_DE_PRUEBA, usuario="tomas").is_valid()
+        # Si el contador siguiera en 4, el siguiente fallo bloquearía.
+        codigos = [self._codigos(self._formulario(usuario="tomas")) for _ in range(4)]
+        self.assertEqual(codigos, [["invalid_login"]] * 4)
+        self.assertFalse(self._registros(AccionAuditoria.CUENTA_BLOQUEADA).exists())
 
 
 class CambioDeContrasenaDelPanelTests(TestCase):

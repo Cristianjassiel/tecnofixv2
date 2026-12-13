@@ -2,8 +2,10 @@
 
 **Stack:** Django 5.2 LTS + Django REST Framework
 **Para quién:** los integrantes del equipo que van a escribir los agentes de OpenCode del backend (y los agentes del frontend que consumen la API).
-**Versión del documento:** 1.4.6 — 11 de diciembre de 2026
+**Versión del documento:** 1.4.7 — 12 de diciembre de 2026
 **Va junto con:** `docs/frontend/documento-proyecto.md`, que define pantallas y tablas de formularios.
+
+**Cambios en la 1.4.7:** se cierran todos los defectos del paso 4 (QA-15 a QA-20 corregidos y comprobados; ninguno abierto). El mensaje de un carácter no válido queda fijado (5.4); el filtro `activo` acepta `true`, `false`, `1` y `0`; el historial de una orden va del más reciente al más antiguo; tres límites conocidos más: el bloqueo por IP con accesos simultáneos, la búsqueda `q` que distingue acentos y los espacios en el filtro `activo` de usuarios (sección 22).
 
 **Cambios en la 1.4.6:** decisiones que cerraron el paso 4 (QA del backend aprobado). El número de serie es único por cliente y no en todo el taller; una cuenta sin exactamente un rol no entra por la API; `variacion` es `null` en los ocho indicadores que cuentan existencias; un acceso correcto reinicia solo el contador del usuario, no el de la IP; el panel aplica el bloqueo y la bitácora de la API y cierra su cambio de contraseña; se fijan los valores por defecto de la orden de garantía y las reglas de cálculo del dashboard; `recuperar/` y `recuperar/confirmar/` quedan como excepción al token de seguridad; tres límites conocidos más, y los defectos abiertos QA-15 a QA-20 (sección 21).
 
@@ -516,6 +518,8 @@ orden = django_filters.OrderingFilter(
 | `DEMASIADAS_SOLICITUDES` | 429 | Bloqueo de login o throttling. Lleva `reintentarEn` (segundos) |
 | `DESCONOCIDO` | 500 | Cualquier otra cosa. También 405, 406, 415 y el 501 de los marcadores, cada uno con su código HTTP real y un mensaje genérico |
 
+Un texto con un carácter no válido (medio carácter o carácter nulo) responde 400 `VALIDACION` en su campo con «El texto tiene un carácter que no es válido. Revísalo y escríbelo de nuevo.» (defecto QA-17). En un campo de opciones, el carácter nulo da el mensaje de opción no válida de ese campo, también en español.
+
 Excepciones de negocio (las usan todos los servicios):
 
 ```python
@@ -821,7 +825,7 @@ Forma de la sesión (igual que el contrato del frontend, más `permisos`):
 - Por usuario: 5 fallos seguidos → bloqueo de 15 minutos → `429` `DEMASIADAS_SOLICITUDES` con `reintentarEn`.
 - Por IP: 20 fallos seguidos → mismo bloqueo. Es más alto porque en la revisión todos los usuarios entran desde una sola computadora y comparten la IP: con 5, una persona que se equivoca bloquearía a todos.
 - El mensaje es el mismo exista o no el usuario: «Usuario o contraseña incorrectos.» No se revela qué parte falló.
-- Un login correcto reinicia **solo el contador de ese usuario**. El de la IP no se reinicia, y el acceso correcto tampoco ocupa lugar en él: si lo hiciera, 20 accesos correctos desde el mostrador bloquearían a todos. Si un acceso correcto reiniciara el de la IP, alguien con su propia cuenta podría intercalarla y probar contraseñas de otras cuentas sin llegar nunca a los 20 fallos (defecto QA-20, abierto).
+- Un login correcto reinicia **solo el contador de ese usuario**. El de la IP no se reinicia, y el acceso correcto tampoco ocupa lugar en él: si lo hiciera, 20 accesos correctos desde el mostrador bloquearían a todos. Si un acceso correcto reiniciara el de la IP, alguien con su propia cuenta podría intercalarla y probar contraseñas de otras cuentas sin llegar nunca a los 20 fallos (defecto QA-20, corregido). Con accesos correctos en curso al mismo tiempo que los fallos, el bloqueo por IP puede llegar antes de los 20, uno antes por cada acceso simultáneo; nunca deja pasar más de 20 (límite conocido, sección 12).
 - Los intentos rechazados durante un bloqueo, o por falta de lugar en el contador, no se registran uno por uno en la bitácora: basta el evento `cuenta_bloqueada`, y así un ataque no la llena.
 - El panel de administración aplica el mismo bloqueo (6.3).
 - Además, throttle `login` de 10 por minuto por IP.
@@ -837,7 +841,7 @@ Forma de la sesión (igual que el contrato del frontend, más `permisos`):
 
 | Método y ruta | Permiso |
 |---|---|
-| `GET /api/usuarios/` (filtros: `q`, `rol`, `activo`) | `usuarios:ver` |
+| `GET /api/usuarios/` (filtros: `q`, `rol`, `activo`; `activo` acepta `true`, `false`, `1` y `0`, y otro valor da 400) | `usuarios:ver` |
 | `POST /api/usuarios/` (`nombre`, `apellidos`, `usuario`, `correo`, `telefono`, `rol`, `especialidad`, `cliente`, `contrasena`; `cliente` solo si el rol es cliente) | `usuarios:crear` |
 | `GET /api/usuarios/{id}/` | `usuarios:ver` |
 | `PATCH /api/usuarios/{id}/` (`nombre`, `apellidos`, `correo`, `telefono`, `rol`, `especialidad`, `cliente`; nunca `usuario` ni `contrasena`) | `usuarios:editar` · 409 si el administrador intenta cambiar su propio rol |
@@ -867,7 +871,7 @@ Separada de la bitácora de estados de las órdenes. El helper `registrar_audito
 | `servicio_activado`, `servicio_desactivado` | CRUD (catálogo) | — |
 | `reporte_exportado` | Reportes | Reporte, formato y rango de fechas |
 
-**Eventos del panel.** El inicio de sesión del panel registra `login_correcto`, `login_fallido` y `cuenta_bloqueada` con `origen: panel` en el detalle. Quien no tiene acceso al panel y escribe ahí su contraseña correcta queda como `login_fallido` con `origen: panel`; su contador se reinicia, porque la contraseña es correcta (defecto QA-19, abierto). El cierre de sesión del panel no se registra: no da acceso ni cambia nada; el evento `logout` es el de la API.
+**Eventos del panel.** El inicio de sesión del panel registra `login_correcto`, `login_fallido` y `cuenta_bloqueada` con `origen: panel` en el detalle. Quien no tiene acceso al panel y escribe ahí su contraseña correcta queda como `login_fallido` con `origen: panel`; su contador se reinicia, porque la contraseña es correcta (defecto QA-19, corregido). El cierre de sesión del panel no se registra: no da acceso ni cambia nada; el evento `logout` es el de la API.
 
 Consulta: `GET /api/auditoria/` (permiso `auditoria:ver`; dueño: autenticación). Filtros: `accion`, `usuario`, `desde`, `hasta`, `q`. Orden por defecto: más reciente primero. La IP sale de `X-Forwarded-For` **solo cuando `CONFIAR_EN_X_FORWARDED_FOR` está encendida** (4.3), y se toma la dirección que escribió el proxy; en cualquier otro caso se usa `REMOTE_ADDR`. Apagada por defecto a propósito: sin Nginx delante, cualquiera podía mandar esa cabecera inventada y así evitar el bloqueo por IP y los límites de peticiones (defecto QA-01). Solo se enciende en el compose, donde Nginx es el único proxy y **sobrescribe** la cabecera en lugar de agregarle valores.
 
@@ -991,7 +995,7 @@ Nombres válidos en `accionesPermitidas` y su endpoint:
 | `POST /api/ordenes/{folio}/devolver/` | `ordenes:devolver` | `metodoPago` |
 | `POST /api/ordenes/{folio}/calificar/` | `ordenes:calificar` | `puntuacion`, `comentario`. Solo si está `entregado` o `devuelto`; 409 si ya tiene calificación |
 | `POST /api/ordenes/{folio}/garantia/` | `ordenes:garantia` | `fallaReportada`, `categoriaFalla`. Solo si está `entregado` y `enGarantia`; crea una orden nueva con `ordenOriginal`, fecha estimada de hoy + 5 días (en hora de México), prioridad `normal` y sin técnico; recepción lo ajusta después con `editar`. No hay límite de garantías por orden original. Si después se cotiza, su `cargoDiagnostico` es 0 |
-| `GET /api/ordenes/{folio}/historial/` | `ordenes:ver` | Bitácora de esa orden |
+| `GET /api/ordenes/{folio}/historial/` | `ordenes:ver` | Bitácora de esa orden, del registro más reciente al más antiguo |
 | `GET /api/ordenes/{folio}/evidencias/` | `ordenes:ver` | — |
 | `POST /api/ordenes/{folio}/evidencias/` | `evidencias:subir` | `multipart/form-data`: `imagen`, `momento`. El archivo se guarda con un nombre aleatorio, imposible de adivinar (nunca consecutivo ni basado en el folio) |
 | `GET /api/bitacora/` | `bitacora:ver` | Filtros: `folio`, `usuario`, `estado`, `desde`, `hasta` |
@@ -1071,7 +1075,7 @@ Dueño: agente CRUD (una instancia por recurso). Todos siguen el mismo patrón: 
 |---|---|---|---|---|
 | Clientes | `/api/clientes/`, `/api/clientes/{id}/`, `/api/clientes/{id}/ordenes/` (historial) | nombre, teléfono, correo | — | `DELETE` → 409 si tiene equipos registrados, aunque no tengan órdenes; el mensaje pide eliminar primero sus equipos. `DELETE` → 409 también si tiene cuenta **activa** del portal; el mensaje pide desactivar primero la cuenta, porque si no quedaría suelta. Con la cuenta ya desactivada el borrado se permite: la cuenta queda inactiva y no puede entrar, y los usuarios nunca se borran (6.3) |
 | Equipos | `/api/equipos/`, `/api/equipos/{id}/`, `/api/equipos/{id}/ordenes/` (historial) | marca, modelo, número de serie | `cliente`, `tipo` | `numeroSerie` único **por cliente**: repetido en el mismo cliente, al crear o al editar, responde 400 con «Este cliente ya tiene un equipo con ese número de serie.»; al cambiar el cliente se revisa contra el nuevo. La misma serie con otro cliente se permite (6.1); `DELETE` → 409 si tiene órdenes. Cambiar el `cliente` de un equipo que ya tiene órdenes → 409: el cliente nuevo vería las órdenes del anterior (defecto QA-14). El mensaje pide dar de alta un equipo nuevo para el otro cliente. Sin órdenes, el cambio se permite |
-| Servicios (catálogo) | `/api/servicios/`, `/api/servicios/{id}/`, `/api/servicios/{id}/activar/`, `/desactivar/` | nombre | `tipoEquipo`, `activo` | Sin `DELETE`: se desactiva. Los técnicos solo ven los activos |
+| Servicios (catálogo) | `/api/servicios/`, `/api/servicios/{id}/`, `/api/servicios/{id}/activar/`, `/desactivar/` | nombre | `tipoEquipo`, `activo` (acepta `true`, `false`, `1` y `0`; otro valor da 400) | Sin `DELETE`: se desactiva. Los técnicos solo ven los activos |
 | Accesorios | `/api/accesorios/` (solo lectura, permiso `catalogo:ver`) | — | — | Lista corta, sin paginación |
 
 Campos calculados de los listados, que piden las tablas 7.1 y 7.2 del documento del frontend: el cliente trae `numeroEquipos` y `tieneCuenta` (si tiene usuario para el portal); el equipo trae `numeroOrdenes`. Se calculan en la consulta, sin una consulta extra por fila.
@@ -1127,7 +1131,7 @@ Más reglas de cálculo: `porDiagnosticar` suma las órdenes en `recibido` y en 
 
 ### 11.2 Reportes del documento del caso de estudio
 
-Todos aceptan `?desde=&hasta=` (por defecto, el mes actual; `hasta` no anterior a `desde`, rango máximo de 366 días, 400 si no se cumple) y `?formato=json|xlsx|pdf` (por defecto `json`). Una fecha válida pero fuera del rango que el cálculo puede manejar, como `9999-12-31`, también responde 400 y no 500 (defecto QA-06): una fecha posterior a `9999-12-30` responde 400 `VALIDACION` en `desde` o `hasta` con «Escribe una fecha anterior al 31/12/9999.». El `formato` lo decide siempre ese parámetro: la cabecera `Accept` del navegador no cambia la respuesta, y pedir un reporte con el `Accept` de Excel o de PDF ya no responde 406 (defecto QA-09). Tampoco debe responder 406 un reporte en `json` pedido con ese `Accept` (defecto QA-16, abierto). Permiso: `reportes:ver`. La forma JSON de cada reporte la fija `docs/backend/contratos.md` (sección 5.5), alineada con las tablas y gráficas de la sección 8.2 del documento del frontend.
+Todos aceptan `?desde=&hasta=` (por defecto, el mes actual; `hasta` no anterior a `desde`, rango máximo de 366 días, 400 si no se cumple) y `?formato=json|xlsx|pdf` (por defecto `json`). Una fecha válida pero fuera del rango que el cálculo puede manejar, como `9999-12-31`, también responde 400 y no 500 (defecto QA-06): una fecha posterior a `9999-12-30` responde 400 `VALIDACION` en `desde` o `hasta` con «Escribe una fecha anterior al 31/12/9999.». El `formato` lo decide siempre ese parámetro: la cabecera `Accept` del navegador no cambia la respuesta, y pedir un reporte con el `Accept` de Excel o de PDF ya no responde 406 (defecto QA-09). Tampoco responde 406 un reporte en `json` pedido con ese `Accept`: sale en JSON (defecto QA-16, corregido). Permiso: `reportes:ver`. La forma JSON de cada reporte la fija `docs/backend/contratos.md` (sección 5.5), alineada con las tablas y gráficas de la sección 8.2 del documento del frontend.
 
 | Ruta | Contenido |
 |---|---|
@@ -1179,6 +1183,9 @@ Responsables: cada agente en su módulo; el agente de QA y seguridad lo verifica
 - **Diferencia de tiempo al pedir la recuperación.** El correo se manda antes de responder, así que una cuenta que existe tarda un poco más que una que no. En la revisión Mailpit responde al instante.
 - **Tope del costo final.** El costo final llega a 100,000, pero una cotización puede sumar hasta 300,000 (tres montos de 100,000). Una reparación de más de 100,000 no es un caso real del taller.
 - **Enlace «Cambiar contraseña» del panel.** El encabezado de Django lo sigue mostrando y lleva al 404. Es solo estético: quitarlo pide una plantilla propia del panel.
+- **Bloqueo por IP con accesos simultáneos.** Cada acceso correcto en curso ocupa un lugar mientras se revisa, así que el bloqueo por IP puede llegar antes de los 20 fallos (con 3 accesos al mismo tiempo, al fallo 17). Nunca deja pasar más de 20, y además está el límite de 10 inicios de sesión por minuto.
+- **Búsqueda que distingue acentos.** `q` no encuentra «María» si se escribe «maria». Corregirlo pide la extensión `unaccent` de PostgreSQL y cambiar los filtros; queda para después de la revisión.
+- **Espacios en el filtro `activo` de usuarios.** `?activo=%20` responde 200 sin filtrar, mientras que en servicios da 400. No expone datos.
 
 ---
 
@@ -1781,7 +1788,7 @@ Tomadas en la vuelta de correcciones y en la segunda revisión de QA. Con ellas,
 | Límites conocidos | Diferencia de tiempo de la recuperación, tope del costo final y enlace del panel | 12 |
 | `porCategoria` en fallas frecuentes | No se agrega: el contrato no cambia; el frontend arma la gráfica con las filas que ya llegan | 11.2 |
 
-**Defectos abiertos al cerrar el paso 4.** Ninguno es crítico ni alto. Sus pruebas en `backend/tests/` llevan `expectedFailure` (salvo QA-19, que no tiene): al corregir un defecto, QA quita la marca en la misma fusión, o la revisión automática queda en rojo con «unexpected success».
+**Defectos abiertos al cerrar el paso 4** (todos corregidos el 12 de diciembre; ver sección 22). Ninguno era crítico ni alto. Sus pruebas en `backend/tests/` llevan `expectedFailure` (salvo QA-19, que no tiene): al corregir un defecto, QA quita la marca en la misma fusión, o la revisión automática queda en rojo con «unexpected success».
 
 | Defecto | Gravedad | Qué falta | Dueño |
 |---|---|---|---|
@@ -1793,3 +1800,25 @@ Tomadas en la vuelta de correcciones y en la segunda revisión de QA. Con ellas,
 | QA-20 | Medio | Un acceso correcto reinicia el contador de la IP. Es medio porque lo frena el límite de 10 por minuto y cada cuenta conserva su bloqueo | back-autenticacion |
 
 **Avisos al frontend,** que pasan a la versión 1.3.1 de su documento: el número de serie es único por cliente (tabla 6.5); `variacion` es `null` en ocho indicadores (8.1); una cuenta sin rol recibe el mismo 401 del login y `me/` puede responder 401 a una sesión del panel.
+
+---
+
+## 22. Decisiones del 12 de diciembre de 2026 (defectos cerrados)
+
+QA comprobó las correcciones de QA-15 a QA-20 contra el código anterior y el corregido, quitó todas las marcas `expectedFailure` y agregó la prueba de QA-19. Suite completa contra PostgreSQL: **827 pruebas, 0 fallas y 0 fallas esperadas**, en orden normal y al azar; cobertura de 98 a 100 % en los archivos de 13.4; `pip-audit` sin fallas conocidas; `bandit` sin altos ni medios. **No queda ningún defecto abierto en el backend.**
+
+| Defecto | Corrección |
+|---|---|
+| QA-15 | El filtro `activo` acepta `true`, `false`, `1` y `0`; otro valor da 400. El contrato lo sigue declarando booleano. El mensaje puede ser distinto en servicios y en usuarios |
+| QA-16 | El tipo de archivo de un reporte lo decide solo `formato`; un reporte en JSON con el `Accept` de PDF o Excel sale en JSON |
+| QA-17 | Un carácter no válido se explica en español (5.4). De paso se corrigió un 500 con la misma causa en los campos de opciones |
+| QA-18 | El alta de una orden bloquea el equipo: si al mismo tiempo lo editan o lo borran, 409; si ya no existe, 400 |
+| QA-19 | Quien no tiene acceso al panel y escribe ahí su contraseña correcta queda como `login_fallido` con `origen: panel` |
+| QA-20 | Un acceso correcto reinicia solo el contador del usuario y libera su lugar en el de la IP |
+
+| Tema | Decisión | Dónde está |
+|---|---|---|
+| Mensaje de un carácter no válido | «El texto tiene un carácter que no es válido. Revísalo y escríbelo de nuevo.» | 5.4 |
+| Historial de una orden | Del registro más reciente al más antiguo | 9.3 |
+| Límites conocidos nuevos | Bloqueo por IP con accesos simultáneos, búsqueda que distingue acentos y espacios en el filtro `activo` de usuarios | 8.3, 12 |
+| Dudas del simulado del frontend | Los errores por campo del equipo, el mensaje «Elige Excel o PDF.» de la descarga y el 400 por especialidad o cliente con un rol que no los admite se quedan como están | — |
