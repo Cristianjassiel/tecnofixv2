@@ -112,3 +112,156 @@ front-arquitecto, una vuelta: (1) revisar los datos simulados contra `seed_demo.
 | Agente | Tarea | Resultado | Revisión del orquestador |
 | --- | --- | --- | --- |
 | front-arquitecto | Vuelta 4 (ajuste): datos simulados contra el backend y `leerMatriz`. Se le señaló además que la sección 11 del documento del frontend 1.3.1 contradice parte de la decisión A3 del 9 de diciembre (administrador solo inicia el diagnóstico; cotizar, terminar y sin reparación piden técnico asignado; sin límite de garantías) y que mandan los documentos vigentes. Ampliación enviada durante la vuelta: aplicar la decisión de Cristian que reemplaza la A3 y agregar una prueba que compare las acciones simuladas con `acciones_permitidas()` de `flujo.py` para todos los roles y estados, con las 13 cuentas, sin quitar ninguna de las 230 | Entregó 13 grupos de correcciones, todas dentro de `frontend/`: (1) acciones de la orden con la regla del 11 de diciembre y el orden de revisiones de la API [Cristian 4]; (2) mensajes de órdenes del backend y 400 si `hasta` < `desde`; (3) historial del más reciente al más antiguo; (4) bloqueo: 429 en el quinto fallo con `reintentarEn: 900`, contador compartido de correo y usuario, bloqueo por IP a los 20 fallos [Cristian 5, según el agente]; (5) recuperación con el mensaje y el orden del backend; (6) cuenta sin rol: 401 `CREDENCIALES_INVALIDAS` en el login, `me/` 401 sin cerrar la sesión, control nuevo `abrirSesionDelPanel()` [Cristian 3]; (7) serie única por cliente, 409 al borrar un cliente con portal activo y al cambiar de cliente un equipo con órdenes [Cristian 1]; (8) usuarios: 409 al cambiarse el propio rol, 400 por especialidad o cliente con rol que no los admite; (9) registros del catálogo; (10) `variacion` null en los ocho indicadores, series y reportes como el backend [Cristian 2]; (11) búsqueda que distingue acentos, empates por id; (12) `Indicador.valor` admite null; (13) `leerMatriz` corta en «## Notas» (o lee todo si no existe) y la prueba ya no es condicional. Pruebas nuevas: `acciones-por-rol.test.js` (13 cuentas × 44 órdenes = 572 casos contra una copia de `acciones_permitidas()`) y `ajustes-backend.test.js` (21). Cambió pruebas que codificaban reglas viejas: A3 en `flujo.test.js`, el quinto fallo (ahora 429), el historial y la búsqueda «maria lopez» (ahora 0). Reporta 261 pruebas aprobadas, 0 omitidas, y el build sin errores | **Aceptada.** Comprobé por mi cuenta, con Node 26: `npm run build` sin errores; `npm test` con 16 archivos y **261 de 261, 0 omitidas** (antes 230); no queda ningún `skip`, `todo`, `only`, `runIf` ni `skipIf`. Ningún archivo de prueba existente perdió casos (acceso 16→19, flujo 10→12, listados 17→17, permisos 4→5). Todos los cambios están en `frontend/` (además de esta bitácora); sin dependencias nuevas. Comparé la copia de la prueba con `flujo.py`: `CONDICION_DE_TRANSICION` y `cumple_condicion` coinciden línea por línea (solo el técnico asignado en diagnóstico→revisión, arreglando→terminado y diagnóstico→rechazado; técnico asignado o administrador solo en recibido→diagnóstico). `leerMatriz` exige 31 permisos y que ninguno quede vacío. El control `abrirSesionDelPanel()` solo agrega a lo publicado; no cambia nada existente |
+
+## Sesión del 12 de diciembre de 2026: paso 3 (parte de Joseph)
+
+**Paso:** 3 del frontend, solo la parte de Joseph: front-autenticacion y front-flujo-ordenes, en paralelo. Dashboard y las cuatro instancias de CRUD del mismo paso son de Daniel y no se lanzan aquí. **Estado:** la parte de Joseph queda cerrada por el orquestador; espera la revisión de Joseph, su commit y la fusión en main por Cristian. El paso 3 completo termina cuando también esté en main la parte de Daniel.
+
+### Puerta
+Abierta. El paso 3 del frontend se abre cuando el paso 2 de su lado está en main (tabla de pasos; 10.3 del documento del frontend). Comprobado en origin/main (bc19f99): están la base del arquitecto, los casos de uso, los simulados, los componentes de diseño UI y la vuelta de ajuste del 12 de diciembre (`pruebas/acciones-por-rol.test.js`). `frontend-joseph` coincide con `origin/main`, sin cambios locales. Las fichas `front-autenticacion.md` y `front-flujo-ordenes.md` están en main (`.opencode/agents/`) e iguales a la copia de `.claude/agents/`.
+
+### Estado del entorno al empezar
+- Documento del frontend 1.3.1. **Documento técnico: main ya trae la 1.4.7** (c2f139e), no la 1.4.6 que dijo Joseph; manda la más reciente.
+- Los formularios reutilizables de cliente y de equipo que publica front-crud (de Daniel) no existen en main ni en `Frontend`. La ficha de flujo de órdenes dice que, si no están en main, avisa y no los construye: «Nuevo cliente» y «Nuevo equipo» en F1 quedan pendientes.
+- `useSesion` todavía no existe: lo construye front-autenticacion en este mismo paso y lo consume flujo de órdenes (10.2).
+- Línea base: `npm test` con 261 pruebas en verde (bitácora de plataforma, c2f139e).
+
+### Agentes lanzados
+Lanzados en paralelo, en segundo plano, con estas indicaciones comunes: documento técnico 1.4.7; no correr `npm ci` ni `npm install` (incidente del paso 2); ninguna dependencia nueva; si falta una pieza de otro agente, se pide y no se construye; al terminar, `npm run build` sin errores y `npm test` en verde sin bajar de 261.
+
+- **front-autenticacion:** P1 a P5, formularios 6.1 a 6.3, bloqueo con cuenta regresiva (429 con `reintentarEn`), estado de la sesión, cierre, sesión vencida, guards, contrato de ruta de regreso y manifiesto; excepción de `sessionStorage` solo en modo simulado (ya implementada por el arquitecto). Espacio: `src/presentation/features/autenticacion/`. Se le pidió publicar primero `useSesion` para flujo de órdenes.
+- **front-flujo-ordenes:** F1 a F9 y M1 a M9 (4.3, 4.4, 4.7, 6.8 a 6.19, 7.5 y 10.2). Botones solo de `accionesPermitidas`; prueba de que el administrador no ve cotizar, terminar ni sin reparación. Espacio: `features/ordenes/` y `features/mis-ordenes/`. «Nuevo cliente» y «Nuevo equipo» de F1 quedan pendientes del formulario de front-crud.
+
+### Dudas y decisiones
+| Duda | Respuesta | Decidió |
+| --- | --- | --- |
+| Carpeta de autenticación | `src/presentation/features/autenticacion/`, siguiendo el patrón de 10.2 (`features/ordenes/`) y la estructura aceptada en el paso 2 (A12). La ficha no fija la ruta | Orquestador, dentro de la estructura que aceptó Joseph |
+| ¿Flujo de órdenes construye los formularios de cliente y equipo para F1? | No. Su ficha dice que, si el de front-crud no está en main, avisa y no lo construye | Los documentos (ficha de front-flujo-ordenes, espacio de trabajo) |
+
+### Entrega de front-autenticacion (vuelta 1)
+**Resultado del agente:** módulo completo en `src/presentation/features/autenticacion/`: P1 a P5; `ProveedorDeSesion` y `useSesion()` (estado, usuario, rol, permisos, `puede`, iniciar y cerrar sesión, recargar) con `ProveedorDeSesionDePrueba` para pruebas; `useCerrarSesion()`; ruta de regreso en la dirección (`/login?regreso=`, solo rutas internas); `GuardSesion` y `GuardPermiso`; cuenta regresiva en memoria a partir de `reintentarEn`; manifiesto `RUTAS_AUTENTICACION` (layout público). 71 pruebas nuevas; reporta 332 en verde y build sin errores (el build todavía no incluye sus pantallas porque `App.jsx` es de Navegación).
+
+**Revisión del orquestador (código):** solo creó su carpeta; no usa `localStorage`, `sessionStorage`, `fetch` ni la cookie; no tocó archivos de otros (ajustó sus propias pruebas para no romper las reglas de `pruebas/composicion.test.js`, sin tocar ese archivo). Mensajes de 401 y 429 iguales a 6.1; envío deshabilitado durante el bloqueo. **Desviación menor anotada:** `GuardPermiso` decide con los permisos que manda la API en la sesión (8.2), no con la matriz del arquitecto; la ficha dice «con la matriz», pero son la misma tabla (`permisos.test.js` lo prueba) y el backend es la autoridad. Se acepta; lo revisa Joseph. Build y pruebas se comprueban al final, con flujo de órdenes terminado.
+
+**Diferencias de documentos que reporta:**
+- La sección 12 del documento del frontend dice que el **sexto** intento muestra la cuenta regresiva; el técnico 8.3, el backend y los simulados dan 429 en el **quinto**. Manda el técnico. Hay que corregir la 12 (Cristian) y avisar a QA (Daniel).
+- Enlace inválido: llega en `errores.token`; el contrato solo dice «400». El agente acepta también `errores.uid`. Lo confirma el Integrador API.
+- 6.2 no fija mensaje para el 429 de recuperar; usa el de la API.
+
+**Pedidos:** a Navegación (Daniel): montar `ProveedorDeSesion`, registrar `RUTAS_AUTENTICACION`, aplicar guards con E1 y E4, resolver `/` por rol y poner cerrar sesión en el menú. A QA: bloqueo en el quinto intento y foco, navegación y cuenta regresiva en navegador (no hay jsdom).
+
+### Entrega de front-flujo-ordenes (vuelta 1)
+**Resultado del agente:** F1 a F9 y M1 a M9 en `features/ordenes/` (nueva, lista, detalle, modales, ticket, tecnico, compartido) y `features/mis-ordenes/`; manifiestos `ordenes/rutas.js` (F1 a F5) y `mis-ordenes/rutas.js` (F6 a F9) con carga diferida; destinos de 8.1 en `ordenes/destinosDeEnlace.js` (`destinoDeIndicador`). 63 pruebas nuevas en 5 archivos, incluido el guion de la 12 con datos simulados (`recorrido.test.jsx`). Los botones de las 13 cuentas en todas sus órdenes coinciden con `accionesPermitidas`, y `roberto` no ve cotizar, terminar ni sin reparación. Reporta 395 en verde y build sin errores (sus páginas aún no entran al build porque `App.jsx` es de Navegación; las compiló aparte en un build temporal en el scratchpad).
+
+**Revisión del orquestador:** comprobé por mi cuenta, con Node 26 y los dos agentes ya terminados: `npm run build` sin errores; `npm test` con **26 archivos y 395 de 395** (261 → 395: 71 de autenticación y 63 de flujo). `git status`: solo tres carpetas nuevas (`autenticacion/`, `ordenes/`, `mis-ordenes/`) y esta bitácora; sin dependencias nuevas. En flujo no hay `fetch` ni almacenamiento del navegador; `acciones.js` filtra el catálogo de botones solo con `accionesPermitidas`, y ninguna pantalla decide botones por rol o estado. **Devuelto (vuelta 2), una corrección:** el filtro de técnico de F2 se ocultaba al fallar `listarTecnicos` porque `useSesion` aún no existía; ahora debe usar `useSesion().puede` (10.2). Lo demás queda aceptado.
+
+**Guion de la 12:** completo con datos simulados, salvo el alta de cliente y equipo desde F1. En la prueba, el equipo nuevo se crea con el caso de uso, no desde la pantalla, porque falta el formulario de front-crud.
+
+**Decisiones del agente aceptadas (dentro de su espacio):** M1 manda solo los campos que cambiaron; M3 en garantía precarga el cargo en 0.00 (técnico 9.3); en F2, el folio exacto con Enter se confirma con la API antes de abrir F3; avisos con `Aviso` mientras Navegación no monte las notificaciones; el portal no importa nada del personal.
+
+**Pedidos:**
+- A front-crud (Daniel): `FormularioCliente` y `FormularioEquipo` (propuesta: `alGuardar`, `alCancelar` y `clienteFijo`). Se conectan en `ordenes/nueva/altasDesdeNuevaOrden.jsx`.
+- A Navegación (Daniel): registrar los dos manifiestos, montar `ProveedorNotificaciones`, decidir si usa el campo `roles` del menú (3.2 no se deduce solo del permiso: el administrador tiene `ordenes:diagnosticar` sin «Mi panel») y si E2 sustituye a «Orden no encontrada».
+- A Dashboard (Daniel): enlazar con `destinoDeIndicador`.
+
+**Dudas abiertas (las lleva Joseph):**
+| Duda | Recomendación del agente | Decide |
+| --- | --- | --- |
+| **Documento contra código:** `DATOS_DEL_TALLER` (`configuracion.js`, del arquitecto) tiene el teléfono 4185550100 y no tiene dirección, correo ni horario. La 1.5 del documento del frontend 1.3.1 fija: Calle Hidalgo 45, Centro; 418 182 0000; contacto@tecnofix.mx; horario | Manda el documento (AGENTS.md). Lo corrige front-arquitecto en una vuelta corta, fuera de este paso | Pendiente: **Joseph** |
+| Texto de «Términos» del ticket: lo redactó el agente (garantía con `garantiaDias` y el cargo de diagnóstico si se rechaza) | Que alguien lo revise | Pendiente: **Joseph** |
+| Aviso «Tienes una cotización por revisar» de F6: usa `estado === "revision"` porque la orden corta no trae `accionesPermitidas` | Aceptable: es un aviso, no un botón; los botones de F8 sí salen de `accionesPermitidas` | Pendiente: **Joseph**; si se quiere otra cosa, el contrato lo decide Cristian |
+| Columna «Terminadas en el periodo» de F5: muestra solo las que están en `terminado`, porque la orden corta no trae la fecha de terminación | Filtrar por periodo exige ese campo en el contrato | Pendiente: **Cristian** |
+| Qué estados cuenta el indicador `ordenesAbiertas` para su destino | Todos menos entregado y devuelto; confirmar con Dashboard | Pendiente: **Joseph** con Daniel |
+
+### Entrega de front-flujo-ordenes (vuelta 2)
+**Resultado del agente:** F2, F1 y M1 muestran el técnico según `useSesion().puede("tecnicos:ver")` (comprobado en `permisos.md` y en el contrato de `/api/tecnicos/`). Sin el permiso no se pide la lista; con el permiso y la lista fallida, el campo se ve con su aviso. Las pruebas envuelven con `ProveedorDeSesionDePrueba`. Hay 3 casos nuevos: recepcionista, técnico y lista fallida. El filtro de F2 se prueba sobre `PanelFiltros`, porque sin navegador no se puede abrir el panel.
+
+**Revisión del orquestador:** **aceptada.** Comprobé por mi cuenta: solo cambió `features/ordenes/`. Las tres pantallas importan `useSesion` del archivo publicado por autenticación. `npm run build` termina sin errores y `npm test` da **26 archivos y 398 de 398**.
+
+### Comprobación final del orquestador
+Con Node 26 (no la repetí con Node 22; la revisión automática la correrá):
+- `npm run build` sin errores. `npm test`: 26 archivos, **398 pruebas en verde** (antes 261), sin omitidas.
+- `git status`: solo `frontend/src/presentation/features/autenticacion/`, `features/ordenes/`, `features/mis-ordenes/` y esta bitácora. Sin dependencias nuevas ni archivos de otros agentes tocados.
+- Las fichas, contra sus criterios:
+  - **Autenticación:** cumple los 12 criterios en pruebas sin navegador. Quedan para QA en navegador el foco, el teclado y la cuenta regresiva en vivo.
+  - **Flujo de órdenes:** cumple los botones solo de `accionesPermitidas`, la recarga tras cada acción, el 409 con mensaje y recarga, los filtros en la dirección y los destinos, los estados de carga, vacío y error, y el manifiesto. Quedan pendientes:
+    - F1 con cliente y equipo nuevos, que espera el formulario de front-crud.
+    - Con la API real: paso 6.
+    - En navegador (QA, paso 5): impresión en hoja carta, 360 px y foco.
+
+### Defectos
+Ninguno recibido ni enviado en esta sesión.
+
+### Pendientes
+- **Joseph:** revisar las tres carpetas nuevas y esta bitácora, hacer los commits en `frontend-joseph`, subir la rama y avisar a Cristian para fusionarla.
+- **Joseph → Daniel:**
+  - Contrato de `useSesion`, guards y ruta de regreso (para Navegación).
+  - Los dos manifiestos de flujo y `RUTAS_AUTENTICACION`.
+  - Los formularios `FormularioCliente` y `FormularioEquipo` que pide flujo de órdenes a front-crud.
+  - `destinoDeIndicador` para Dashboard.
+  - El bloqueo en el quinto intento, para QA.
+- **Joseph → Cristian:**
+  - La sección 12 del documento del frontend dice «sexto intento» y debe decir «quinto».
+  - La fecha de terminación en la orden corta (F5).
+  - Sigue abierto el plazo del enlace de recuperación.
+- **Joseph decide:**
+  - Si front-arquitecto corrige `DATOS_DEL_TALLER` según la 1.5 en una vuelta corta.
+  - Revisar el texto de «Términos» del ticket.
+  - El aviso de F6 por estado.
+  - Los estados de `ordenesAbiertas` (con Daniel).
+
+**Estado de la sesión:** parte de Joseph del paso 3 cerrada por el orquestador. Espera la revisión y el commit de Joseph. No se abre ningún paso más en esta sesión.
+
+## Sesión del 12 de diciembre de 2026: ajustes del paso 3 tras las decisiones de Cristian
+
+**Paso:** 3 del frontend (parte de Joseph), vuelta corta de ajuste. No es un paso nuevo: el trabajo del paso 3 sigue sin commit en `frontend-joseph`. **Estado:** cerrada por el orquestador; espera la revisión de Joseph, su commit y la fusión en main por Cristian.
+
+### Puerta
+No se abre paso nuevo. Es una corrección del paso 3, que sigue abierto (paso 2 en main). `frontend-joseph` está al día con origin/main (4803721: documento técnico 1.4.8 y documento del frontend 1.3.2).
+
+### Decisiones recibidas
+| Duda | Respuesta | Decidió |
+| --- | --- | --- |
+| Intento en que se bloquea el inicio de sesión | El quinto intento fallido ya responde 429 (documento del frontend 1.3.2, sección 12) | **Cristian** |
+| Columna de terminadas de F5 | Muestra las órdenes del técnico en `terminado`, sin filtrar por fecha. El conteo del periodo sale del indicador `terminadasEnPeriodo` (documento del frontend 1.3.2, F5 en 4.7) | **Cristian** |
+| Vencimiento del enlace de recuperación | 3 días (documento técnico 1.4.8, 8.4) | **Cristian** |
+| `DATOS_DEL_TALLER` | Exactamente los datos de la 1.5: nombre, dirección, teléfono, correo y horario. El ticket (F4) muestra la dirección | **Joseph** |
+| La prueba del ticket de diseño UI (`ui/taller/taller.test.js`) espera `ciudad`, `estado` y el teléfono viejo, así que falla con los datos nuevos | Se lanza también a front-diseno-ui, en una vuelta corta, para actualizar su prueba y su ficha. El componente ya muestra la dirección si existe | **Joseph** |
+
+### Encargo
+- **front-arquitecto:** `DATOS_DEL_TALLER` con los 5 datos de la 1.5 y su prueba en `pruebas/composicion.test.js`. Revisar si en sus simulados queda algo que contradiga las decisiones de arriba (quinto intento, 3 días).
+- **front-flujo-ordenes:** la columna de F5 se llama «Terminadas», sin «en el periodo», y su prueba. Comprobar que el ticket muestra la dirección.
+- **front-diseno-ui:** su prueba del ticket y la ficha `ticket.md`, con la forma nueva de `DATOS_DEL_TALLER`.
+
+Los tres se lanzaron en paralelo, con las reglas de siempre: no correr `npm ci` ni `npm install`, ninguna dependencia nueva y ningún commit.
+
+### Agentes lanzados
+| Agente | Tarea | Resultado | Revisión del orquestador |
+| --- | --- | --- | --- |
+| front-arquitecto | `DATOS_DEL_TALLER` según la 1.5 y revisión de los simulados | `configuracion.js` quedó con `nombre`, `direccion` («Calle Hidalgo 45, Centro, Dolores Hidalgo, Guanajuato»), `telefono` «4181820000», `correo` y `horario`, sin `ciudad` ni `estado`. Actualizó su prueba en `composicion.test.js`. Los simulados ya seguían las decisiones (429 en el quinto fallo con `reintentarEn` 900, enlace que vence a los 3 días), así que no los cambió | **Aceptada.** Revisé el cambio: los cinco valores coinciden con la 1.5. Su aviso de que «el ticket no muestra la dirección» no es correcto: `DatosTallerTicket` ya mostraba `direccion` y `horario` si existían. Nota: ninguna prueba comprueba directamente la vigencia de 3 días del enlace |
+| front-flujo-ordenes | Columna de F5 y dirección en el ticket | En `tecnico/agrupar.js`, la columna se llama «Terminadas», con el mensaje de vacío «No tienes equipos reparados esperando la entrega.». Sigue mostrando solo `terminado`, sin fecha. Agregó una prueba (órdenes de 2025 y 2026 aparecen, la devuelta no). `VistaTicket` no necesitó cambios. `recorrido.test.jsx` comprueba que el ticket muestra `DATOS_DEL_TALLER.nombre` y `direccion`, leídos de la configuración. Ninguna pantalla suya supone el sexto intento ni otro plazo | **Aceptada.** Señaló dos textos viejos de diseño UI (galería y `kanban.md`), que se le devolvieron a su dueño |
+| front-diseno-ui | Vuelta 1: prueba y ficha del ticket | `taller.test.js` lee nombre, dirección y horario de la configuración, espera «Teléfono: 418 182 0000», no permite abreviaturas y comprueba que el correo no sale en el ticket. Actualizó el comentario de la forma en `Ticket.jsx` (sin cambiar el código) y `ticket.md`. Dejó el soporte opcional de `ciudad` y `estado`. Su primer build falló por otro build que corría al mismo tiempo; los dos siguientes pasaron | **Devuelta** por los textos «Terminadas en el periodo» que quedaban en `Galeria.jsx` (línea 543) y `kanban.md` (línea 8). Su duda: el soporte de `ciudad` y `estado` se queda, porque no estorba (orquestador, dentro de su espacio) |
+| front-diseno-ui | Vuelta 2: los dos textos de la columna | Los dos dicen «Terminadas». El indicador `terminadasEnPeriodo` se queda igual | **Aceptada** |
+
+### Comprobación final del orquestador
+Con Node 26:
+- `npm run build` sin errores.
+- `npm test`: 26 archivos, **399 de 399** (antes 398: +1 de flujo; la prueba del arquitecto cambió de forma, sin perder casos).
+- `git status`: además de las tres carpetas del paso 3 sin commit, cambiaron `configuracion.js`, `composicion.test.js`, `Ticket.jsx`, `taller.test.js`, `Galeria.jsx`, `docs/frontend/componentes/ticket.md`, `kanban.md` y esta bitácora. Todos los archivos son del espacio de su agente. Sin dependencias nuevas.
+- Autenticación: no supone el sexto intento. El «sexto» de `logica/acceso.test.js` es un intento hecho durante el bloqueo, que empezó en el quinto.
+
+### Dudas cerradas de sesiones anteriores
+- Columna «Terminadas en el periodo» de F5 (pendiente de Cristian): **cerrada** con la 1.3.2.
+- Plazo del enlace de recuperación: **cerrado**, 3 días (técnico 1.4.8, 8.4).
+- Sección 12 del documento del frontend, «sexto» por «quinto»: **corregida** en la 1.3.2.
+- `DATOS_DEL_TALLER` según la 1.5: **hecho** en esta vuelta.
+
+### Defectos
+Ninguno recibido ni enviado.
+
+### Pendientes
+- **Joseph:** revisar esta vuelta y el paso 3 completo (las tres carpetas nuevas, los 7 archivos cambiados y esta bitácora). Después, hacer los commits en `frontend-joseph`, subir la rama y avisar a Cristian para fusionarla.
+- **Joseph → Daniel:** la forma nueva de `DATOS_DEL_TALLER`, por si Navegación la usa en el pie del portal (1.5). La columna «Terminadas» de F5, para QA.
+- **Joseph decide**, siguen abiertos de la sesión anterior: el texto de «Términos» del ticket, el aviso de F6 por estado y los estados de `ordenesAbiertas` (con Daniel).
+
+**Estado de la sesión:** vuelta cerrada por el orquestador. Espera la revisión y el commit de Joseph. No se abre ningún paso más.

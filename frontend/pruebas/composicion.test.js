@@ -48,13 +48,15 @@ describe("composición", () => {
     ).toEqual({ latenciaMs: 0, fallas: 0.2, duracionSesionMinutos: 2 });
   });
 
-  it("datos del taller (F4)", () => {
+  it("datos del taller (F4): exactamente los de la sección 1.5", () => {
     expect(DATOS_DEL_TALLER).toEqual({
       nombre: "TecnoFix Dolores",
-      ciudad: "Dolores Hidalgo",
-      estado: "Guanajuato",
-      telefono: "4185550100",
+      direccion: "Calle Hidalgo 45, Centro, Dolores Hidalgo, Guanajuato",
+      telefono: "4181820000",
+      correo: "contacto@tecnofix.mx",
+      horario: "Lunes a viernes de 9:00 a 19:00, sábados de 9:00 a 14:00",
     });
+    expect(Object.isFrozen(DATOS_DEL_TALLER)).toBe(true);
   });
 });
 
