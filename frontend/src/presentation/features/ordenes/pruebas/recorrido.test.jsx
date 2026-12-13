@@ -4,11 +4,9 @@
 // Cada paso usa lo mismo que la pantalla: la regla de la sección 6 que valida el
 // formulario, el envío del modal (modales/envios.js) y las vistas que se dibujan.
 //
-// Paso 1, pendiente: «cliente y equipo nuevos» se registran desde F1 con los
-// formularios reutilizables de front-crud, que aún no están en main. Aquí el
-// equipo nuevo se crea con el caso de uso (lo que hará ese formulario) y el
-// cliente es el de María, porque en el paso 3 ella, con su cuenta del portal,
-// tiene que ver la orden.
+// En el paso 1 el equipo es nuevo y se registra con el alta de F1. El cliente es
+// el de María, porque en el paso 3 ella, con su cuenta del portal, tiene que ver
+// la orden. La orden con cliente y equipo nuevos está en altas.test.jsx.
 
 import { describe, expect, it } from "vitest";
 
@@ -23,6 +21,7 @@ import { modoDeCalificacion } from "../../mis-ordenes/PaginaCalificar.jsx";
 import { DESTINOS_DE_ERROR, clasificarError } from "../compartido/errores.js";
 import BarraDeAcciones from "../detalle/BarraDeAcciones.jsx";
 import { ENVIOS, montoComoTexto } from "../modales/envios.js";
+import { ALTAS, conClienteFijo, registrarAlta } from "../nueva/altasDesdeNuevaOrden.jsx";
 import { opcionDeCliente } from "../nueva/PaginaNuevaOrden.jsx";
 import { VistaPanelTecnico } from "../tecnico/PaginaPanelTecnico.jsx";
 import VistaTicket from "../ticket/VistaTicket.jsx";
@@ -36,15 +35,11 @@ async function registrarOrden(entorno, { falla, serie }) {
   await entrar(entorno, "ana");
   const [maria] = (await casosDeUso.clientes.listarClientes({ q: "María López" })).items;
   expect(opcionDeCliente(maria)).toMatchObject({ valor: maria.id, etiqueta: maria.nombreCompleto });
-  // Lo que hará el formulario reutilizable de equipo de front-crud (pendiente):
-  const equipo = await casosDeUso.equipos.crearEquipo({
-    cliente: maria.id,
-    tipo: "celular",
-    marca: "Motorola",
-    modelo: "Moto G54",
-    numeroSerie: serie,
-    color: "Azul",
-  });
+  const { registro: equipo } = await registrarAlta(
+    ALTAS.equipo,
+    casosDeUso,
+    conClienteFijo({ tipo: "celular", marca: "Motorola", modelo: "Moto G54", numeroSerie: serie, color: "Azul" }, opcionDeCliente(maria)),
+  );
   const luis = (await casosDeUso.usuarios.listarTecnicos()).items.find((tecnico) => tecnico.nombre.startsWith("Luis"));
   const [cargador] = await casosDeUso.catalogo.listarAccesorios();
   const valores = {
