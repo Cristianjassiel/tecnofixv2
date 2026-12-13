@@ -9,7 +9,6 @@ import re
 import tempfile
 from datetime import timedelta
 from pathlib import Path
-from unittest import expectedFailure
 
 from django.core.management import call_command
 from django.db import connection
@@ -146,13 +145,21 @@ class RespuestasRealesTests(PruebaTransversal):
                 )
                 self.assertEqual(respuesta.status_code, 200, respuesta.content[:200])
 
-    @expectedFailure  # QA-16 está abierto: quitar la marca al corregirlo.
     def test_qa16_el_accept_no_cambia_un_reporte_en_json(self):
         """QA-16: el formato lo decide solo ``formato`` (11.2 y 20)."""
-        respuesta = navegador(self.administrador, comparar=False).get(
-            "/api/reportes/ingresos/", HTTP_ACCEPT="application/pdf"
-        )
-        self.assertEqual(respuesta.status_code, 200)
+        sesion = navegador(self.administrador)
+        for reporte in REPORTES:
+            ruta = f"/api/reportes/{reporte}/"
+            esperado = sesion.get(ruta).json()
+            for consulta in ("", "?formato=json"):
+                for accept in ("application/pdf", EXCEL, "text/html"):
+                    with self.subTest(ruta=ruta + consulta, accept=accept):
+                        respuesta = sesion.get(ruta + consulta, HTTP_ACCEPT=accept)
+                        self.assertEqual(respuesta.status_code, 200)
+                        self.assertEqual(
+                            respuesta.headers["Content-Type"], "application/json"
+                        )
+                        self.assertEqual(respuesta.json(), esperado)
 
     def test_las_exportaciones_no_ejecutan_formulas_ni_etiquetas(self):
         for nombre in ("=1+1", "+1", "-1", "@SUM(1)", "<b>&</para>"):
