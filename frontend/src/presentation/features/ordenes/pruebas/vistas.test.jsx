@@ -16,7 +16,6 @@ import PaginaOrdenes from "../lista/PaginaOrdenes.jsx";
 import PanelFiltros from "../lista/PanelFiltros.jsx";
 import { ModalEditarOrden } from "../modales/ModalesDeOrden.jsx";
 import TablaOrdenes from "../lista/TablaOrdenes.jsx";
-import { ALTA_DE_CLIENTE_DISPONIBLE, ALTA_DE_EQUIPO_DISPONIBLE } from "../nueva/altasDesdeNuevaOrden.jsx";
 import PaginaNuevaOrden from "../nueva/PaginaNuevaOrden.jsx";
 import { RUTAS_ORDENES } from "../rutas.js";
 import { agruparParaElTecnico } from "../tecnico/agrupar.js";
@@ -108,15 +107,15 @@ describe("estado de carga de cada pantalla", () => {
 });
 
 describe("F1 — nueva orden", () => {
-  it("muestra los campos de 6.8 y aún no ofrece altas de cliente ni equipo (formularios de CRUD pendientes)", () => {
-    const texto = textoDe(renderizar(<PaginaNuevaOrden />, { casosDeUso: casosQueCargan, ruta: "/ordenes/nueva" }));
+  it("muestra los campos de 6.8 y ofrece «Nuevo cliente» en el selector de cliente", () => {
+    const html = renderizar(<PaginaNuevaOrden />, { casosDeUso: casosQueCargan, ruta: "/ordenes/nueva" });
+    const texto = textoDe(html);
     for (const etiqueta of ["Cliente", "Equipo", "Falla que reporta el cliente", "Categoría de la falla", "Accesorios recibidos", "Otros accesorios", "Prioridad", "Fecha estimada de entrega", "Técnico asignado", "Registrar orden"]) {
       expect(texto).toContain(etiqueta);
     }
     expect(texto).toContain("Primero elige al cliente.");
-    expect(ALTA_DE_CLIENTE_DISPONIBLE).toBe(false);
-    expect(ALTA_DE_EQUIPO_DISPONIBLE).toBe(false);
-    expect(texto).not.toContain("Nuevo cliente");
+    const listaDeClientes = html.slice(html.indexOf('role="listbox"'), html.indexOf("</ul>"));
+    expect(textoDe(listaDeClientes)).toContain("Nuevo cliente");
   });
 });
 

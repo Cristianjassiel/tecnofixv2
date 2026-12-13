@@ -265,3 +265,53 @@ Ninguno recibido ni enviado.
 - **Joseph decide**, siguen abiertos de la sesión anterior: el texto de «Términos» del ticket, el aviso de F6 por estado y los estados de `ordenesAbiertas` (con Daniel).
 
 **Estado de la sesión:** vuelta cerrada por el orquestador. Espera la revisión y el commit de Joseph. No se abre ningún paso más.
+
+## Sesión del 13 de diciembre de 2026: defecto F5-03, altas de cliente y equipo en F1
+
+**Sesión ejecutada por Cristian, no por Joseph.** Cristian la ejecuta como encargado del proyecto, porque Joseph no responde y F5-03 está en la ruta crítica.
+
+**Paso:** 5 del frontend (QA con datos simulados), corrección de un defecto de flujo de órdenes. No es un paso nuevo. **Rama:** `f5-03-altas-f1`, creada desde main.
+
+### Puerta
+Abierta. El paso 4 está en main (b22237e) y la rama coincide con `origin/main`. `FormularioClienteCrud`, `FormularioEquipoCrud`, `prepararDatosCrud` y `erroresPorCampoCrud` ya están publicados en main. Línea base: `npm test` con 31 archivos y 455 pruebas en verde.
+
+### Defecto recibido
+| Defecto | Gravedad | Origen | Dueño |
+| --- | --- | --- | --- |
+| F5-03: en F1 no existen «Nuevo cliente» ni «Nuevo equipo», porque las dos constantes de `altasDesdeNuevaOrden.jsx` siguen en `null`. Rompe el paso 1 del guion (sección 12) y un criterio de aceptación de F1 | Alto | `docs/qa/frontend/reporte-f5.md`, en la rama `Frontend` (0b23402), todavía no está en main | front-flujo-ordenes |
+
+### Decisiones recibidas
+| Duda | Respuesta | Decidió |
+| --- | --- | --- |
+| Los formularios de CRUD solo dibujan campos y no guardan, a diferencia del contrato que flujo había propuesto | No se modifica el módulo CRUD. Flujo de órdenes guarda los valores, valida (6.4 y 6.5), crea el registro y muestra los errores dentro de `altasDesdeNuevaOrden.jsx` | **Cristian** |
+
+### Agentes lanzados
+| Agente | Tarea | Resultado | Revisión del orquestador |
+| --- | --- | --- | --- |
+| front-flujo-ordenes | F5-03: «Nuevo cliente» y «Nuevo equipo» en F1, sin tocar CRUD | Reescribió `nueva/altasDesdeNuevaOrden.jsx`: valida con 6.4 y 6.5, pasa por `prepararDatosCrud`, crea con los casos de uso, y reparte los errores por campo o arriba del formulario. `PaginaNuevaOrden.jsx` deja seleccionado lo nuevo y ofrece las altas solo con `clientes:crear` y `equipos:crear`. El cliente del equipo queda fijo. Agregó `pruebas/altas.test.jsx` y cambió `vistas.test.jsx` y `recorrido.test.jsx`. Avisó de un bloqueo en CRUD | **Aceptada en su parte.** Leí el código y las pruebas: cumple el encargo y solo cambió `features/ordenes/`. **F5-03 sigue abierto** por el defecto de CRUD de abajo |
+
+### Comprobación del orquestador
+- `npm run build` sin errores, con el aviso de un archivo de más de 500 kB. `npm test`: 32 archivos, **465 pruebas en verde y 1 pendiente** (`it.todo`, las opciones de «Tipo de equipo»). Sin dependencias nuevas.
+- Las pruebas pasan aunque exista el bloqueo, porque envían `tipo: "celular"` sin usar el selector.
+- El agente reporta un recorrido en Firefox con datos simulados, en el que puso el tipo de equipo a mano. El orquestador no lo repitió.
+- El orquestador dibujó los formularios de CRUD con una prueba temporal, ya borrada, y confirmó los dos defectos de abajo.
+
+### Defectos enviados a otra área (Daniel, front-crud)
+| Defecto | Gravedad propuesta | Detalle |
+| --- | --- | --- |
+| Opciones vacías en los selectores de `FormularioRecursoCrud` (`crud/CrudModule.jsx`) | Alto; bloquea F5-03 | Lee `o.valor` y `o.etiqueta`, pero `domain/rules/formularios.js` entrega textos simples. Las opciones salen en blanco y con valor `"undefined"`. Confirmado en el tipo de equipo de Equipos y de Servicios, y en el rol de Usuarios. No se puede dar de alta un equipo desde F1; las pantallas C5, C8 y C10 usan el mismo componente |
+| El campo de teléfono corta a 10 caracteres | Por definir | `maxLength` es 10, pero el ejemplo visible es `418 123 4567` (12 caracteres) y la 6.4 pide normalizar con `soloDigitos`. Con espacios, el número se corta y no pasa la validación |
+
+### Dudas
+| Duda | Respuesta | Decidió |
+| --- | --- | --- |
+| ¿Se autoriza que front-crud corrija los selectores, y el teléfono en la misma vuelta? La decisión de no modificar CRUD se tomó antes de conocer este defecto | Pendiente | Cristian |
+| ¿Se pide a front-crud un aviso al salir del campo? Hoy las altas validan al enviar, no al salir del campo como los demás formularios | Pendiente | Cristian |
+
+### Pendientes
+- **Cristian:** decidir las dos dudas, revisar los cambios y hacer el commit a mano.
+- **Daniel:** recibir los dos defectos de front-crud.
+- **front-flujo-ordenes:** cuando CRUD esté corregido, convertir el `it.todo` en una prueba real.
+- **front-qa:** después, repetir el paso 1 del guion en navegador con `ana`, incluida la impresión del ticket, y los dos modales en 360 px y con teclado. Solo entonces se cierra F5-03.
+
+**Estado de la sesión:** detenida. La parte de flujo de órdenes está terminada y sin commit; F5-03 sigue abierto, a la espera de front-crud.
