@@ -727,3 +727,59 @@ Ninguno de plataforma. Siguen QA-15, QA-16, QA-18, QA-19 y QA-20, del área de f
 
 ### Cierre de la sesión
 El trabajo está terminado y revisado. Falta que Cristian revise, haga los commits y fusione en main. Sin dudas pendientes. La corrección y la prueba de QA sin la marca deben fusionarse juntas. Sesión cerrada.
+
+
+## Sesión del 12 de diciembre de 2026: comprobación de los defectos de funcionalidades
+
+**Paso:** 4, vuelta de QA pedida por **Cristian** para cerrar QA-15, QA-16, QA-18, QA-19 y QA-20. **Estado:** terminada, pendiente de fusionar en main.
+
+### Puerta
+Abierta: el paso 4 está en main. `backend-plataforma` (6233bfe) incluye `origin/main` y `origin/backend-funcionalidades`. Las correcciones de Bryan todavía **no están en main**: por indicación de Cristian se comprueban aquí, para que entren junto con las pruebas sin la marca.
+
+Corrida del orquestador antes de lanzar a QA, contra PostgreSQL: **824 pruebas, 0 fallas y 6 «unexpected success»**: `qa15` (2), `qa16`, `qa18` (2) y `qa20`. Es lo previsto.
+
+### Decisiones de Cristian
+Ninguna es un defecto.
+
+| Asunto | Decisión de **Cristian** |
+| --- | --- |
+| Valores del filtro `activo` | Acepta `true`, `false`, `1` y `0`; otro valor da 400. El contrato lo sigue declarando booleano |
+| Mensaje de error de `activo` | Puede ser distinto en servicios y en usuarios |
+| Contador de la IP con accesos simultáneos | Puede bloquearse con 19 fallos en vez de 20, pero nunca deja pasar más de 20. Es un límite conocido |
+
+Cierran las dudas que la bitácora de funcionalidades dejó abiertas sobre QA-15 y QA-20.
+
+### Agentes lanzados
+1. back-qa-seguridad: comprobar los cinco defectos, quitar las marcas, agregar la prueba de QA-19, llevar las decisiones al reporte y correr todas las revisiones.
+
+### Entrega
+| Agente | Resultado | Revisión del orquestador |
+| --- | --- | --- |
+| back-qa-seguridad | **Aprobado, sin defectos abiertos ni nuevos.** Comparó los cinco defectos con el código anterior (`c6e4310`) y el corregido. Quitó las 6 marcas `expectedFailure`, reforzó las pruebas de QA-15 y QA-16 y agregó tres: `qa19` y dos de `qa20`. Actualizó el reporte con las decisiones de Cristian. La copia de la matriz de permisos del frontend es idéntica a la del código | **Aceptada.** Leí los cambios de las pruebas y del reporte. Solo tocó `backend/tests/` y `docs/qa/`. No repetí la comparación con `c6e4310` ni la de la matriz: vienen de su reporte |
+
+### Comprobación final del orquestador
+Corrida por mi cuenta, con los archivos definitivos:
+- Suite completa contra PostgreSQL: **827 pruebas, 0 fallas, 0 fallas esperadas y 0 éxitos inesperados**, en orden normal y al azar (semilla 4242; QA usó la 20261212).
+- Cobertura de 13.4: todos los archivos entre 98 % y 100 % (mínimo 80 %).
+- `pip-audit` sin fallas conocidas. `bandit`: 0 altos, 0 medios y 2 bajos, los mismos de antes.
+- `ruff check` y `ruff format --check` limpios (167 archivos); `makemigrations --check` sin cambios; contrato idéntico y sin advertencias.
+
+### Defectos
+QA-15, QA-16, QA-18, QA-19 y QA-20: **corregidos y comprobados**. No queda ningún defecto abierto en el backend.
+
+### Dudas resueltas al cerrar
+Las dos se quedan como están. Son límites conocidos, no defectos, y ya están en la sección 12 del documento técnico 1.4.7.
+
+| Duda | Decisión de **Cristian** |
+| --- | --- |
+| I. En usuarios, `?activo=%20true` filtra y `?activo=%20` responde 200 sin filtrar; servicios da 400 en los dos. Además, si `activo` y `orden` fallan a la vez, usuarios solo explica `orden` | Se queda así: no expone datos |
+| J. El límite aceptado habla de 19 fallos, que es con **un** acceso correcto en curso. Con varios en el mismo instante, el bloqueo se adelanta uno por cada uno: con 3, al fallo 17; con 10, al 10. Nunca pasan más de 20 | Se acepta también: el bloqueo solo se adelanta y nunca deja pasar más de 20 |
+
+### Avisos
+- **Documento técnico:** Cristian lo actualizó a la 1.4.7, todavía sin commit. Ya da por corregidos QA-15 a QA-20 y recoge los límites nuevos.
+- **Próxima vuelta de QA:** el reporte cita la 1.4.6 y todavía lista como abiertas las dudas I, J y K (9.1). I y J ya están resueltas aquí; de K solo queda `contratos.md`.
+- **Próxima vuelta de back-arquitecto:** `contratos.md` (5.1, 5.2, 5.3 y 5.5) todavía los da por abiertos. Sigue pendiente quitar los restos de los marcadores 501.
+- **Revisión automática:** el frontend tiene una prueba que vigila su copia de la matriz de permisos, pero la revisión automática solo compila el frontend y no la corre. Es de back-despliegue; lo decide Cristian.
+
+### Cierre de la sesión
+El trabajo está terminado y revisado. Falta que Cristian revise, haga los commits y fusione `backend-plataforma` en main: la rama lleva juntas las correcciones de Bryan y las pruebas sin la marca. Después avisa a Bryan y a Daniel. Sin dudas pendientes. Sesión cerrada.
