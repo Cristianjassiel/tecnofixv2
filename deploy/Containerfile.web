@@ -1,0 +1,27 @@
+# Frontend compilado y servido por Nginx (documento técnico, sección 14.3).
+# Se construye desde la raíz del repositorio; lo hace deploy/compose.yaml.
+
+FROM docker.io/library/node:22-alpine AS compilacion
+WORKDIR /frontend
+COPY frontend/package.json frontend/package-lock.json frontend/.npmrc ./
+RUN npm ci --no-audit --no-fund
+# Se copia por nombre: así node_modules, dist y los .env nunca entran.
+COPY frontend/index.html frontend/vite.config.js ./
+COPY frontend/src ./src
+# La API real: los datos simulados quedan fuera del paquete.
+ENV VITE_DATOS=api
+RUN npm run build
+
+FROM docker.io/library/nginx:1.30-alpine
+# La imagen escribe en NGINX_LOCAL_RESOLVERS el DNS de la red de contenedores;
+# el filtro evita que se toquen las variables propias de Nginx.
+ENV NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1 \
+    NGINX_ENVSUBST_FILTER=^NGINX_LOCAL_RESOLVERS$
+# Nginx corre completo sin root: puerto mayor a 1024 y carpetas propias.
+RUN sed -i -e '/^user /d' -e 's#/run/nginx.pid#/tmp/nginx.pid#' /etc/nginx/nginx.conf \
+    && rm /etc/nginx/conf.d/default.conf \
+    && chown -R nginx:nginx /etc/nginx/conf.d /var/cache/nginx
+COPY deploy/nginx.conf /etc/nginx/templates/default.conf.template
+COPY --from=compilacion /frontend/dist /srv/tecnofix/dist
+USER nginx
+EXPOSE 8080

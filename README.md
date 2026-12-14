@@ -31,12 +31,21 @@ Esta versión se construye desde cero con **agentes de OpenCode**: cada agente s
 |---|---|
 | [Documento técnico del backend](docs/backend/documento-tecnico.md) | API, modelo de datos, flujo de órdenes, permisos, seguridad, pruebas, despliegue y fichas de los agentes del backend |
 | [Documento del proyecto del frontend](docs/frontend/documento-proyecto.md) | Pantallas, formularios, listados, dirección visual y agentes del frontend |
+| [Guía de despliegue](deploy/README.md) | Desarrollo, revisión, plan B sin contenedores, guion de la demo y solución de problemas |
 | [Reglas de los agentes](AGENTS.md) | Reglas comunes que siguen todos los agentes |
 
 Los agentes están en `.opencode/agents/`.
 
+## Cómo levantar el sistema
+
+Todo está en la [guía de despliegue](deploy/README.md):
+
+- **Para programar,** con la base y el correo en contenedores: [sección 1](deploy/README.md#1-desarrollo).
+- **El sistema completo,** en contenedores: [sección 2](deploy/README.md#2-revisión).
+- **Sin contenedores,** como plan B: [sección 3](deploy/README.md#3-plan-b-sin-contenedores).
+
 ## Estado
 
-En construcción. Fase actual: preparación de los agentes del backend.
+El backend y el frontend están construidos y conectados, con la QA de sus pasos aprobada. El despliegue (paso 7) está construido, con su pasada final de QA aprobada y el ensayo general hecho. Falta fusionarlo en `main` y correr los casos que el frontend dejó para su QA final.
 
-Las instrucciones para levantar el sistema se agregan cuando exista la primera versión que se pueda ejecutar.
+Los defectos que siguen abiertos están en los reportes de [docs/qa/](docs/qa/), y el avance de cada área, en [docs/bitacoras/](docs/bitacoras/).

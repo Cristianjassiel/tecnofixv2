@@ -819,3 +819,170 @@ Ninguno.
 
 ### Cierre de la sesión
 El encargo está terminado y revisado. Falta que Cristian revise, haga el commit, suba la rama y la fusione en main. El paso 7 sigue sin abrirse. Sesión cerrada.
+
+## Sesión del 14 de diciembre de 2026: paso 7
+
+**Paso:** 7 (despliegue, segundo tiempo, y pasada final de QA y seguridad). Área: plataforma del backend. La ejecuta **Cristian**.
+
+**El paso 7 se hizo de corrido, por tiempos,** en una sola sesión y por decisión de Cristian: primero el despliegue, después la pasada final de QA y seguridad y al final el ensayo general.
+
+### Puerta
+Abierta: el paso 6 está en main (a7b9470, igual a `origin/main` y a `backend-plataforma`). QA del backend está aprobada sin defectos abiertos. QA del frontend aprobó el paso 6 contra la API real, con 8 defectos bajos abiertos.
+
+### Decisiones de Cristian al abrir
+- El frontend de los contenedores se compila con `VITE_DATOS=api`.
+- Los secretos se generan en esta computadora y nunca entran al repositorio.
+- El compose nuevo puede reutilizar o reemplazar la base y el Mailpit de desarrollo, pero ningún volumen se borra sin preguntarle.
+- QA puede usar Playwright para Python desde `~/qa-venv`, fuera del repositorio.
+- Los defectos altos o críticos se corrigen con su dueño; los bajos se anotan sin corregir. Si un defecto es del frontend, se le avisa a Cristian antes de tocarlo.
+
+### Agentes lanzados
+1. back-despliegue: segundo tiempo (15.8 y 14.3).
+
+### Instrucciones de Cristian para trabajar sin él
+Las dio durante esta sesión, con back-despliegue ya trabajando:
+- No detenerse a preguntarle. Si hace falta una decisión, se elige la opción más segura y que se pueda deshacer, y se anota como «decidida por el orquestador, pendiente de confirmar por Cristian».
+- Sin él no se hace: borrar volúmenes o datos, borrar archivos fuera del espacio propio, tocar código del frontend, ni commits o push.
+- Lo que se trabe más de 20 minutos se anota con el error completo, se salta y se sigue con lo demás.
+- Al terminar o quedar sin salida, la bitácora lleva un resumen final: qué quedó listo, qué falta, qué decisiones se tomaron y qué tiene que revisar.
+
+| Decisión | Quién decidió |
+| --- | --- |
+| La prohibición de borrar volúmenes incluye los de prueba: cada prueba «sin volúmenes previos» usa un nombre de proyecto nuevo, y los volúmenes que queden se listan aquí para que Cristian los borre | **Decidida por el orquestador, pendiente de confirmar por Cristian** |
+
+### Entrega de back-despliegue
+| Agente | Resultado | Revisión del orquestador |
+| --- | --- | --- |
+| back-despliegue | Contenedores de la API y de Nginx, `prod.py`, secretos generados en la computadora, plan B de Linux probado, guía y guion. Reporta todos los criterios del segundo tiempo cumplidos, salvo el ensayo general. `ci.yml` no cambió: en una copia comprobó que falla con una prueba rota y con un contrato distinto | Leí todos los archivos contra 14.3, 12 y la sección 20. Por mi cuenta: `check --deploy` con `prod.py` da solo W004, W008, W012 y W016 (HTTPS); `ruff` limpio; sin migraciones pendientes; contrato idéntico. Una corrección devuelta: la guía decía que el equipo no tiene computadora con Windows |
+
+Fallas que encontró y corrigió en su espacio: las fotos no se guardaban por el dueño del volumen `media`, y las de más de 2.5 MB no se veían por la etiqueta de SELinux. SELinux sigue activo.
+
+**Volúmenes borrados antes de que llegara la instrucción de Cristian.** El aviso de no borrar ninguno le llegó al agente cuando ya había terminado. Entre las 04:09 y las 04:24 borró, con el permiso que le había dado el orquestador al lanzarlo, los volúmenes de prueba que él mismo creó: `datos_db`, `media` y `static` de los proyectos `tecnofix-prueba` (tres veces), `tecnofix-revision` y `tecnofix-accidente`. Solo tenían datos de demostración. También borró sus copias de prueba, y al recrear el Mailpit de desarrollo se perdieron sus correos. `tecnofix_datos_db` está intacto: creado el 8 de diciembre, con 46 órdenes.
+
+**Decisiones de back-despliegue, pendientes de confirmar por Cristian:**
+1. El 8080 se abre solo en la propia computadora: no se entra desde otro equipo de la red.
+2. La revisión usa el proyecto `tecnofix-revision`, con volúmenes propios; `MODO_DESPLIEGUE` en `deploy/.env` elige los puertos. Los comandos publicados no cambian. Resuelve el pendiente del puerto 5432 del paso 0.
+3. El 1025 no se publica en la revisión.
+4. La API no arranca con el `deploy/.env` de desarrollo, para que `preparar_demo` no borre esa base.
+5. Mailpit fijo en v1.34.1 (pendiente del paso 0) y Nginx en 1.30.
+
+**Entrega aceptada** tras la corrección de la guía. Suite corrida por el orquestador contra PostgreSQL, con `prod.py` ya en el repositorio: **827 pruebas, 0 fallas**. No repetí las pruebas de contenedores del agente: las comprueban QA y el ensayo general.
+
+### Agentes lanzados (segundo tiempo de la sesión)
+2. back-qa-seguridad: pasada final (`check --deploy`, suite contra PostgreSQL y guion de la sección 12 contra el 8080).
+
+| Decisión | Quién decidió |
+| --- | --- |
+| «El guion de la sección 12» se lee así: los controles de seguridad de la sección 12 y el guion de la demo de 14.3 (sección 4 de la guía), los dos contra el 8080 | **Decidida por el orquestador, pendiente de confirmar por Cristian** |
+| QA trabaja en una copia, con el proyecto `tecnofix-qa` y volúmenes nuevos que se conservan | **Decidida por el orquestador, pendiente de confirmar por Cristian** |
+
+### Entrega de back-qa-seguridad: pasada final
+| Agente | Resultado | Revisión del orquestador |
+| --- | --- | --- |
+| back-qa-seguridad | **Aprobado: 0 críticos, 0 altos, 1 medio y 3 bajos.** `check --deploy` con solo las cuatro advertencias de HTTPS; 828 pruebas sin fallas contra PostgreSQL (827 más una nueva); controles de la sección 12 y guion completo contra el 8080. Reporte en `docs/qa/backend/reporte-b5.md` | **Aceptada.** Leí la prueba nueva (compara la matriz de permisos con la copia del frontend), corrí su archivo (10 pruebas, bien) y `ruff`. Los secretos de su copia no aparecen en ningún archivo del repositorio. No repetí sus ataques ni su recorrido |
+
+### Defectos de la pasada final
+Ninguno es alto ni crítico: se anotan **sin corregir**. Ninguno es del frontend.
+
+| Defecto | Gravedad | Dueño | Qué pasa |
+| --- | --- | --- | --- |
+| QA-21 | Medio | back-autenticacion (área de Bryan) | Los límites de 10 accesos por minuto y 5 recuperaciones por hora se pasan con peticiones simultáneas. El bloqueo por intentos fallidos sí es exacto. Viene de antes del paso 7 |
+| QA-22 | Bajo | back-despliegue | Por `http://127.0.0.1:8080` la página abre, pero el acceso da 403. Hay que usar `http://localhost:8080` |
+| QA-23 | Bajo | back-despliegue | La guía no avisa que `preparar_demo` no quita bloqueos ni límites: un ensayo puede dejar una cuenta bloqueada en la demo |
+| QA-24 | Bajo | back-flujo-ordenes (área de Bryan) | «El archivo enviado está vació.», texto de la traducción de Django REST Framework |
+
+Observaciones sobre el frontend, que no son defectos: «Mis órdenes» no se actualiza al pulsar el menú si ya se está ahí, y el paquete compilado trae nombres y correos de cuatro cuentas de demostración, sin contraseñas.
+
+| Decisión | Quién decidió |
+| --- | --- |
+| QA-21 se queda en medio, con el criterio de QA-20: no permite probar más contraseñas. **Si Cristian lo considera alto, el veredicto pasa a no aprobado hasta corregirlo** | Propuesta de QA, **decidida por el orquestador, pendiente de confirmar por Cristian** |
+| QA-21 se anota sin corregir: Cristian solo mandó corregir los altos y críticos, y la corrección es del área de Bryan | **Decidida por el orquestador, pendiente de confirmar por Cristian** |
+| Se conserva la prueba nueva de QA en `backend/tests/test_permisos.py` | **Decidida por el orquestador, pendiente de confirmar por Cristian** |
+| El ensayo usa el proyecto `tecnofix-ensayo` y no `tecnofix-revision`. Como sus volúmenes no se borran, con el nombre real chocarían con la contraseña nueva que se genere para la revisión y la base no abriría | **Decidida por el orquestador, pendiente de confirmar por Cristian** |
+
+### Agentes lanzados (tercer tiempo de la sesión)
+3. back-despliegue: ensayo general (responsabilidad 9 de su ficha).
+
+### Entrega de back-despliegue: ensayo general
+| Agente | Resultado | Revisión del orquestador |
+| --- | --- | --- |
+| back-despliegue | **El ensayo salió bien.** Copia nueva, sin volúmenes previos: un comando deja todo sano en 22 s, con las imágenes base y las capas ya en caché. Guion completo en el 8080: 7 de 7 pasos y 5 de 5 casos extra. También el arranque sin `--build` (9 s), las dos imágenes construidas con `--no-cache` y el plan B de Linux (19 s) | **Aceptada.** Vi tres capturas (ingresos, bitácora de seguridad y recuperación), que coinciden con su reporte. La copia del ensayo es igual al repositorio en `deploy/`, `backend/config`, `backend/apps` y `frontend/src`. No repetí el recorrido |
+
+El recorrido fue automático. En el primero, los pasos 6 y 7, la recuperación y el bloqueo se cortaron; según el agente, por errores de sus propios scripts. Repitió todo desde cero y pasó; la recuperación la completó en una corrida aparte.
+
+Detalles bajos nuevos, anotados sin corregir:
+
+| Detalle | Dueño |
+| --- | --- |
+| «Revisa tu correo», a 1280 px: el botón «Pedir otro enlace» invade el margen de la tarjeta. Se ve en el caso extra de recuperar contraseña, junto con la «M» en lugar del ícono (F6-23, ya registrado) | front-autenticacion (**frontend: no se tocó**) |
+| Guía, paso 7: no avisa que en la bitácora salen también los eventos de ejemplo de `preparar_demo` (IP 192.168.1.20, con una cuenta bloqueada) | back-despliegue |
+| Guía, «Equipo sin arreglo»: no dice qué orden usar. Sirve la #1011 | back-despliegue |
+
+### Resumen final para Cristian
+
+**Estado:** el paso 7 quedó cerrado por el orquestador. Termina cuando Cristian revise, haga el commit y lo fusione en main.
+
+**Qué quedó listo**
+- El sistema completo con un comando: aplicación en el 8080 y correos en el 8025.
+- `prod.py`, secretos generados en la computadora, plan B de Linux probado y guía con el guion.
+- Pasada final de QA y seguridad: **aprobada**, sin defectos críticos ni altos.
+- Ensayo general hecho en esta computadora, con las imágenes descargadas.
+
+**Qué falta**
+- Ver la revisión automática en GitHub: correrá cuando Cristian suba la rama.
+- Probar en Windows `deploy/iniciar.ps1` y los contenedores con Docker. No frena la revisión, que es en Fedora.
+- Recorrer el guion a ritmo de persona: los 5 minutos son una estimación. Tampoco se probó sin internet; los íconos y la letra lo necesitan.
+- Los 40 casos del frontend que el paso 6 dejó para «la QA final del paso 7», incluido Lighthouse (`docs/qa/frontend/reporte-f6.md`). Son de front-qa, del área de Frontend: esta sesión no los corrió.
+- Documentos, a cargo de Cristian: la sección 14.3 no menciona `npm test`, y el `README.md` de la raíz está viejo y no enlaza a `deploy/README.md`.
+
+**Qué decidir**
+1. **QA-21: ¿medio o alto?** Es lo único que puede cambiar el veredicto. Si es alto, lo corrige back-autenticacion, del área de Bryan, antes de fusionar.
+2. Las cinco decisiones de back-despliegue y las del orquestador marcadas «pendiente de confirmar» en esta sesión.
+3. Si se corrigen los detalles bajos de la guía (QA-23, el paso 7 y la #1011) en una vuelta corta.
+4. Qué hacer con los volúmenes de prueba, que no se borraron: `tecnofix-qa_datos_db`, `tecnofix-qa_media`, `tecnofix-qa_static`, `tecnofix-ensayo_datos_db`, `tecnofix-ensayo_media` y `tecnofix-ensayo_static`. Se pueden borrar cuando quiera. **El que no se borra es `tecnofix_datos_db`**, el de desarrollo.
+
+**Qué revisar al despertar**
+1. `deploy/README.md`, `deploy/compose.yaml`, `deploy/nginx.conf`, `backend/config/settings/prod.py` y `docs/qa/backend/reporte-b5.md`.
+2. Hacer el commit con **todos** los archivos nuevos. Un clon hecho antes del commit no trae el despliegue.
+3. La copia de la revisión sale de un clon posterior al commit, con `deploy/preparar-revision.sh`. Conviene guardarla fuera de `/tmp` y no volver a generar sus secretos.
+4. Después de ensayar en esa copia, comprobar que ninguna cuenta quedó bloqueada: `preparar_demo` no quita los bloqueos, que duran 15 minutos.
+5. Entrar siempre por `http://localhost:8080`, no por `127.0.0.1`.
+6. Avisar a Bryan de QA-21 y QA-24, y a Daniel del botón de «Revisa tu correo», las dos observaciones del frontend y los 40 casos pendientes.
+
+**Cómo quedó la computadora:** base y Mailpit de desarrollo encendidos y sanos; `tecnofix_datos_db` con sus 46 órdenes; el sistema completo apagado y el 8080 libre. Se perdieron los correos del Mailpit de desarrollo. Las capturas están en `/tmp/claude-1000/s/208340402409/scratchpad/ensayo/fotos` y se pueden perder al reiniciar. Sin commits ni push. Sesión cerrada.
+
+## Sesión del 14 de diciembre de 2026 (segunda): decisiones de Cristian y vuelta corta en la guía
+
+**Paso:** 7, vuelta corta. No abre ningún paso nuevo: el trabajo sigue sin commit en `backend-plataforma`.
+
+### Decisiones de Cristian
+| Asunto | Decisión de **Cristian** |
+| --- | --- |
+| QA-21 | **Se queda en medio:** el bloqueo por contraseñas incorrectas es exacto, así que no permite probar más contraseñas. Se anota sin corregir y se avisa a Bryan. El veredicto de QA, aprobado, queda firme |
+| Decisiones marcadas «pendiente de confirmar» en la sesión anterior | **Confirmadas todas,** las de back-despliegue y las del orquestador, incluido que el 8080 solo se abra desde esta computadora |
+| QA-22, QA-23, aviso del paso 7 de la demo y orden #1011 | Se corrigen en una vuelta corta de back-despliegue, solo en la guía y sin tocar código |
+| QA-24 y el botón de «Revisa tu correo» | Se anotan sin corregir |
+| `README.md` de la raíz | Se actualiza para que enlace a `deploy/README.md`. Está fuera del espacio de los agentes; lo autoriza Cristian y, como el orquestador no escribe documentos, lo hace back-despliegue |
+
+### Agentes lanzados
+1. back-despliegue: los cuatro ajustes de la guía y el `README.md` de la raíz.
+
+### Entrega
+| Agente | Resultado | Revisión del orquestador |
+| --- | --- | --- |
+| back-despliegue | Los cuatro ajustes de `deploy/README.md`, y el `README.md` de la raíz con el enlace a la guía y el estado al día. Probó en la copia del ensayo que una cuenta sigue bloqueada después de `preparar_demo` y que entra después del comando de la guía, el 403 por `127.0.0.1` y la #1011. **No probó** quitar el bloqueo por IP: usa el mismo comando, que vacía toda la caché | **Aceptada** a la primera. Leí las diferencias de los dos archivos; ningún otro archivo de `deploy/` ni del backend cambió respecto a la copia del ensayo. No repetí sus pruebas |
+
+### Defectos
+| Defecto | Estado |
+| --- | --- |
+| QA-22 y QA-23 | Atendidos en la guía, sin cambiar código. Comprobados por back-despliegue, no por QA |
+| QA-21 (medio) y QA-24 (bajo) | Abiertos, sin corregir por decisión de Cristian. **Enviados al área de Bryan:** Cristian le avisa |
+| Botón de «Revisa tu correo» (bajo) | Abierto, sin corregir por decisión de Cristian. **Enviado al área de Frontend** |
+
+### Pendientes
+- **`docs/qa/backend/reporte-b5.md`** todavía da por abiertos QA-22 y QA-23 y por confirmar la gravedad de QA-21. Es de QA: se actualiza en su próxima vuelta. Mientras tanto, vale esta bitácora.
+- Siguen los pendientes del resumen de la sesión anterior: revisión automática en GitHub, Windows, los 40 casos del frontend y la sección 14.3 del documento técnico. El `README.md` de la raíz ya está resuelto.
+- Los seis volúmenes `tecnofix-qa_*` y `tecnofix-ensayo_*` siguen ahí. No se borró ninguno.
+
+### Cierre
+Vuelta corta terminada y revisada. El paso 7 espera la revisión de Cristian, su commit y la fusión en main. Sin commits ni push. Sesión cerrada.

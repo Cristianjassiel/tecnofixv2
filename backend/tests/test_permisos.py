@@ -41,7 +41,7 @@ def matriz_de(texto):
 
 
 class CopiasDeLaMatrizTests(SimpleTestCase):
-    """La tercera copia (frontend) se revisa cuando ``frontend/`` exista."""
+    """Las tres copias: código, documentos y frontend."""
 
     def test_codigo_igual_al_documento_tecnico(self):
         texto = (DOCUMENTOS / "documento-tecnico.md").read_text(encoding="utf-8")
@@ -52,6 +52,18 @@ class CopiasDeLaMatrizTests(SimpleTestCase):
         texto = (DOCUMENTOS / "permisos.md").read_text(encoding="utf-8")
         seccion = texto.split("## Matriz", 1)[1].split("\n## ", 1)[0]
         self.assertEqual(matriz_de(seccion), dict(MATRIZ))
+
+    def test_codigo_igual_a_la_copia_del_frontend(self):
+        ruta = settings.BASE_DIR.parent / "frontend/src/domain/auth/permisos.js"
+        texto = ruta.read_text(encoding="utf-8")
+        letras = dict(re.findall(r'^const ([CRTA]) = "(\w+)";', texto, re.MULTILINE))
+        tabla = texto.split("MATRIZ_DE_PERMISOS = Object.freeze({", 1)[1]
+        tabla = tabla.split("\n});", 1)[0]
+        copia = {
+            permiso: tuple(letras[letra] for letra in re.findall(r"[A-Z]", roles))
+            for permiso, roles in re.findall(r'"([a-z]+:[a-z]+)": \[([^\]]*)\]', tabla)
+        }
+        self.assertEqual(copia, dict(MATRIZ))
 
     def test_cada_permiso_protege_al_menos_un_endpoint(self):
         usados = {definicion["x-permiso"] for definicion in operaciones().values()}

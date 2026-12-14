@@ -1,0 +1,35 @@
+# API de TecnoFix: Django con Gunicorn (documento técnico, sección 14.3).
+# Se construye desde la raíz del repositorio; lo hace deploy/compose.yaml.
+FROM docker.io/library/python:3.13-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    PIP_ROOT_USER_ACTION=ignore
+
+WORKDIR /app
+
+# Solo las librerías de producción, con las versiones exactas del lock.
+COPY backend/requirements.txt backend/requirements.lock ./
+RUN pip install -r requirements.txt -c requirements.lock
+
+# Se copia por nombre y no la carpeta completa: así .env, los entornos
+# virtuales y media nunca entran a la imagen.
+COPY backend/manage.py ./
+COPY backend/config ./config
+COPY backend/apps ./apps
+COPY --chmod=755 deploy/entrada-api.sh /usr/local/bin/entrada-api
+
+# El código es de root y la API no puede cambiarlo: solo escribe en los dos
+# volúmenes, que toman de aquí su dueño la primera vez. media/evidencias va
+# creada porque Podman cambia el dueño de un volumen mientras esté vacío: sin
+# ella, media quedaría a nombre de Nginx y no se podría guardar ninguna foto.
+RUN useradd --system --uid 10001 --user-group --create-home tecnofix \
+    && mkdir -p media/evidencias staticfiles \
+    && chown -R tecnofix:tecnofix media staticfiles
+USER tecnofix
+
+EXPOSE 8000
+ENTRYPOINT ["entrada-api"]
+CMD ["gunicorn", "config.wsgi:application", "--bind", "0.0.0.0:8000", "--workers", "3", "--access-logfile", "-"]

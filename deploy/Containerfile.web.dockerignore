@@ -1,0 +1,10 @@
+# Con Docker, solo esto viaja al construir. (Podman no lee este archivo: ahí lo
+# que protege es que el Containerfile copia por nombre.)
+*
+!frontend/package.json
+!frontend/package-lock.json
+!frontend/.npmrc
+!frontend/index.html
+!frontend/vite.config.js
+!frontend/src
+!deploy/nginx.conf
