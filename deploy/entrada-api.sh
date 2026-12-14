@@ -7,7 +7,7 @@ set -eu
 # preparar_demo la borraría. Se detiene antes de tocarla.
 if [ "${MODO_DESPLIEGUE:-}" != "revision" ] || [ -z "${SECRET_KEY:-}" ]; then
     echo "ERROR: deploy/.env no es el de la revisión (falta MODO_DESPLIEGUE=revision o SECRET_KEY)." >&2
-    echo "Corre deploy/preparar-revision.sh en una copia nueva del repositorio. Ver deploy/README.md." >&2
+    echo "En una copia nueva del repositorio, corre deploy/preparar-revision.sh (en Windows, deploy/preparar-revision.ps1). Ver deploy/README.md." >&2
     exit 1
 fi
 

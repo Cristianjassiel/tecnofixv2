@@ -986,3 +986,52 @@ Detalles bajos nuevos, anotados sin corregir:
 
 ### Cierre
 Vuelta corta terminada y revisada. El paso 7 espera la revisión de Cristian, su commit y la fusión en main. Sin commits ni push. Sesión cerrada.
+
+## Sesión del 14 de diciembre de 2026 (tercera): cada integrante levanta la aplicación en su computadora
+
+**Paso:** 7, vuelta corta de despliegue. No abre ningún paso nuevo. **Puerta:** el paso 7 ya está en main (`881ce87`). La sesión trabaja en la rama `qa-21-24`; su commit `47117ee` (QA-21, QA-24 y QA-25) todavía no está en main.
+
+### Decisión de Cristian
+**Cambio de plan:** ya no hay una sola computadora de revisión. Cada integrante clona el repositorio y levanta la aplicación en su propia laptop, en `localhost`.
+
+| Integrante | Sistema | Contenedores |
+| --- | --- | --- |
+| Cristian | Fedora | Podman |
+| Bryan, Joseph y Daniel | Windows | Docker Desktop |
+
+Reemplaza lo que dicen las sesiones anteriores y el documento técnico (14.3 y 15.8) sobre «la computadora de la revisión».
+
+### Agentes lanzados
+1. back-despliegue: `deploy/preparar-revision.ps1`; la sección «Levantar la aplicación en tu computadora» al principio de `deploy/README.md`; la revisión de `compose.yaml`, los Containerfile y `entrada-api.sh` para Docker Desktop en Windows; y otra prueba en Fedora con un proyecto nuevo, sin borrar volúmenes.
+
+### Indicaciones del orquestador a back-despliegue
+- La prueba usa una copia del repositorio y su propio nombre de proyecto. Para no detener el Mailpit de desarrollo, que ocupa el 8025, la prueba publica su bandeja en otro puerto con un archivo temporal fuera del repositorio, como ya hizo QA.
+- PowerShell no está instalado en esta computadora y no se instala ni se descarga nada para probarlo: lo de Windows queda marcado como «sin probar en Windows», como pidió Cristian.
+
+### Entrega
+| Agente | Resultado | Revisión del orquestador |
+| --- | --- | --- |
+| back-despliegue | `preparar-revision.ps1`, la sección nueva de la guía y textos al día en `.env.example` y `entrada-api.sh`. `compose.yaml` y los Containerfile no cambiaron: no encontró causa. Probó en Fedora con Podman el proyecto nuevo `tecnofix-vuelta`, de punta a punta por HTTP | **Aceptada** a la primera. Leí el script y todas las diferencias. Comprobé que el `.ps1` tiene BOM y CRLF, que Git ignora su archivo temporal, que `compose.yaml` es válido, que el 8080 está libre, que los contenedores de desarrollo siguen sanos y que los volúmenes anteriores siguen ahí. No repetí su recorrido. No corrí la suite, Ruff ni el contrato: no cambió ningún archivo de `backend/` |
+
+- **Revisión para Docker Desktop:** sin carpetas montadas (no hace falta `:Z`), LF garantizado por `.gitattributes` y dueño correcto de los volúmenes. Parte es lectura de código o razonamiento, no prueba en Windows.
+- **Fuera de lo pedido:** el agente también levantó el sistema con el Docker Engine de esta Fedora, que ya estaba encendido, con los mismos resultados. Es Docker en Linux: no sustituye a Docker Desktop. Dejó imágenes, contenedores detenidos y volúmenes en Docker.
+- **Diferencias con la guía en la prueba:** Mailpit en el 18025 y otro nombre de proyecto.
+
+### Sin probar
+- **Todo lo de Windows,** incluido `preparar-revision.ps1`, que solo se leyó. La guía y el script lo avisan.
+- El clon desde GitHub, `sudo dnf install docker-compose`, apagar un Mailpit que esté encendido y la interfaz en un navegador.
+
+### Dudas
+| Duda | Respuesta | Decidió |
+| --- | --- | --- |
+| ¿Quién corre primero los pasos en Windows? | Pendiente | Cristian |
+| ¿Se borran los contenedores, volúmenes e imágenes de prueba? | Pendiente; no se borró nada | Cristian |
+| ¿Se actualiza el `README.md` de la raíz? «El sistema completo» puede apuntar a la sección nueva, y «Falta fusionarlo en `main`» ya no es cierto | Pendiente | Cristian |
+
+### Pendientes
+- **Cristian:** revisar, hacer el commit y fusionar `qa-21-24` en main **antes** de que el equipo clone.
+- **Documentos y fichas, a cargo del equipo:** todavía hablan de una sola computadora de la revisión las secciones 14.3 y 15.8 del documento técnico, el documento del frontend (línea 68, según el agente) y la ficha de back-despliegue.
+- **Volúmenes nuevos:** `tecnofix-vuelta_datos_db`, `_media` y `_static` en Podman; `tecnofix-vuelta-docker_datos_db`, `_media` y `_static` en Docker. Las contraseñas de sus bases están solo en la carpeta temporal de la prueba.
+
+### Cierre
+Vuelta corta terminada y revisada. Detenida a la espera del commit de Cristian. Sin commits ni push. Sesión cerrada.
