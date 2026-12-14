@@ -3,8 +3,9 @@
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { PUERTOS } from "../src/application/puertos.js";
 import { crearComposicion } from "../src/composicion/index.js";
 import { DATOS_DEL_TALLER, MODO_DE_DATOS } from "../src/composicion/configuracion.js";
 import { configuracionDesdeEntorno } from "../src/infrastructure/simulados/index.js";
@@ -33,8 +34,57 @@ describe("composición", () => {
     expect(sesion.usuario.rol).toBe("administrador");
   });
 
-  it("en modo api exige los adaptadores del Integrador API", async () => {
-    await expect(crearComposicion({ modo: "api" })).rejects.toThrow(/adaptadores de la API real/);
+  describe("en modo api", () => {
+    const ADAPTADORES = "../src/infrastructure/api/index.js";
+
+    afterEach(() => {
+      vi.doUnmock(ADAPTADORES);
+      vi.resetModules();
+      vi.unstubAllGlobals();
+    });
+
+    it("carga los adaptadores de la API real, sin controles simulados", async () => {
+      const peticiones = [];
+      vi.stubGlobal("fetch", async (url) => {
+        peticiones.push(String(url));
+        return new Response(JSON.stringify({ estado: "ok" }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      });
+      const { modo, casosDeUso, controlesSimulados } = await crearComposicion({ modo: "api" });
+      expect(modo).toBe("api");
+      expect(controlesSimulados).toBeNull();
+      // Un caso de uso llega a la API por el cliente HTTP, no a los simulados.
+      expect(await casosDeUso.salud.consultarSalud()).toEqual({ estado: "ok" });
+      expect(peticiones).toEqual(["/api/salud/"]);
+    });
+
+    it("los adaptadores tienen todos los métodos de los puertos", async () => {
+      const { crearRepositoriosApi } = await import("../src/infrastructure/api/index.js");
+      const repositorios = crearRepositoriosApi({ clienteHttp: {} });
+      const faltantes = Object.entries(PUERTOS).flatMap(([puerto, metodos]) =>
+        Object.keys(metodos)
+          .filter((metodo) => typeof repositorios[puerto]?.[metodo] !== "function")
+          .map((metodo) => `${puerto}.${metodo}`),
+      );
+      expect(faltantes).toEqual([]);
+    });
+
+    it("no arranca si a los adaptadores les falta un método", async () => {
+      vi.resetModules();
+      vi.doMock(ADAPTADORES, async (importarOriginal) => {
+        const original = await importarOriginal();
+        return {
+          crearRepositoriosApi: (dependencias) => {
+            const repositorios = original.crearRepositoriosApi(dependencias);
+            return { ...repositorios, ordenes: { ...repositorios.ordenes, aprobar: undefined } };
+          },
+        };
+      });
+      const composicion = await import("../src/composicion/index.js");
+      await expect(composicion.crearComposicion({ modo: "api" })).rejects.toThrow(/faltan estos métodos: ordenes\.aprobar$/);
+    });
   });
 
   it("la configuración de los simulados sale de las variables de entorno", () => {

@@ -203,3 +203,234 @@ Paso 5 **CERRADO**. Todos los casos de navegador fueron ejecutados en Chrome con
 - **Paso 5 CERRADO**: todos los casos de navegador aprobados con resultado observado.
 - Commit y push: los realiza Daniel al final (QA no hace commit ni push). Commit 578103b ya subido a origin/Frontend con las correcciones de CRUD (F5-04, F5-05 y 4 pruebas nuevas en CrudModule.test.jsx).
 - Paso 6: recuperación de contraseña con Mailpit, descargas reales de Excel/PDF, regresión con API real. Ya se puede iniciar.
+
+## Sesión del 14 de diciembre de 2026: paso 6 (integrador de la API y regresión contra la API real)
+
+**Sesión ejecutada por Cristian, no por Daniel.** Cristian, como encargado del proyecto, hace el paso 6 por tiempos. Rama de trabajo: `paso-6-integracion`.
+
+### Puerta
+Abierta. `HEAD` y `origin/main` están en `ff27340`, que contiene el paso 5 con QA del frontend «Aprobado». QA del backend está «Aprobado» sin defectos abiertos (`docs/qa/backend/reporte-b4.md`).
+
+### Entorno al empezar
+Backend encendido en `http://localhost:8000`; PostgreSQL y Mailpit (`http://localhost:8025`) encendidos. `src/infrastructure/api/` está vacía.
+
+### Agentes lanzados
+1. `front-integrador-api`: `src/infrastructure/api/index.js` con `crearRepositoriosApi({ clienteHttp })` y sus pruebas.
+2. `front-qa`: se lanza cuando la entrega del integrador pase la revisión.
+
+### Entrega de `front-integrador-api`
+- Adaptadores de todos los puertos en `src/infrastructure/api/` y 79 pruebas en `pruebas/adaptadoresApi.test.js`. Solo tocó archivos suyos. Sin dependencias nuevas.
+- Contra la API real, con un script de Node por el proxy de Vite: reporta 111 lecturas y 57 escrituras correctas con los 4 roles. No abrió pantallas en un navegador. No provocó contra la API real el 429 ni tres de los 409.
+- **Revisión del orquestador:** leídos los adaptadores contra los puertos. `npm run build` pasa en los dos modos, y el paquete con `VITE_DATOS=api` no lleva datos simulados ni `demo1234`. `npm test`: 552 pasan, **1 falla** y 1 pendiente. La falla es F6-01, no de los adaptadores. Las comprobaciones contra la API real no las repitió el orquestador.
+- **Datos que dejó en la base de desarrollo:** órdenes 1045 a 1047, cliente 29, equipo 39, usuarios 14 y 15 desactivados, servicios 18 y 19 inactivos, entradas en las bitácoras y dos correos en Mailpit. Reporta que los casos 1001 a 1007 no cambiaron.
+
+### Defectos recibidos del integrador
+| Defecto | Gravedad | Dueño | Estado |
+| --- | --- | --- | --- |
+| F6-01: `pruebas/composicion.test.js:36` espera que el modo api falle por falta de adaptadores, y ya existen. Deja `npm test` en rojo | Media; impide cerrar | front-arquitecto (área de Joseph) | Confirmado por el orquestador. Pendiente de que Cristian autorice la corrección |
+| F6-02: el filtro de estado de la bitácora de órdenes manda `estadoNuevo`; el contrato pide `estado` y la API lo ignora | Media | front-dashboard | Confirmado en el código. Devuelto al dueño |
+| F6-03: tras un 409, CRUD no vuelve a pedir el recurso y el mensaje queda detrás del diálogo de confirmación | Media | front-crud | Confirmado en el código que no vuelve a pedirlo. Devuelto al dueño |
+| F6-04: al eliminar un equipo dice «Cliente eliminado correctamente.» | Baja | front-crud | Confirmado en el código. Devuelto al dueño |
+| F6-05: un 400 en reportes y bitácoras muestra un texto genérico en lugar del mensaje de la API | Baja | front-dashboard | Devuelto al dueño |
+| F6-06: la gráfica de fallas frecuentes repite la categoría por tipo de equipo | Baja | front-dashboard | Devuelto al dueño |
+| F6-07: `vite.config.js` dice que no usa `changeOrigin`, pero Vite 8 lo activa con el proxy en forma de texto | Baja | front-arquitecto (área de Joseph) | Sin comprobar por el orquestador. Pendiente de Cristian |
+
+En el backend no se reportó ningún defecto.
+
+### Agentes lanzados después de la entrega
+- `front-dashboard` (F6-02, F6-05, F6-06) y `front-crud` (F6-03, F6-04), en paralelo.
+- `front-qa`: plan de casos de navegador y reporte `docs/qa/frontend/reporte-f6.md`. Cristian ejecuta los casos cuando las correcciones estén listas.
+
+### Decisiones de Cristian
+| Duda | Respuesta | Decidió |
+| --- | --- | --- |
+| ¿Corrige `front-arquitecto` F6-01, aunque sea del área de Joseph? | Sí. La prueba debe comprobar que el modo api carga los adaptadores y cumple todos los puertos | **Cristian** |
+| ¿Y F6-07? | Solo se corrige el comentario de `vite.config.js` para que diga lo que hace el proxy hoy. Su comportamiento no cambia: las escrituras con CSRF ya funcionan | **Cristian** |
+| ¿Con qué datos se hace la regresión? | Cristian corre `preparar_demo` antes de los casos de navegador. Es el primer paso del plan | **Cristian** |
+
+`front-arquitecto` se lanza con F6-01 y F6-07 por esta autorización.
+
+### Entrega de `front-arquitecto`
+- F6-01: tres pruebas del modo api en `composicion.test.js` (carga los adaptadores, cumple todos los puertos y no arranca si falta un método). F6-07: solo cambió el comentario de `vite.config.js`.
+- **Revisión del orquestador:** leídos los dos cambios; ninguna línea de configuración cambió. La suite y los builds se repiten cuando terminen `front-dashboard` y `front-crud`.
+- **Para Cristian:** el documento técnico, sección 2.2, repite que Django recibe `Host: localhost:5173` porque no se usa `changeOrigin`. Hoy no es así. Lo corrige su dueño.
+- **Observación:** `npm test` está pensado para el modo simulado; el agente reporta 50 fallas si se corre con `VITE_DATOS=api`. La variable se pasa en el comando de arranque, sin dejar `.env.local`.
+
+### Entrega de `front-dashboard` (primera vuelta)
+- F6-02: D3 ahora manda `estado`. F6-05: un 400 muestra el mensaje de la API y los errores por campo. F6-06: una barra por categoría, con un segmento por tipo de equipo. 11 pruebas nuevas en `filtros.test.jsx`. No probado contra la API real; lo repite QA.
+- **Revisión del orquestador:** aceptada en código. Reportó tres defectos más de su módulo, comprobados en el código y devueltos en una segunda vuelta:
+
+| Defecto | Gravedad | Dueño |
+| --- | --- | --- |
+| F6-08: al pasar el puntero, las barras horizontales muestran la posición de la barra en lugar de su valor (`Graficas.jsx`) | Media | front-dashboard |
+| F6-09: la serie «Diagnósticos» de Ingresos pide un color que no existe (`COLORES.amber`) | Baja | front-dashboard |
+| F6-10: tipo de equipo, método de pago y estados de D3 se muestran sin etiqueta | Baja | front-dashboard |
+
+- **Duda abierta, no bloquea:** «ordenadas por categoría» (8.2) se interpretó como de mayor a menor. La confirma Cristian.
+
+### Entrega de `front-crud`
+- F6-03: tras un 409 vuelve a pedir el listado y, al editar, el registro; el mensaje de la API se ve dentro del diálogo abierto. F6-04: el aviso nombra el recurso correcto. 11 pruebas nuevas en `conflictos.test.jsx`. No probado en navegador ni contra la API real; lo repite QA.
+- **Revisión del orquestador:** cambio leído; solo tocó su módulo.
+- **Duda abierta, no bloquea:** tras un 409 al editar, el formulario conserva lo que la persona escribió junto al mensaje. El documento no lo define. La confirma Cristian.
+
+### Decisiones de Cristian sobre las dudas de dashboard y CRUD
+| Duda | Respuesta | Decidió |
+| --- | --- | --- |
+| Orden de la gráfica de fallas frecuentes | De mayor a menor, para ver primero las fallas más comunes. Queda como está | **Cristian** |
+| Qué muestra el formulario tras un 409 al editar | Vuelve a pedir el recurso y muestra lo guardado, junto con el mensaje de la API tal cual (sección 9) | **Cristian** |
+
+La segunda cambia lo entregado: F6-03 vuelve a `front-crud`. Las dos dudas quedan cerradas.
+
+### Entrega de `front-dashboard` (segunda vuelta)
+- F6-08: el valor del puntero se lee según la orientación de las barras, y ya no puede mostrar otra barra. F6-09 y F6-10: corregidos con los colores y las etiquetas publicados. 9 pruebas nuevas.
+- **Revisión del orquestador:** aceptada en código; falta verlo en navegador.
+- **F6-11 (baja, front-dashboard):** D4 usa listas propias de etiquetas e íconos que no coinciden con las publicadas. El contrato resuelve el texto: «Recuperación de contraseña solicitada». Devuelto al dueño.
+
+### Entrega de `front-dashboard` (tercera vuelta)
+- F6-11: D4 usa las etiquetas y los íconos publicados, con una prueba nueva. Aceptada en código; falta verlo en navegador.
+
+### Entrega de `front-crud` (segunda vuelta de F6-03)
+- Tras un 409 al editar, el formulario muestra lo guardado con el mensaje de la API. Un 400 u otro error conserva lo escrito. 15 pruebas en `conflictos.test.jsx`.
+
+### Comprobación del orquestador tras las correcciones
+`npm test`: 590 pasan, 0 fallan, 1 pendiente. Los dos builds pasan; el del modo api no lleva datos simulados. Sin dependencias nuevas.
+
+### Entrega de `front-qa` (primera vuelta)
+- `docs/qa/frontend/plan-casos-navegador-f6.md` con 64 casos, empezando por `preparar_demo`, y `docs/qa/frontend/reporte-f6.md`. Veredicto: **No aprobado, pendiente de ejecución**. Ningún caso de navegador se ha ejecutado.
+- Lecturas por HTTP real (permisos por rol, folio ajeno, 8 descargas, filtros y cookies): reporta que salieron como se esperaba. Sin defectos del backend.
+- F6-01 y F6-07: comprobados y cerrados por QA.
+- Defectos nuevos, devueltos a sus dueños antes de que Cristian ejecute el plan:
+
+| Defecto | Gravedad | Dueño |
+| --- | --- | --- |
+| F6-12: el detalle de equipo muestra «[object Object]» en Cliente; tipo y rol salen sin etiqueta | Media | front-crud |
+| F6-13: los detalles de cliente y equipo no traen equipos ni historial de órdenes (4.5) | Media | front-crud |
+| F6-14: las gráficas por día del inicio no usan dd/MM/yyyy (5.3) | Baja | front-dashboard |
+| F6-15: el selector de cliente en equipos y usuarios no tiene búsqueda (6.5 y 6.7) | Baja | front-crud |
+| F6-16: las páginas de gestión y del dashboard ponen un `<main>` dentro de otro | Baja | front-crud y front-dashboard |
+
+- **Duda abierta:** si `maria` abre `/ordenes`, quizá no salga «No tienes permiso», porque comparte el permiso `ordenes:ver`. La API protege los datos. Se observa en el caso 6-NV-55 y decide Cristian.
+- El paso 5 se aprobó con Lighthouse de D1 en 94, según su reporte; el documento pide 95. Se mide de nuevo en 6-NV-34.
+
+### Entrega de `front-dashboard` (cuarta vuelta)
+- F6-14: fechas dd/MM/yyyy en las gráficas por día y en su tabla. F6-16: sus páginas ya no anidan `<main>`. Además corrigió en D1 el orden de encabezados, el nombre de las tarjetas con enlace y el `canvas` sin nombre. 8 pruebas nuevas. No midió Lighthouse: lo mide Cristian en 6-NV-34.
+- **F6-17 (baja, front-navegacion):** `PaginasError.jsx` también anida `<main>` dentro de `LayoutApp`. Devuelto al dueño.
+
+### Entrega de `front-navegacion`
+- F6-17: cada página de error queda con un solo `<main>`, dentro y fuera de `LayoutApp`. 8 pruebas nuevas. Aceptada en código.
+- **F6-18 (baja, front-navegacion):** `LayoutPublico` no tiene `<main>`, así que el acceso y la recuperación de contraseña quedan sin él. Puede afectar Lighthouse de P1. Devuelto al dueño.
+
+### Decisiones de Cristian sobre el cierre del paso 6
+| Tema | Decisión | Decidió |
+| --- | --- | --- |
+| Alcance por tiempo | F6-12 a F6-16 se corrigen en esta vuelta, la última antes del navegador; después el código se congela. Lo que `front-qa` encuentre desde aquí leyendo código se anota con su dueño y no se corrige, salvo que sea alto o crítico o aparezca en el guion de la sección 12 | **Cristian** |
+| Duda de `maria` en las rutas del personal (6-NV-55) | No debe verlas: `/ordenes`, `/ordenes/:folio`, `/ordenes/nueva` y `/tecnico` muestran E1 (sección 12). Las rutas del personal exigen además que el rol no sea cliente. Si el folio es suyo, usa `/mis-ordenes/:folio`. Lo corrige `front-navegacion` en esta vuelta, con prueba | **Cristian** |
+| Lighthouse de D1 en 94 | Si la causa es F6-16 u otra corrección de una línea, se corrige en esta vuelta. Si no, queda como defecto bajo y se mide en la QA final del paso 7 | **Cristian** |
+| Prioridad del plan | Primero el guion de la sección 12 completo con los 4 roles, la recuperación con Mailpit y las 8 descargas. Después, el resto. Si se acaba el tiempo, el veredicto se decide con esos | **Cristian** |
+
+- La duda de 6-NV-55 queda cerrada y pasa a ser **F6-19 (media, front-navegacion)**.
+- F6-17 y F6-18 (bajos) ya se habían enviado a `front-navegacion` antes de esta decisión; entran en esta última vuelta.
+- Sobre D1: `front-dashboard` ya corrigió F6-16 y otros tres puntos de accesibilidad en esta vuelta. No se sabe si llega a 95 hasta medirlo en 6-NV-34; si no llega, se aplica la decisión.
+
+### Entrega de `front-crud` (tercera vuelta)
+- F6-12, F6-13, F6-15 y su parte de F6-16 corregidos. 16 pruebas nuevas en `detalles.test.jsx`. Revisó cuatro pantallas en Firefox con datos simulados; no probó contra la API real.
+- **Anotados y no corregidos, por la decisión de alcance de Cristian:**
+
+| Defecto | Gravedad | Dueño |
+| --- | --- | --- |
+| F6-20: el filtro «Cliente» de la lista de Equipos solo carga los primeros 100 clientes, y al técnico le sale vacío | Baja | front-crud |
+| F6-21: las clases `sm:` no tienen efecto porque los tokens solo definen `md` y `lg`; en móvil grande algunos elementos ocupan todo el ancho | Baja | front-crud |
+| F6-22: en los datos simulados, el historial muestra al técnico órdenes ajenas; la API real solo las suyas | Baja | front-arquitecto |
+
+### Entrega de `front-navegacion` (segunda vuelta)
+- F6-18: `LayoutPublico` aporta el `<main>`; P1 a P5 quedan con uno solo. F6-19: todas las rutas del personal exigen que el rol no sea cliente, y E1 sale antes de montar la pantalla. Estaban abiertas al cliente `/ordenes`, `/ordenes/:folio` y `/ordenes/:folio/ticket`. Aceptadas en código.
+- **Anotados y no corregidos, por la decisión de alcance de Cristian:**
+
+| Defecto | Gravedad | Dueño |
+| --- | --- | --- |
+| F6-23: en P3 («Revisa tu correo») el ícono `mark_email_read` no está en la lista de íconos y no se dibuja bien | Baja | front-diseno-ui (área de Joseph) |
+| F6-24: el personal puede abrir `/mis-ordenes` y `/mis-ordenes/:folio` por URL, sin E1 | Baja | front-navegacion |
+
+### Código congelado
+Comprobación del orquestador: `npm test` con 36 archivos, 687 pruebas pasan, 0 fallan y 1 pendiente. Los dos builds pasan; el del modo api no lleva datos simulados. Sin dependencias nuevas. `front-qa` hace la versión final del plan con la prioridad que decidió Cristian.
+
+### Entrega de `front-qa` (versión final del plan)
+- Plan con los 64 casos en dos bloques. Bloque A, obligatorio: `preparar_demo`, guion con los 4 roles, las 8 descargas y la recuperación con Mailpit (15 casos). Bloque B: el resto, por importancia.
+- Reporte al día: F6-01 y F6-07 cerrados; F6-02 a F6-06 y F6-08 a F6-19 corregidos en código y pendientes de navegador; F6-20 a F6-24 bajos, anotados sin corregir. Ningún defecto alto o crítico, ni del backend.
+- **Estado:** a la espera de que Cristian ejecute el plan y devuelva lo que vio. El paso 6 sigue abierto.
+
+### Decisiones de Cristian sobre la ejecución de los casos de navegador
+| Tema | Decisión | Decidió |
+| --- | --- | --- |
+| F6-24 | Queda fuera de esta vuelta | **Cristian** |
+| Quién ejecuta los casos | `front-qa`, de forma automática, en lugar de Cristian a mano. Autoriza Playwright para Python desde `~/qa-venv`, fuera del repositorio. No es dependencia del proyecto: no va en `package.json` ni se sube ningún script | **Cristian** |
+| Alcance | Bloque A completo y las re-pruebas de F6-02, F6-03, F6-08, F6-12, F6-13 y F6-19. El resto del bloque B, incluido Lighthouse, pasa a la QA final del paso 7 | **Cristian** |
+| Evidencia | Resultado observado por caso y captura en `/tmp/qa-f6/`. Las descargas se comprueban abriendo el archivo | **Cristian** |
+| Si algo falla | Falla del guion, o defecto alto o crítico: `front-qa` se detiene y se avisa a Cristian. Lo demás se anota con su dueño sin corregir; el código sigue congelado | **Cristian** |
+
+- Cristian corrió `preparar_demo` e hizo el commit del código congelado (`adc23f7`, rama `paso-6-integracion`).
+
+### Ejecución de `front-qa` (detenida en el paso 8 del guion)
+- 24 casos en el alcance: 15 del bloque A y 9 de re-prueba. **10 correctos (6-NV-1 a 6-NV-10), 1 fallido (6-NV-11) y 13 sin ejecutar** (6-NV-12, 13, 59, 60 y las 9 re-pruebas). Veredicto: **No aprobado**.
+- **Revisión del orquestador:** vistas cuatro capturas (ticket impreso, cotización a 360 px, devolución de la 1001 y la gráfica que falla); coinciden con lo reportado. F6-25 confirmado en la captura y en el código. F6-14 queda cerrado.
+
+| Defecto | Gravedad | Dueño | Estado |
+| --- | --- | --- | --- |
+| F6-25: «Órdenes por estado» empieza en 1 en lugar de 0, y los estados con 1 orden salen sin barra (`Graficas.jsx`, `beginAtZero` en el eje contrario) | Media; en el guion, paso 8 | front-dashboard | Avisado a Cristian; espera su decisión |
+| F6-26: las 5 tarjetas del inicio salen en una columna en escritorio (los tokens no definen `sm` ni `xl`, como en F6-21) | Baja | front-dashboard | Anotado |
+| F6-27: «Cerrar sesión» sale solo como ícono en escritorio | Baja | front-navegacion | Anotado |
+| F6-28: los diálogos de cotizar y terminar abren con «Este campo es obligatorio.» ya marcado | Baja | front-flujo-ordenes (área de Joseph) | Anotado |
+| F6-29: «Órdenes por estado» usa las etiquetas de la API y no las del frontend (sección 2.3) | Baja | front-dashboard | Anotado |
+| F6-30: a 360 px se corta el nombre del cliente en la barra | Baja | front-navegacion | Anotado |
+
+### Decisión de Cristian: una vuelta corta con el código descongelado
+| Agente | Qué corrige | Decidió |
+| --- | --- | --- |
+| front-dashboard | F6-25 (eje en cero en «Órdenes por estado» y en las gráficas horizontales de Reportes), F6-26 sin tocar los tokens, y F6-29 | **Cristian** |
+| front-navegacion | F6-27: «Cerrar sesión» con texto en escritorio | **Cristian** |
+| front-flujo-ordenes (área de Joseph; lo ejecuta Cristian, igual que F5-03) | F6-28: los diálogos abren sin errores marcados; el error sale al enviar o al salir del campo | **Cristian** |
+
+F6-30 queda anotado sin corregir. Cada corrección lleva su prueba. Después el código se congela otra vez y `front-qa` repite 6-NV-11 y sigue con los 13 casos pendientes, sin volver a correr `preparar_demo`. Los tres agentes se lanzan en paralelo.
+
+### Entrega de `front-navegacion` (F6-27)
+- «Cerrar sesión» sale con ícono y texto en escritorio; un solo cambio de clase en `LayoutApp.jsx` y 4 pruebas. **Revisión del orquestador:** cambio leído y captura a 1280 px vista. Aceptada.
+- **F6-31 (baja, front-dashboard), anotado sin corregir:** en el inicio de recepción, la tarjeta «Recibidas hoy» muestra una «T», porque el ícono `today` no está en la lista del proyecto (`global.css`). Queda fuera de la vuelta que autorizó Cristian.
+
+### Decisión de Cristian: F6-31 entra en la vuelta
+`front-dashboard` corrige F6-31 con un ícono que ya esté en la lista del proyecto, sin agregar ninguno. Después el código se congela y ya no entra nada más, salvo que sea alto o crítico. Decidió: **Cristian**.
+
+### Entrega de `front-dashboard` (F6-25, F6-26 y F6-29)
+- F6-25: el eje de valores empieza en cero en todas las gráficas. F6-26: el módulo solo usa los cortes `md` y `lg`; las tarjetas van en 1, 2 y 3 columnas (5 no caben a 1024 px). F6-29: usa las etiquetas del frontend. 9 pruebas nuevas.
+- También corrigió un desborde de 3 px a 360 px en D4, causado por su propio arreglo de F6-11.
+- **Incidente:** al cerrar su servidor de vista previa detuvo por error uno de otro agente en el puerto 5199, sin comprobar antes de quién era. El servidor usaba datos simulados y hoy está otra vez activo; no hay señales de cambios en la base real. Se avisó a `front-flujo-ordenes`.
+- **Revisión del orquestador:** cambios leídos y captura del inicio a 1280 px vista. Aceptada. Falta F6-31, que ya tiene en su cola.
+
+### Entrega de `front-dashboard` (F6-31)
+- «Recibidas hoy» usa `move_to_inbox`. También cambió dos íconos de respaldo que faltaban en la lista del proyecto, sin agregar ninguno. 3 pruebas nuevas. Aceptada en código.
+
+### Entrega de `front-flujo-ordenes` (F6-28)
+- Los 9 modales de la orden abren sin errores marcados. La causa: en desarrollo, React monta dos veces y el diálogo se cierra y se reabre, lo que contaba como salir del campo. No ocurría en el paquete de producción. Cambio solo en `CampoDeRegla.jsx`, con 2 pruebas. Era suyo el servidor del 5199; repitió sus comprobaciones.
+- **Revisión del orquestador:** cambio leído. Aceptada.
+
+### Código congelado por segunda vez
+Comprobación del orquestador: `npm test` con 36 archivos, 705 pruebas pasan, 0 fallan y 1 pendiente. Los dos builds pasan; el del modo api no lleva datos simulados. Sin dependencias nuevas. Los cambios están sobre `adc23f7`, sin commit. `front-qa` repite 6-NV-11 y sigue con los 13 casos pendientes.
+
+### Entrega final de `front-qa` y cierre del paso 6
+- **Veredicto: Aprobado, con el alcance que decidió Cristian.** Los 24 casos tienen resultado observado correcto contra la API real. Sin defectos altos ni críticos, y ninguno del backend.
+- **Límites:** 6-NV-1 a 6-NV-10 se vieron sobre `adc23f7` y no se repitieron después de la vuelta corta, que sí tocó los campos de los diálogos de la orden (F6-28). La impresión del ticket se comprobó con un PDF en carta, no con el diálogo de Chrome.
+- **Revisión del orquestador:** el código es el mismo que se congeló. Los 8 archivos descargados son válidos, traen datos y sus cifras coinciden entre Excel y PDF en lo revisado; los ingresos ($5,650.00) coinciden con el inicio. Vistas las capturas de 6-NV-11, 30 a 360 px, 55 y 60: coinciden con el reporte.
+- **Defectos nuevos, bajos y sin corregir:**
+
+| Defecto | Gravedad | Dueño |
+| --- | --- | --- |
+| F6-32: en escritorio, «Volver a iniciar sesión» se sale de la tarjeta en «El enlace ya no sirve» | Baja | front-autenticacion (área de Joseph) |
+| F6-33: en esa pantalla el ícono `link_off` sale como una «L»; misma causa que F6-23 | Baja | front-diseno-ui (área de Joseph) |
+
+### Pendientes
+- **Para la QA final del paso 7:** 40 casos del bloque B, entre ellos Lighthouse (D1 se midió en 94 en el paso 5), bloqueo, sesión y CSRF, evidencias, garantía, formularios y diseño adaptable. También las re-pruebas de F6-04, F6-05, F6-09 a F6-11 y F6-15 a F6-18. No están aprobados.
+- **Abiertos, todos bajos:** F6-20 a F6-24, F6-30, F6-32 y F6-33. Cristian decide cuáles se corrigen. F6-22, F6-23, F6-32 y F6-33 son de agentes del área de Joseph.
+- **Datos:** varios casos pendientes usan las órdenes 1045 y 1046, que `preparar_demo` borra; si se corre, primero se repiten 6-NV-1 y 6-NV-3 a 6-NV-10. `ricardo.campos` tiene otra contraseña, que no se guardó.
+- **Evidencia:** está en `/tmp/qa-f6/`, que es temporal.
+- **Documento técnico, sección 2.2:** corregir lo que dice del proxy y `changeOrigin`.
+
+**Estado de la sesión:** paso 6 cerrado por el orquestador y detenido. Falta que Cristian revise, haga el commit a mano en `paso-6-integracion` y lo fusione en `main`. El paso 7 no se abre hasta entonces.

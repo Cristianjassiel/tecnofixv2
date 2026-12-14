@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 
 import { CODIGOS_ERROR } from "../../../../domain/entidades/errores.js";
 import { validarFormulario } from "../../../../domain/rules/validar.js";
+import CampoDeRegla from "../compartido/CampoDeRegla.jsx";
 import { DESTINOS_DE_ERROR, clasificarError, mensajeDeError } from "../compartido/errores.js";
 import { MODAL_POR_ACCION } from "../modales/ModalesDeOrden.jsx";
 import { ENVIOS, camposQueCambiaron, montoComoTexto, totalDeReferencia } from "../modales/envios.js";
@@ -104,6 +105,37 @@ describe("cada modal dibuja los campos de su tabla de la sección 6", () => {
     const { valido, datos } = validarFormulario(ENVIOS.editar.formulario, { tecnico: "4" }, { hoy: "2026-12-09", parcial: true });
     expect(valido).toBe(true);
     expect(datos).toEqual({ tecnico: 4 });
+  });
+});
+
+describe("validar al salir del campo (F6-28)", () => {
+  /** Campos de M1–M9 que validan al salir, con lo que pasa al perder el foco. */
+  function camposQueValidanAlSalir(dialogo) {
+    const validados = [];
+    const esperados = [];
+    for (const [accion, envio] of Object.entries(ENVIOS)) {
+      for (const definicion of envio.formulario.campos) {
+        const forma = { valores: {}, errores: {}, salir: (campo) => validados.push(`${accion}.${campo}`) };
+        const { onBlur } = CampoDeRegla({ forma, definicion }).props;
+        if (!onBlur) continue;
+        esperados.push(`${accion}.${definicion.campo}`);
+        onBlur({ currentTarget: { closest: (selector) => (selector === "dialog" ? dialogo : null) } });
+      }
+    }
+    return { validados, esperados };
+  }
+
+  it("si el foco se pierde porque el modal se cerró, no marca errores", () => {
+    const { validados, esperados } = camposQueValidanAlSalir({ open: false });
+    expect(esperados).toEqual(expect.arrayContaining(["cotizar.diagnosticoTecnico", "terminar.notasReparacion"]));
+    expect(validados).toEqual([]);
+  });
+
+  it("si la persona sale del campo, se valida, en un modal abierto o fuera de un modal", () => {
+    for (const dialogo of [{ open: true }, null]) {
+      const { validados, esperados } = camposQueValidanAlSalir(dialogo);
+      expect(validados).toEqual(esperados);
+    }
   });
 });
 

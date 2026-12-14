@@ -11,13 +11,14 @@ import { PaginaError, PantallaSinPermiso } from "./PaginasError.jsx";
 import {
   inicioPorRol,
   propiedadesDeRuta,
+  rolPuedeAbrir,
   RUTAS_APP,
   RUTAS_PUBLICAS,
 } from "./catalogoRutas.js";
 
-function ErrorDeSesion() {
+function ErrorDeSesion({ principal = false }) {
   const sesion = useSesion();
-  return <PaginaError tipo={sesion.error?.estadoHttp === 500 ? "E3" : "E4"} alReintentar={sesion.recargar} />;
+  return <PaginaError tipo={sesion.error?.estadoHttp === 500 ? "E3" : "E4"} alReintentar={sesion.recargar} principal={principal} />;
 }
 
 export function ErrorDeRenderizado({ children }) {
@@ -49,7 +50,7 @@ export class LimiteDeError extends Component {
   }
 
   render() {
-    if (this.state.error) return <PaginaError tipo="E3" />;
+    if (this.state.error) return <PaginaError tipo="E3" principal />;
     return this.props.children;
   }
 }
@@ -71,7 +72,7 @@ function RutaConPermiso({ entrada }) {
     <Pantalla key={entrada.id} {...propiedades} sesion={sesion} casosDeUso={casosDeUso} navegar={navegar} />
   </Suspense>;
 
-  if (entrada.roles && !entrada.roles.includes(rol)) return <PantallaSinPermiso />;
+  if (!rolPuedeAbrir(entrada, rol)) return <PantallaSinPermiso />;
   if (entrada.permiso) return <GuardPermiso permiso={entrada.permiso} sinPermiso={<PantallaSinPermiso />} pantallaError={<ErrorDeSesion />}>{contenido}</GuardPermiso>;
   return contenido;
 }
@@ -85,7 +86,7 @@ export function RutasAplicacion() {
         <Route path="/recuperar/*" element={<PaginaError tipo="E2" />} />
       </Route>
 
-      <Route element={<GuardSesion pantallaError={<ErrorDeSesion />}><LayoutApp /></GuardSesion>}>
+      <Route element={<GuardSesion pantallaError={<ErrorDeSesion principal />}><LayoutApp /></GuardSesion>}>
         <Route path={RUTA_INICIO} element={<InicioPorRol />} />
         {RUTAS_APP.map((entrada) => <Route key={entrada.id} path={entrada.ruta} element={<RutaConPermiso entrada={entrada} />} />)}
         <Route path="*" element={<PaginaError tipo="E2" />} />

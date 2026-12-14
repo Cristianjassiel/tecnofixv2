@@ -24,7 +24,8 @@ function AccionCerrarSesion({ plegado = false }) {
     <button type="button" onClick={cerrarSesion} disabled={cerrando} title={plegado ? "Cerrar sesión" : undefined}
       className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md px-3 text-sm font-semibold text-texto-secundario hover:bg-neutral-suave focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco disabled:opacity-60">
       <Icono nombre="logout" />
-      <span className={plegado ? "sr-only" : ""}>{cerrando ? "Cerrando sesión…" : "Cerrar sesión"}</span>
+      {/* «plegado» solo aplica entre md y lg: en escritorio el menú siempre va desplegado. */}
+      <span className={plegado ? "sr-only lg:not-sr-only" : ""}>{cerrando ? "Cerrando sesión…" : "Cerrar sesión"}</span>
     </button>
     {error && <p role="alert" className="px-3 text-sm text-peligro-fuerte">No se pudo cerrar la sesión. Inténtalo de nuevo.</p>}
   </div>;

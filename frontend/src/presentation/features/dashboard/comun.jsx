@@ -21,12 +21,31 @@ export function rolDeSesion(sesion) {
 export function AccesoDashboard({ sesion, permiso, roles, children }) {
   const rol = rolDeSesion(sesion);
   if (!rol || (roles && !roles.includes(rol)) || !puede(sesion?.permisos, permiso)) {
-    return <main className="mx-auto w-full max-w-6xl p-4" aria-labelledby="acceso-denegado-titulo">
+    return <section className="mx-auto w-full max-w-6xl p-4" aria-labelledby="acceso-denegado-titulo">
       <h1 id="acceso-denegado-titulo" className="text-2xl font-bold text-texto">Acceso no disponible</h1>
       <p role="alert" className="mt-3 rounded-md border border-advertencia bg-advertencia-suave p-4 text-advertencia-fuerte">Tu sesión no tiene permiso para consultar esta pantalla.</p>
-    </main>;
+    </section>;
   }
   return children;
+}
+
+const ETIQUETAS_CAMPO = {
+  folio: "Folio", usuario: "ID de usuario", estado: "Estado nuevo", accion: "Acción",
+  desde: "Desde", hasta: "Hasta", q: "Búsqueda", periodo: "Periodo", formato: "Formato",
+};
+
+/** 400: la API explica qué corregir; ese texto se muestra tal cual. */
+export function esErrorDeValidacion(error) {
+  return error?.estadoHttp === 400 || error?.codigo === "VALIDACION";
+}
+
+/** Mensaje del error y, si los hay, los errores por campo que mandó la API. */
+export function DetalleError({ mensaje, errores }) {
+  const porCampo = Object.entries(errores ?? {});
+  return <>
+    <p>{mensaje}</p>
+    {porCampo.length > 0 && <ul className="mt-1 list-disc pl-5">{porCampo.map(([campo, texto]) => <li key={campo}>{campo === "general" ? texto : `${ETIQUETAS_CAMPO[campo] ?? campo}: ${texto}`}</li>)}</ul>}
+  </>;
 }
 
 export function EstadoOperacion({ estado, error, reintentar, vacio }) {
@@ -36,8 +55,8 @@ export function EstadoOperacion({ estado, error, reintentar, vacio }) {
       ? "Tu sesión terminó. Inicia sesión de nuevo."
       : error?.estadoHttp === 403 || error?.codigo === "SIN_PERMISO"
         ? "No tienes permiso para consultar esta información."
-        : "No se pudo cargar la información. Inténtalo de nuevo.";
-    return <div className="space-y-2 rounded-md border border-peligro bg-peligro-suave p-4 text-peligro-fuerte" role="alert"><p>{mensaje}</p>{reintentar && <button type="button" onClick={reintentar} className="rounded-md border border-peligro px-3 py-2 font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco">Reintentar</button>}</div>;
+        : (esErrorDeValidacion(error) && error.mensaje) || "No se pudo cargar la información. Inténtalo de nuevo.";
+    return <div className="space-y-2 rounded-md border border-peligro bg-peligro-suave p-4 text-peligro-fuerte" role="alert"><div><DetalleError mensaje={mensaje} errores={esErrorDeValidacion(error) ? error.errores : undefined} /></div>{reintentar && <button type="button" onClick={reintentar} className="rounded-md border border-peligro px-3 py-2 font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco">Reintentar</button>}</div>;
   }
   if (estado === "vacio") return <p className="rounded-md border border-dashed border-borde-fuerte bg-superficie p-6 text-center text-texto-secundario">{vacio ?? "No hay información para mostrar."}</p>;
   return null;
@@ -101,7 +120,7 @@ export function useCarga(operacion, dependencias = []) {
 }
 
 export function RangoFechas({ desde, hasta, alCambiar, errores = {}, deshabilitado = false }) {
-  return <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+  return <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
     {["desde", "hasta"].map((campo) => <label key={campo} className="grid gap-1 text-sm font-medium text-texto">{campo === "desde" ? "Desde" : "Hasta"}<input className="min-h-11 rounded-md border border-borde-fuerte bg-superficie px-3 text-base font-normal focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco" type="date" value={campo === "desde" ? desde : hasta} max={hoyEnMexico()} disabled={deshabilitado} aria-invalid={Boolean(errores[campo])} aria-describedby={errores[campo] ? `${campo}-error` : undefined} onChange={(e) => alCambiar(campo, e.target.value)} />{errores[campo] && <span id={`${campo}-error`} className="font-normal text-peligro-fuerte">{errores[campo]}</span>}</label>)}
   </div>;
 }
