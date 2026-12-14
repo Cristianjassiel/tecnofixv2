@@ -146,4 +146,13 @@ Se verificó con los cuatro roles de demostración (contraseña `demo1234`):
 - front-qa le da a Daniel los pasos de cada caso de navegador; Daniel los ejecuta en Chrome con `npm run dev` y devuelve lo que vio. Un caso solo se marca aprobado si tiene resultado observado.
 - Paso 6: recuperación de contraseña con Mailpit, descargas reales de Excel/PDF, regresión con API real.
 
-**Estado de la sesión:** commit y push pendientes de Daniel. No iniciar paso 6.
+### Correcciones de CRUD autorizadas por Cristian (F5-04 y F5-05)
+
+Cristian autorizó a Daniel (front-navegacion) a modificar CRUD solo para corregir estos dos defectos:
+
+- **F5-04 (ALTO):** En `FormularioRecursoCrud` (crud/CrudModule.jsx) los selectores salían vacíos con valor «undefined» porque `def.opciones` de `formularios.js` entrega strings (de `valoresDe()`) y el código leía `o.valor` y `o.etiqueta`. Se corrigió importando `ETIQUETAS_ROL`, `TIPOS_EQUIPO` y `ESPECIALIDADES` de `domain/entidades/opciones.js`, armando un mapa `ETIQUETAS_POR_VALOR` y convirtiendo strings a objetos `{valor, etiqueta}`. Afecta: tipo de equipo (Equipos y Servicios), rol y especialidad (Usuarios). No se cambió el dominio ni la forma de uso del formulario.
+- **F5-05 (MEDIO):** El campo de teléfono tenía `maximo: 10`, lo que cortaba la entrada con espacios (418 123 4567) antes de normalizar con `soloDigitos`. Se cambió `maximo` a `15` en `campoTelefono` de `domain/rules/formularios.js`, permitiendo espacios y guiones; `soloDigitos` sigue validando los 10 dígitos después de normalizar. Afecta clientes y usuarios.
+
+Se agregaron 4 pruebas nuevas en `CrudModule.test.jsx`: selectores con valor y etiqueta para equipos, servicios, usuarios (rol y especialidad), y teléfono con espacios.
+
+**Estado de la sesión:** commit 578103b y push a origin Frontend realizados. No iniciar paso 6 hasta que front-qa complete los casos de navegador.

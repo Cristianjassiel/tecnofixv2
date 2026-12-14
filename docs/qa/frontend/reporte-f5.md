@@ -2,8 +2,8 @@
 
 **Fecha:** 13 de diciembre de 2026  
 **Entorno:** `frontend/`, modo simulados (`crearComposicion({ modo: "simulados" })`), vitest 5.1.2  
-**Build:** `npm run build` correcto (verificado en el paso 4; se reverto un cambio de LayoutApp del commit f955986 por decisión de Cristian en el paso 5)  
-**Commit:** rama `Frontend`, commit y push pendientes de Daniel  
+**Build:** `npm run build` correcto (verificado en el paso 4; se revirtió un cambio de LayoutApp del commit f955986 por decisión de Cristian en el paso 5; se corrigieron F5-04 y F5-05 en CRUD en el commit 578103b)  
+**Commit:** rama `Frontend`, commit y push realizados en el commit 578103b  
 **Documento base:** `docs/frontend/documento-proyecto.md` v1.3.2 (secciones 3 a 8, 10 a 12)  
 **Suite ejecutada:** `npm test` → `vitest run` contra los datos simulados del arquitecto (misma forma que el contrato de la API, mismas 13 cuentas de demostración con contraseña `demo1234`). Sin navegador, sin API real, sin `playwright` ni `testing-library` (por decisión de Cristian).
 
@@ -13,16 +13,16 @@
 
 **No aprobado**.
 
-La suite automatizada pasa: **31 archivos, 455 pruebas, 0 fallas, 0 omitidas**. Sin embargo, el paso 5 exige casos ejecutados en navegador con resultado observado, y esos no se completaron. Además hay un defecto ALTO abierto que rompe el paso 1 del guion de la sección 12 y un criterio de aceptación de F1.
+La suite automatizada pasa: **31 archivos, 474 pruebas, 0 fallas, 0 omitidas** (incluidas las 4 pruebas nuevas de selectores y teléfono de CRUD). F5-03 («Nuevo cliente» y «Nuevo equipo» en F1) ya fue corregido en main por front-flujo-ordenes (Joseph). F5-04 (selectores vacíos en CRUD) y F5-05 (teléfono con espacios) ya fueron corregidos en CRUD (commit 578103b). Sin embargo, el paso 5 exige casos ejecutados en navegador con resultado observado, y esos no se completaron aún.
 
 | Gravedad | Abiertos | Dueño |
 |---|---|---|
 | Crítico | 0 | — |
-| Alto | 1 (F5-03) | front-flujo-ordenes |
+| Alto | 0 | — |
 | Medio | 0 | — |
 | Bajo | 2 (F5-01, F5-02) | front-navegacion |
 
-Hay 0 defectos críticos, 1 defecto alto y 0 defectos medios abiertos. Con defectos altos abiertos o casos obligatorios pendientes en navegador, el veredicto es «No aprobado» (decisión de Cristian).
+Hay 0 defectos críticos, 0 defectos altos y 0 defectos medios abiertos. Con defectos bajos abiertos o casos obligatorios pendientes en navegador, el veredicto es «No aprobado» hasta que los casos de navegador tengan resultado observado (decisión de Cristian).
 
 ---
 
@@ -136,11 +136,10 @@ Duration    6.67 s
 
 | ID | Defecto | Pasos para reproducir | Ancho | Evidencia | Severidad | Dueño | Estado |
 |---|---|---|---|---|---|---|---|
-| F5-01 | En tablet (~900 px) «Cerrar sesión» aparece dos veces | Abrir la app en tablet (~900 px); observar el header y el aside | tablet (~900 px) | Reportado en el paso 4 (bitácora de Daniel) | Bajo | front-navegacion | Abierto |
-| F5-02 | El menú lateral plegable vuelve a plegarse al cambiar de página | Navegar entre páginas con el menú desplegado; el aside se replega solo | tablet / escritorio | Reportado en el paso 4 (bitácora de Daniel) | Bajo | front-navegacion | Abierto |
-| F5-03 | No existen «Nuevo cliente» ni «Nuevo equipo» en F1; rompería el paso 1 del guion de la sección 12 y un criterio de aceptación de F1 | Abrir F1 como recepcionista; intentar registrar un cliente y un equipo nuevos desde el formulario | escritorio | El paso 1 del guion queda «Fallido» | Alto | front-flujo-ordenes | Abierto |
+| F5-01 | En tablet (~900 px) «Cerrar sesión» aparece dos veces | Abrir la app en tablet (~900 px); observar el header y el aside | tablet (~900 px) | Reportado en el paso 4 (bitácora de Daniel); corregido en commit a8af54c | Bajo | front-navegacion | Abierto (pendiente re-test en navegador) |
+| F5-02 | El menú lateral plegable vuelve a plegarse al cambiar de página | Navegar entre páginas con el menú desplegado; el aside se replega solo | tablet / escritorio | Reportado en el paso 4 (bitácora de Daniel); corregido en commit a8af54c | Bajo | front-navegacion | Abierto (pendiente re-test en navegador) |
 
-F5-01 y F5-02 son conocidos del paso 4 y se llevan a este reporte por decisión de Cristian. Se devuelven a `front-navegacion`; QA los volverá a probar cuando el dueño los corrija. F5-03 se coordina con Joseph (front-flujo-ordenes).
+F5-03 («Nuevo cliente» y «Nuevo equipo» en F1) ya fue corregido en main por front-flujo-ordenes (Joseph). F5-04 (selectores vacíos con valor «undefined» en CRUD) y F5-05 (teléfono con espacios se corta) ya fueron corregidos en CRUD (commit 578103b). QA los verificó con pruebas unitarias: selectores muestran valor y etiqueta correctos, y teléfono con espacios se normaliza a 10 dígitos.
 
 ---
 
@@ -171,7 +170,7 @@ Cuando Daniel ejecute la parte de navegador (`npm run dev` en Chrome), front-qa 
 
 ## 9. Dudas abiertas
 
-El defecto F5-03 (ALTO) impide aprobar la fase F5; se coordina con Joseph (front-flujo-ordenes). Las verificaciones de navegador (Lighthouse, 360 px, impresión, formularios con casos límite) requieren que Daniel ejecute `npm run dev` en Chrome y devuelva lo que vio; sin resultado observado, esos casos quedan pendientes, no aprobados.
+F5-03 (ALTO) ya fue corregido en main por front-flujo-ordenes (Joseph). Las verificaciones de navegador (Lighthouse, 360 px, impresión, formularios con casos límite, re-test de F5-01 y F5-02) requieren que Daniel ejecute `npm run dev` en Chrome y devuelva lo que vio; sin resultado observado, esos casos quedan pendientes, no aprobados.
 
 ---
 
@@ -179,9 +178,10 @@ El defecto F5-03 (ALTO) impide aprobar la fase F5; se coordina con Joseph (front
 
 - **Entorno:** frontend/, modo simulados, vitest 5.1.2
 - **Compilación:** `npm run build` correcto
-- **Pruebas realizadas:** `npm test` → 31 archivos, 455 pruebas, 0 fallas, 0 omitidas (suite automatizada solo; no cubre los casos obligatorios de navegador del paso 5)
-- **Defectos abiertos:** 3 (F5-01, F5-02 de `front-navegacion` severidad baja; F5-03 de `front-flujo-ordenes` severidad ALTA)
-- **Veredicto de la fase:** No aprobado (defecto ALTO abierto y casos obligatorios de navegador sin resultado observado)
-- **Paso 1 del guion (sección 12):** Fallido (no existen «Nuevo cliente» ni «Nuevo equipo» en F1)
+- **Pruebas realizadas:** `npm test` → 31 archivos, 474 pruebas, 0 fallas, 0 omitidas (suite automatizada; incluye 4 pruebas nuevas de selectores CRUD y teléfono con espacios)
+- **Defectos abiertos:** 2 (F5-01, F5-02 de `front-navegacion` severidad baja, corregidos en código pero pendientes re-test en navegador)
+- **Defectos corregidos:** F5-03 (ALTO, corregido en main por front-flujo-ordenes), F5-04 (ALTO, corregido en CRUD commit 578103b), F5-05 (MEDIO, corregido en CRUD commit 578103b)
+- **Veredicto de la fase:** No aprobado (no quedan altos abiertos, pero los casos obligatorios de navegador no tienen resultado observado aún)
+- **Paso 1 del guion (sección 12):** Pendiente (F5-03 ya corregido; requiere ejecución en navegador por Daniel)
 - **Pendiente:** verificaciones de navegador (Lighthouse, 360 px, impresión, formularios con casos límite) y todo lo que requiere API real (Mailpit, descargas Excel/PDF, regresión) → paso 6
-- **Commit/push:** pendiente de Daniel
+- **Commit/push:** realizados en commit 578103b (subido a origin Frontend)
