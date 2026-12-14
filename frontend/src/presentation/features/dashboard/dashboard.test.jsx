@@ -133,7 +133,7 @@ describe("Dashboard D1 conforme a 8.1", () => {
 
 describe("periodos, exportaciones, gráficas y filtros", () => {
   it("envía solo los filtros poblados de D3 y D4 con nombres de sección 7.6", () => {
-    expect(prepararFiltrosBitacoraOrdenes({ folio: "1001", usuario: "", estadoNuevo: "diagnostico", desde: "2026-12-01", hasta: "" })).toEqual({ folio: "1001", estadoNuevo: "diagnostico", desde: "2026-12-01" });
+    expect(prepararFiltrosBitacoraOrdenes({ folio: "1001", usuario: "", estado: "diagnostico", desde: "2026-12-01", hasta: "" })).toEqual({ folio: "1001", estado: "diagnostico", desde: "2026-12-01" });
     expect(prepararFiltrosBitacoraSeguridad({ accion: "login_fallido", usuario: "", desde: "", hasta: "2026-12-12", q: "ana.ramirez" })).toEqual({ accion: "login_fallido", hasta: "2026-12-12", q: "ana.ramirez" });
   });
 

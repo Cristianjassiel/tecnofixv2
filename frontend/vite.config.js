@@ -2,9 +2,12 @@
 // Dueño: front-arquitecto.
 //
 // Un solo origen (documento técnico, secciones 2.1 y 2.2): en desarrollo, Vite
-// reenvía /api y /media a Django en el puerto 8000. No se usa changeOrigin, para
-// que Django reciba «Host: localhost:5173», igual que el «Origin» del navegador,
-// y la validación CSRF pase. Sin CORS.
+// reenvía /api y /media a Django en el puerto 8000. Sin CORS.
+//
+// Cuando el destino del proxy se escribe como texto, Vite activa changeOrigin:
+// Django recibe «Host: localhost:8000», mientras que el «Origin» del navegador
+// llega sin cambios («http://localhost:5173»). Como no coinciden, la validación
+// CSRF pasa porque ese origen está en CSRF_TRUSTED_ORIGINS del backend.
 //
 // El puerto 5173 es fijo (strictPort): es el origen que el backend tiene en
 // CSRF_TRUSTED_ORIGINS y FRONTEND_URL. Si está ocupado, Vite falla en lugar de

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useCasosDeUso } from "../../../composicion/ProveedorDeCasosDeUso.jsx";
 import { puede } from "../../../domain/auth/permisos.js";
-import { ROLES, TIPOS_EQUIPO, ESPECIALIDADES } from "../../../domain/entidades/opciones.js";
+import { ROLES, TIPOS_EQUIPO } from "../../../domain/entidades/opciones.js";
 import {
   FORMULARIO_CLIENTE,
   FORMULARIO_EQUIPO,
@@ -18,32 +18,61 @@ import {
   ConfirmarAccion,
   EstadoVacio,
   Formulario,
-  Insignia,
+  InsigniaActivo,
+  InsigniaRol,
   Interruptor,
   Modal,
   Paginacion,
   Selector,
+  SelectorConBusqueda,
   Tabla,
 } from "../../components/ui/index.js";
-import { formatearDinero, formatearFechaCorta } from "../../../utils/formatos.js";
+import {
+  ETIQUETAS_ESPECIALIDAD,
+  ETIQUETAS_ROL,
+  ETIQUETAS_TIPO_EQUIPO,
+  SIN_DATO,
+  etiquetaActivo,
+  etiquetaEspecialidad,
+  etiquetaRol,
+  etiquetaSiNo,
+  etiquetaTipoEquipo,
+  formatearDinero,
+  formatearFechaCorta,
+  formatearTelefono,
+} from "../../../utils/formatos.js";
+import { mensajeError } from "./errores.js";
+import { EnlaceCliente, RelacionadosDeCliente, RelacionadosDeEquipo } from "./SeccionesDetalle.jsx";
 
 const POR_PAGINA = 20;
-const ETIQUETAS_ROL = Object.fromEntries(ROLES.map(({ valor, etiqueta }) => [valor, etiqueta]));
-const ETIQUETAS_TIPO = Object.fromEntries(TIPOS_EQUIPO.map(({ valor, etiqueta }) => [valor, etiqueta]));
-const ETIQUETAS_ESPECIALIDAD = Object.fromEntries(ESPECIALIDADES.map(({ valor, etiqueta }) => [valor, etiqueta]));
-const ETIQUETAS_POR_VALOR = { ...ETIQUETAS_ROL, ...ETIQUETAS_TIPO, ...ETIQUETAS_ESPECIALIDAD };
+const CLIENTES_POR_BUSQUEDA = 10;
+const ETIQUETAS_POR_VALOR = { ...ETIQUETAS_ROL, ...ETIQUETAS_TIPO_EQUIPO, ...ETIQUETAS_ESPECIALIDAD };
 
+const totalDeServicio = (f) => formatearDinero(Number(f.precioRefaccion) + Number(f.precioManoObra));
+
+// columnas: tabla de la sección 7; celda(fila, sesion).
+// detalle: lo que muestra «Ver»; celda(registro, { sesion, cliente }). Sin celda
+// se muestra el texto tal cual, así que todo objeto, clave, fecha, importe o
+// booleano necesita la suya.
 const RECURSOS = {
   clientes: {
     titulo: "Clientes", singular: "cliente", permiso: "clientes", formulario: FORMULARIO_CLIENTE,
     caso: "clientes", listar: "listarClientes", obtener: "obtenerCliente", crear: "crearCliente", editar: "editarCliente", eliminar: "eliminarCliente",
     columnas: [
       { clave: "nombreCompleto", titulo: "Nombre", movil: true, ordenable: true },
-      { clave: "telefono", titulo: "Teléfono", movil: true },
-      { clave: "correo", titulo: "Correo" },
+      { clave: "telefono", titulo: "Teléfono", movil: true, celda: (f) => formatearTelefono(f.telefono) },
+      { clave: "correo", titulo: "Correo", celda: (f) => f.correo || SIN_DATO },
       { clave: "numeroEquipos", titulo: "Equipos" },
       { clave: "fechaRegistro", titulo: "Registrado", ordenable: true, celda: (f) => formatearFechaCorta(f.fechaRegistro) },
-      { clave: "tieneCuenta", titulo: "Acceso al portal", celda: (f) => f.tieneCuenta ? "Sí" : "No" },
+      { clave: "tieneCuenta", titulo: "Acceso al portal", celda: (f) => etiquetaSiNo(f.tieneCuenta) },
+    ],
+    detalle: [
+      { clave: "nombreCompleto", titulo: "Nombre completo" },
+      { clave: "telefono", titulo: "Teléfono", celda: (f) => formatearTelefono(f.telefono) },
+      { clave: "correo", titulo: "Correo electrónico" },
+      { clave: "direccion", titulo: "Dirección" },
+      { clave: "fechaRegistro", titulo: "Registrado", celda: (f) => formatearFechaCorta(f.fechaRegistro) },
+      { clave: "tieneCuenta", titulo: "Acceso al portal", celda: (f) => etiquetaSiNo(f.tieneCuenta) },
     ],
     busqueda: "nombre, teléfono o correo",
   },
@@ -51,10 +80,18 @@ const RECURSOS = {
     titulo: "Equipos", singular: "equipo", permiso: "equipos", formulario: FORMULARIO_EQUIPO,
     caso: "equipos", listar: "listarEquipos", obtener: "obtenerEquipo", crear: "crearEquipo", editar: "editarEquipo", eliminar: "eliminarEquipo",
     columnas: [
-      { clave: "marca", titulo: "Equipo", movil: true, ordenable: true, celda: (f) => `${ETIQUETAS_TIPO[f.tipo] ?? f.tipo} ${f.marca} ${f.modelo}` },
+      { clave: "marca", titulo: "Equipo", movil: true, ordenable: true, celda: (f) => `${etiquetaTipoEquipo(f.tipo)} ${f.marca} ${f.modelo}` },
       { clave: "numeroSerie", titulo: "Número de serie", movil: true },
-      { clave: "cliente", titulo: "Cliente", movil: true, celda: (f) => f.cliente?.nombreCompleto ?? "—" },
+      { clave: "cliente", titulo: "Cliente", movil: true, celda: (f, sesion) => <EnlaceCliente cliente={f.cliente} sesion={sesion} /> },
       { clave: "numeroOrdenes", titulo: "Órdenes" },
+    ],
+    detalle: [
+      { clave: "cliente", titulo: "Cliente", celda: (f, { sesion }) => <EnlaceCliente cliente={f.cliente} sesion={sesion} /> },
+      { clave: "tipo", titulo: "Tipo de equipo", celda: (f) => etiquetaTipoEquipo(f.tipo) },
+      { clave: "marca", titulo: "Marca" },
+      { clave: "modelo", titulo: "Modelo" },
+      { clave: "numeroSerie", titulo: "Número de serie o IMEI" },
+      { clave: "color", titulo: "Color" },
     ],
     busqueda: "marca, modelo o número de serie",
   },
@@ -63,11 +100,19 @@ const RECURSOS = {
     caso: "catalogo", listar: "listarServicios", obtener: "obtenerServicio", crear: "crearServicio", editar: "editarServicio", activar: "activarServicio", desactivar: "desactivarServicio",
     columnas: [
       { clave: "nombre", titulo: "Servicio", movil: true, ordenable: true },
-      { clave: "tipoEquipo", titulo: "Tipo de equipo", movil: true, ordenable: true, celda: (f) => ETIQUETAS_TIPO[f.tipoEquipo] ?? f.tipoEquipo },
+      { clave: "tipoEquipo", titulo: "Tipo de equipo", movil: true, ordenable: true, celda: (f) => etiquetaTipoEquipo(f.tipoEquipo) },
       { clave: "precioRefaccion", titulo: "Refacción", alinear: "fin", ordenable: true, celda: (f) => formatearDinero(f.precioRefaccion) },
       { clave: "precioManoObra", titulo: "Mano de obra", alinear: "fin", ordenable: true, celda: (f) => formatearDinero(f.precioManoObra) },
-      { clave: "total", titulo: "Total", movil: true, alinear: "fin", celda: (f) => formatearDinero(Number(f.precioRefaccion) + Number(f.precioManoObra)) },
-      { clave: "activo", titulo: "Estado", movil: true, celda: (f) => <Insignia variante={f.activo ? "exito" : "neutral"}>{f.activo ? "Activo" : "Inactivo"}</Insignia> },
+      { clave: "total", titulo: "Total", movil: true, alinear: "fin", celda: totalDeServicio },
+      { clave: "activo", titulo: "Estado", movil: true, celda: (f) => <InsigniaActivo activo={f.activo} /> },
+    ],
+    detalle: [
+      { clave: "nombre", titulo: "Nombre del servicio" },
+      { clave: "tipoEquipo", titulo: "Tipo de equipo", celda: (f) => etiquetaTipoEquipo(f.tipoEquipo) },
+      { clave: "precioRefaccion", titulo: "Precio de refacción", celda: (f) => formatearDinero(f.precioRefaccion) },
+      { clave: "precioManoObra", titulo: "Precio de mano de obra", celda: (f) => formatearDinero(f.precioManoObra) },
+      { clave: "total", titulo: "Total", celda: totalDeServicio },
+      { clave: "activo", titulo: "Estado", celda: (f) => etiquetaActivo(f.activo) },
     ],
     busqueda: "nombre del servicio",
   },
@@ -78,15 +123,34 @@ const RECURSOS = {
       { clave: "nombre", titulo: "Nombre", movil: true, ordenable: true, celda: (f) => `${f.nombre} ${f.apellidos}` },
       { clave: "usuario", titulo: "Usuario", ordenable: true },
       { clave: "correo", titulo: "Correo" },
-      { clave: "rol", titulo: "Rol", movil: true, ordenable: true, celda: (f) => <Insignia>{ETIQUETAS_ROL[f.rol] ?? f.rol}</Insignia> },
-      { clave: "activo", titulo: "Estado", movil: true, celda: (f) => <Insignia variante={f.activo ? "exito" : "neutral"}>{f.activo ? "Activo" : "Inactivo"}</Insignia> },
+      { clave: "rol", titulo: "Rol", movil: true, ordenable: true, celda: (f) => <InsigniaRol rol={f.rol} /> },
+      { clave: "activo", titulo: "Estado", movil: true, celda: (f) => <InsigniaActivo activo={f.activo} /> },
+    ],
+    detalle: [
+      { clave: "nombre", titulo: "Nombre(s)" },
+      { clave: "apellidos", titulo: "Apellidos" },
+      { clave: "usuario", titulo: "Nombre de usuario" },
+      { clave: "correo", titulo: "Correo electrónico" },
+      { clave: "telefono", titulo: "Teléfono", celda: (f) => formatearTelefono(f.telefono) },
+      { clave: "rol", titulo: "Rol", celda: (f) => etiquetaRol(f.rol) },
+      { clave: "especialidad", titulo: "Especialidad", visibleSi: (f) => f.rol === "tecnico", celda: (f) => etiquetaEspecialidad(f.especialidad) },
+      // La API manda solo el id del cliente ligado; el nombre se pide aparte.
+      { clave: "cliente", titulo: "Cliente ligado", visibleSi: (f) => f.rol === "cliente", celda: (f, { cliente }) => cliente?.etiqueta ?? SIN_DATO },
+      { clave: "activo", titulo: "Estado", celda: (f) => etiquetaActivo(f.activo) },
     ],
     busqueda: "nombre, usuario o correo",
   },
 };
 
-/** Formulario presentacional reusable por Flujo de Órdenes para recepción. */
-export function FormularioRecursoCrud({ recurso, valores = {}, alCambiar, errores = {}, clientes = [], modo = "crear" }) {
+/**
+ * Formulario presentacional reusable por Flujo de Órdenes para recepción.
+ *
+ * El cliente se elige de dos formas: con «buscarClientes» es un selector con
+ * búsqueda en el servidor (C5 y C10), que muestra «clienteElegido» y avisa con
+ * «alElegirCliente(opción | null)»; sin ella es una lista con «clientes», como en
+ * F1, donde el cliente ya va fijo.
+ */
+export function FormularioRecursoCrud({ recurso, valores = {}, alCambiar, errores = {}, clientes = [], modo = "crear", buscarClientes, clienteElegido = null, alElegirCliente }) {
   const config = RECURSOS[recurso];
   if (!config) return null;
   return <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">{config.formulario.campos.filter((def) => esAplicable(def, valores, { modo })).map((def) => {
@@ -95,6 +159,7 @@ export function FormularioRecursoCrud({ recurso, valores = {}, alCambiar, errore
     const onChange = (evento) => alCambiar?.(campo, def.control === "casilla" ? evento.target.checked : evento.target.value);
     const props = { etiqueta: def.etiqueta, obligatorio: Boolean(def.obligatorio || def.obligatorioSi?.(valores)), ayuda: def.ayuda, error: errores[campo] };
     if (def.control === "area") return <div key={campo} className="flex flex-col gap-1"><label className="text-sm font-medium" htmlFor={`crud-${recurso}-${campo}`}>{def.etiqueta}</label><textarea id={`crud-${recurso}-${campo}`} value={value} onChange={onChange} maxLength={def.maximo} aria-invalid={errores[campo] ? "true" : undefined} className="min-h-24 rounded-md border border-borde bg-superficie px-3 py-2" />{errores[campo] && <p className="text-sm text-peligro">{errores[campo]}</p>}</div>;
+    if (def.conBusqueda && buscarClientes) return <SelectorConBusqueda key={campo} {...props} valor={clienteElegido} alCambiar={alElegirCliente} buscar={buscarClientes} placeholder={def.placeholder} />;
     if (def.control === "selector" || def.control === "opciones") {
       const opcionesRaw = campo === "cliente"
         ? clientes.map((c) => ({ valor: String(c.id), etiqueta: `${c.nombreCompleto} · ${c.telefono ?? ""}` }))
@@ -117,13 +182,24 @@ export function FormularioRecursoCrud({ recurso, valores = {}, alCambiar, errore
 export function FormularioClienteCrud(props) { return <FormularioRecursoCrud {...props} recurso="clientes" />; }
 export function FormularioEquipoCrud(props) { return <FormularioRecursoCrud {...props} recurso="equipos" />; }
 
-function mensajeError(error) {
-  const codigo = error?.codigo ?? error?.status ?? error?.estadoHttp;
-  if (codigo === 401 || codigo === "SESION_EXPIRADA") return "Tu sesión terminó. Vuelve a iniciar sesión.";
-  if (codigo === 403 || codigo === "SIN_PERMISO") return "No tienes permiso para realizar esta operación.";
-  if (codigo === 409 || codigo === "CONFLICTO") return error?.message ?? error?.mensaje ?? "No se puede completar porque el registro tiene información relacionada.";
-  if (codigo === 400 || codigo === "VALIDACION") return error?.message ?? error?.mensaje ?? "Revisa los campos señalados.";
-  return error?.message ?? error?.mensaje ?? "No se pudo completar la operación. Inténtalo de nuevo.";
+/** Un 409 exige volver a pedir el recurso (documento del proyecto, sección 9). */
+function esConflicto(error) {
+  return error?.codigo === "CONFLICTO" || error?.estadoHttp === 409;
+}
+
+/** «equipo» → «Equipo», para abrir una frase con el nombre del recurso. */
+function singularConMayuscula(config) {
+  return `${config.singular[0].toUpperCase()}${config.singular.slice(1)}`;
+}
+
+/** Valores del formulario de edición a partir del registro que manda la API. */
+function valoresDeRegistro(config, registro) {
+  return { ...valoresIniciales(config.formulario, { modo: "editar" }), ...registro, cliente: registro.cliente?.id ?? registro.cliente ?? "" };
+}
+
+/** Cliente de la API → opción del selector con búsqueda. */
+function opcionDeCliente(cliente) {
+  return { valor: cliente.id, etiqueta: cliente.nombreCompleto, detalle: cliente.telefono ? formatearTelefono(cliente.telefono) : undefined };
 }
 
 /** Convierte el estado de lista a los filtros que consumen los casos de uso. */
@@ -194,11 +270,16 @@ export function PaginaCrud({ recurso, sesion, navegar, vista = "lista", accion, 
   const [confirmar, setConfirmar] = useState(null);
   const [valores, setValores] = useState({});
   const [errores, setErrores] = useState({});
+  // «error» es de la página (listado o apertura de un registro) y cargar() lo
+  // limpia. «errorOperacion» es del diálogo abierto: se ve dentro de él y
+  // volver a pedir el listado no lo borra.
   const [error, setError] = useState("");
+  const [errorOperacion, setErrorOperacion] = useState("");
   const [mensaje, setMensaje] = useState("");
   const [cargando, setCargando] = useState(false);
   const [guardando, setGuardando] = useState(false);
-  const [clientes, setClientes] = useState([]);
+  const [clientes, setClientes] = useState([]); // Opciones del filtro de equipos.
+  const [clienteElegido, setClienteElegido] = useState(null);
   const rutaAbierta = useRef("");
 
   const permisoVer = config ? `${config.permiso}:ver` : "";
@@ -226,14 +307,22 @@ export function PaginaCrud({ recurso, sesion, navegar, vista = "lista", accion, 
 
   useEffect(() => {
     let vigente = true;
-    if (!permitido || !["equipos", "usuarios"].includes(recurso)) return undefined;
+    if (!permitido || recurso !== "equipos") return undefined;
     casos.clientes.listarClientes({ pagina: 1, porPagina: 100, orden: "nombreCompleto" })
       .then((respuesta) => { if (vigente) setClientes(respuesta?.items ?? []); })
       .catch(() => { if (vigente) setClientes([]); });
     return () => { vigente = false; };
   }, [casos, permitido, recurso]);
 
-  const columnas = useMemo(() => config?.columnas ?? [], [config]);
+  const buscarClientes = useCallback(async (texto) => {
+    const respuesta = await casos.clientes.listarClientes({ q: texto || undefined, porPagina: CLIENTES_POR_BUSQUEDA });
+    return respuesta.items.map(opcionDeCliente);
+  }, [casos]);
+
+  const columnas = useMemo(
+    () => (config?.columnas ?? []).map((columna) => (columna.celda ? { ...columna, celda: (fila) => columna.celda(fila, sesion) } : columna)),
+    [config, sesion],
+  );
 
   function cambiarFiltro(setter, valor) {
     setter(valor);
@@ -241,67 +330,129 @@ export function PaginaCrud({ recurso, sesion, navegar, vista = "lista", accion, 
   }
 
   function abrirCrear() {
-    setErrores({}); setError(""); setRegistro(null);
+    setErrores({}); setError(""); setErrorOperacion(""); setRegistro(null);
     setValores(valoresIniciales(config.formulario));
+    setClienteElegido(null);
     setModal("crear");
   }
 
-  async function abrirEditar(fila) {
-    setErrores({}); setError("");
+  /** Opción del cliente de un registro. El equipo trae su nombre; el usuario, solo el id. */
+  async function clienteDeRegistro({ cliente }) {
+    if (!cliente) return null;
+    if (typeof cliente === "object") return opcionDeCliente(cliente);
     try {
-      const completo = await api[config.obtener](fila.id);
+      return opcionDeCliente(await casos.clientes.obtenerCliente(cliente));
+    } catch {
+      // Sin el nombre se conserva el id, para no desligar al cliente al guardar.
+      return { valor: cliente, etiqueta: `Cliente número ${cliente}` };
+    }
+  }
+
+  async function pedirRegistro(idRegistro) {
+    const completo = await api[config.obtener](idRegistro);
+    return { completo, cliente: await clienteDeRegistro(completo) };
+  }
+
+  function elegirCliente(opcion) {
+    setClienteElegido(opcion);
+    setValores((prev) => ({ ...prev, cliente: opcion?.valor ?? "" }));
+  }
+
+  async function abrirEditar(fila) {
+    setErrores({}); setError(""); setErrorOperacion("");
+    try {
+      const { completo, cliente } = await pedirRegistro(fila.id);
       setRegistro(completo);
-      setValores({ ...valoresIniciales(config.formulario, { modo: "editar" }), ...completo, cliente: completo.cliente?.id ?? completo.cliente ?? "" });
+      setClienteElegido(cliente);
+      setValores(valoresDeRegistro(config, completo));
       setModal("editar");
     } catch (e) { setError(mensajeError(e)); }
   }
 
   async function abrirDetalle(fila) {
     setError("");
-    try { setRegistro(await api[config.obtener](fila.id)); setModal("detalle"); }
-    catch (e) { setError(mensajeError(e)); }
+    try {
+      const { completo, cliente } = await pedirRegistro(fila.id);
+      setRegistro(completo);
+      setClienteElegido(cliente);
+      setModal("detalle");
+    } catch (e) { setError(mensajeError(e)); }
+  }
+
+  function abrirConfirmacion(fila) {
+    setErrorOperacion("");
+    setConfirmar(fila);
+  }
+
+  /** El formulario pasa a mostrar lo guardado en el servidor, no lo que se escribió. */
+  async function volverAPedirRegistro() {
+    try {
+      const { completo: actual, cliente } = await pedirRegistro(registro.id);
+      setRegistro(actual);
+      setClienteElegido(cliente);
+      setValores(valoresDeRegistro(config, actual));
+      setErrores({});
+    } catch {
+      // El mensaje del conflicto ya está a la vista; se conserva el formulario.
+    }
+  }
+
+  /** Muestra el error en el diálogo abierto y, si es un 409, vuelve a pedir el recurso. */
+  async function atenderErrorDeOperacion(e, { editando = false } = {}) {
+    setErrorOperacion(mensajeError(e));
+    if (esConflicto(e)) await Promise.all([cargar(), editando ? volverAPedirRegistro() : null]);
   }
 
   async function guardar(evento) {
     evento?.preventDefault?.();
-    const validacion = validarFormulario(config.formulario, valores, { modo: modal === "editar" ? "editar" : "crear" });
+    const editando = modal === "editar";
+    const validacion = validarFormulario(config.formulario, valores, { modo: editando ? "editar" : "crear" });
     setErrores(validacion.errores);
-    setError("");
+    setErrorOperacion("");
     if (!validacion.valido) return;
     const datos = prepararDatosCrud(recurso, validacion.datos, modal);
-    setGuardando(true);
+    setGuardando(true); setMensaje("");
     try {
-      if (modal === "editar") await api[config.editar](registro.id, datos);
+      if (editando) await api[config.editar](registro.id, datos);
       else await api[config.crear](datos);
       setModal(null);
-      setMensaje(modal === "editar" ? "Los cambios se guardaron." : `${config.singular[0].toUpperCase()}${config.singular.slice(1)} creado correctamente.`);
+      setMensaje(editando ? "Los cambios se guardaron." : `${singularConMayuscula(config)} creado correctamente.`);
       await cargar();
     } catch (e) {
       setErrores((actuales) => ({ ...actuales, ...erroresPorCampoCrud(e) }));
-      setError(mensajeError(e));
+      await atenderErrorDeOperacion(e, { editando });
     } finally { setGuardando(false); }
   }
 
   async function cambiarEstado(fila) {
-    setGuardando(true); setError("");
+    setGuardando(true); setErrorOperacion(""); setMensaje("");
     try {
       const activar = !fila.activo;
       await api[activar ? config.activar : config.desactivar](fila.id);
       setConfirmar(null);
-      setMensaje(`${config.singular[0].toUpperCase()}${config.singular.slice(1)} ${activar ? "activado" : "desactivado"}.`);
+      setMensaje(`${singularConMayuscula(config)} ${activar ? "activado" : "desactivado"}.`);
       await cargar();
-    } catch (e) { setError(mensajeError(e)); }
+    } catch (e) { await atenderErrorDeOperacion(e); }
     finally { setGuardando(false); }
   }
 
   async function eliminar() {
-    setGuardando(true); setError("");
+    setGuardando(true); setErrorOperacion(""); setMensaje("");
     try {
       await api[config.eliminar](confirmar.id);
-      setConfirmar(null); setMensaje("Cliente eliminado correctamente."); await cargar();
-    } catch (e) { setError(mensajeError(e)); }
+      setConfirmar(null);
+      setMensaje(`${singularConMayuscula(config)} eliminado correctamente.`);
+      await cargar();
+    } catch (e) { await atenderErrorDeOperacion(e); }
     finally { setGuardando(false); }
   }
+
+  // El aviso va arriba del formulario: si está desplazado, se lleva a la vista.
+  // Con errores por campo no se mueve, porque el foco ya va al primer campo.
+  useEffect(() => {
+    if (!errorOperacion || !modal || Object.values(errores).some(Boolean)) return;
+    document.getElementById("crud-form")?.scrollIntoView({ block: "start" });
+  }, [errorOperacion]);
 
   const accionRuta = accion ?? (["crear", "editar", "detalle"].includes(vista) ? vista : null);
   useEffect(() => {
@@ -332,21 +483,14 @@ export function PaginaCrud({ recurso, sesion, navegar, vista = "lista", accion, 
     else void abrirDetalle({ id });
   }, [config, permitido, recurso, accionRuta, id, sesion?.permisos]);
 
-  function valorDe(fila, campo) {
-    const valor = fila[campo];
-    if (valor == null || valor === "") return "—";
-    if (typeof valor === "boolean") return valor ? "Sí" : "No";
-    return String(valor);
-  }
-
-  if (!config) return <main className="mx-auto max-w-6xl p-4"><Aviso variante="peligro" titulo="Módulo no disponible">La pantalla solicitada no existe.</Aviso></main>;
-  if (!permitido) return <main className="mx-auto max-w-6xl p-4"><Aviso variante="peligro" titulo="Acceso denegado">Tu sesión no incluye el permiso requerido para consultar este módulo.</Aviso></main>;
+  if (!config) return <div className="mx-auto max-w-6xl p-4"><Aviso variante="peligro" titulo="Módulo no disponible">La pantalla solicitada no existe.</Aviso></div>;
+  if (!permitido) return <div className="mx-auto max-w-6xl p-4"><Aviso variante="peligro" titulo="Acceso denegado">Tu sesión no incluye el permiso requerido para consultar este módulo.</Aviso></div>;
 
   const permisoCrear = `${config.permiso}:crear`;
   const permisoEditar = `${config.permiso}:editar`;
 
   return (
-    <main className="mx-auto flex w-full max-w-7xl flex-col gap-5 p-4 md:p-6">
+    <div className="mx-auto flex w-full max-w-7xl flex-col gap-5 p-4 md:p-6">
       <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div><h1 className="text-2xl font-bold text-texto">{config.titulo}</h1><p className="mt-1 text-sm text-texto-secundario">Administra {config.titulo.toLocaleLowerCase("es-MX")} del taller.</p></div>
         {puede(sesion?.permisos, permisoCrear) && <Boton icono="add" onClick={abrirCrear}>Crear {config.singular}</Boton>}
@@ -371,22 +515,28 @@ export function PaginaCrud({ recurso, sesion, navegar, vista = "lista", accion, 
         </>}
       </section>
 
-      <Tabla titulo={config.titulo} tituloVisible columnas={columnas} filas={filas} cargando={cargando} orden={orden} alOrdenar={(nuevo) => { setOrden(nuevo); setPagina(1); }} vacio={<EstadoVacio titulo="No hay registros" mensaje="Prueba cambiar la búsqueda o los filtros." />} acciones={(fila) => <AccionesFilaCrud recurso={recurso} sesion={sesion} fila={fila} alVer={() => abrirDetalle(fila)} alEditar={() => abrirEditar(fila)} alEliminar={() => setConfirmar(fila)} alCambiarEstado={() => setConfirmar(fila)} />} />
+      <Tabla titulo={config.titulo} tituloVisible columnas={columnas} filas={filas} cargando={cargando} orden={orden} alOrdenar={(nuevo) => { setOrden(nuevo); setPagina(1); }} vacio={<EstadoVacio titulo="No hay registros" mensaje="Prueba cambiar la búsqueda o los filtros." />} acciones={(fila) => <AccionesFilaCrud recurso={recurso} sesion={sesion} fila={fila} alVer={() => abrirDetalle(fila)} alEditar={() => abrirEditar(fila)} alEliminar={() => abrirConfirmacion(fila)} alCambiarEstado={() => abrirConfirmacion(fila)} />} />
       <Paginacion total={total} pagina={pagina} porPagina={POR_PAGINA} alCambiar={setPagina} />
 
       <Modal abierto={Boolean(modal && modal !== "detalle")} alCerrar={() => !guardando && setModal(null)} titulo={`${modal === "editar" ? "Editar" : "Crear"} ${config.singular}`} descripcion="Completa los campos y guarda los cambios." ocupado={guardando} pie={<><Boton variante="secundario" onClick={() => setModal(null)} disabled={guardando}>Cancelar</Boton><Boton type="submit" form="crud-form" cargando={guardando}>{modal === "editar" ? "Guardar cambios" : `Crear ${config.singular}`}</Boton></>}>
-        {modal && <Formulario id="crud-form" alEnviar={guardar} errores={errores} errorGeneral={error}><FormularioRecursoCrud recurso={recurso} valores={valores} alCambiar={(campo, valor) => setValores((prev) => ({ ...prev, [campo]: valor }))} errores={errores} clientes={clientes} modo={modal === "editar" ? "editar" : "crear"} /></Formulario>}
+        {modal && <Formulario id="crud-form" alEnviar={guardar} errores={errores} errorGeneral={errorOperacion}><FormularioRecursoCrud recurso={recurso} valores={valores} alCambiar={(campo, valor) => setValores((prev) => ({ ...prev, [campo]: valor }))} errores={errores} buscarClientes={buscarClientes} clienteElegido={clienteElegido} alElegirCliente={elegirCliente} modo={modal === "editar" ? "editar" : "crear"} /></Formulario>}
       </Modal>
 
       <Modal abierto={modal === "detalle"} alCerrar={() => setModal(null)} titulo={`Detalle de ${config.singular}`} tamano="lg" pie={<><Boton variante="secundario" onClick={() => setModal(null)}>Cerrar</Boton>{puede(sesion?.permisos, permisoEditar) && <Boton onClick={() => { const fila = registro; setModal(null); abrirEditar(fila); }}>Editar</Boton>}</>}>
-        {registro && <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">{config.formulario.campos.filter((d) => esAplicable(d, registro, { modo: "editar" })).map((d) => <div key={d.campo}><dt className="text-sm text-texto-secundario">{d.etiqueta}</dt><dd className="break-words font-medium">{valorDe(registro, d.campo)}</dd></div>)}{"activo" in registro && <div><dt className="text-sm text-texto-secundario">Estado</dt><dd>{registro.activo ? "Activo" : "Inactivo"}</dd></div>}</dl>}
+        {modal === "detalle" && registro && <div className="flex flex-col gap-6">
+          <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">{config.detalle.filter((d) => !d.visibleSi || d.visibleSi(registro)).map((d) => <div key={d.clave}><dt className="text-sm text-texto-secundario">{d.titulo}</dt><dd className="break-words font-medium">{d.celda ? d.celda(registro, { sesion, cliente: clienteElegido }) : registro[d.clave] || SIN_DATO}</dd></div>)}</dl>
+          {recurso === "clientes" && <RelacionadosDeCliente key={registro.id} cliente={registro} casos={casos} sesion={sesion} />}
+          {recurso === "equipos" && <RelacionadosDeEquipo key={registro.id} equipo={registro} casos={casos} sesion={sesion} />}
+        </div>}
       </Modal>
 
       <ConfirmarAccion abierto={Boolean(confirmar)} alCancelar={() => !guardando && setConfirmar(null)} alConfirmar={() => recurso === "clientes" || recurso === "equipos" ? eliminar() : cambiarEstado(confirmar)} cargando={guardando}
         titulo={recurso === "clientes" || recurso === "equipos" ? `Eliminar ${config.singular}` : `${confirmar?.activo ? "Desactivar" : "Activar"} ${config.singular}`}
         mensaje={recurso === "clientes" || recurso === "equipos" ? `¿Eliminar este ${config.singular}? Si tiene registros relacionados, el servidor rechazará la operación y conservará sus datos.` : `¿${confirmar?.activo ? "Desactivar" : "Activar"} este ${config.singular}?`}
-        textoConfirmar={recurso === "clientes" || recurso === "equipos" ? `Eliminar ${config.singular}` : confirmar?.activo ? "Desactivar" : "Activar"} />
-    </main>
+        textoConfirmar={recurso === "clientes" || recurso === "equipos" ? `Eliminar ${config.singular}` : confirmar?.activo ? "Desactivar" : "Activar"}>
+        {errorOperacion && <Aviso variante="peligro" titulo="No se pudo completar la operación">{errorOperacion}</Aviso>}
+      </ConfirmarAccion>
+    </div>
   );
 }
 

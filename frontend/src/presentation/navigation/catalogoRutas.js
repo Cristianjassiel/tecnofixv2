@@ -46,11 +46,25 @@ function entradaDesdeModulo(entrada, fuente) {
   };
 }
 
+/**
+ * Ruta del personal. Algunos permisos (ordenes:ver) también los tiene el cliente
+ * para su portal; por eso, además del permiso, se exige que el rol no sea cliente.
+ */
+function entradaDelPersonal(entrada) {
+  return { ...entradaDesdeModulo(entrada, "app"), soloPersonal: true };
+}
+
+/** ¿El rol puede abrir la ruta? El permiso lo revisa aparte GuardPermiso. */
+export function rolPuedeAbrir(entrada, rol) {
+  if (entrada.soloPersonal && rol === "cliente") return false;
+  return !entrada.roles || entrada.roles.includes(rol);
+}
+
 export const RUTAS_PUBLICAS = Object.freeze(RUTAS_AUTENTICACION.map((entrada) => entradaDesdeModulo(entrada, "publico")));
-export const RUTAS_DASHBOARD_APP = Object.freeze(RUTAS_DASHBOARD.map((entrada) => entradaDesdeModulo(entrada, "app")));
-export const RUTAS_ORDENES_APP = Object.freeze(RUTAS_ORDENES.map((entrada) => entradaDesdeModulo(entrada, "app")));
+export const RUTAS_DASHBOARD_APP = Object.freeze(RUTAS_DASHBOARD.map(entradaDelPersonal));
+export const RUTAS_ORDENES_APP = Object.freeze(RUTAS_ORDENES.map(entradaDelPersonal));
 export const RUTAS_PORTAL_APP = Object.freeze(RUTAS_MIS_ORDENES.map((entrada) => entradaDesdeModulo(entrada, "app")));
-export const RUTAS_CRUD_APP = Object.freeze(MANIFIESTO_RUTAS_CRUD.map((entrada) => entradaDesdeModulo(entrada, "app")));
+export const RUTAS_CRUD_APP = Object.freeze(MANIFIESTO_RUTAS_CRUD.map(entradaDelPersonal));
 export const RUTAS_APP = Object.freeze([
   ...RUTAS_DASHBOARD_APP,
   ...RUTAS_ORDENES_APP,

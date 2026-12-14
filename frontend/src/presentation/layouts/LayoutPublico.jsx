@@ -8,7 +8,9 @@ export default function LayoutPublico() {
       <Link to="/login" aria-label="TecnoFix, ir a iniciar sesión" className="self-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-foco">
         <Marca tamano="lg" />
       </Link>
-      <Outlet />
+      <main className="flex w-full flex-col gap-8">
+        <Outlet />
+      </main>
     </div>
   </div>;
 }

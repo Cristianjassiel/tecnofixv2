@@ -25,7 +25,7 @@ function useMovimientoReducido() {
   return reducido;
 }
 
-export function GraficaAccesible({ tipo = 'barras', titulo, resumen, etiquetas, conjuntos, formato, tabla, horizontal = false, apilada = false }) {
+export function GraficaAccesible({ tipo = 'barras', titulo, resumen, etiquetas, conjuntos, formato, tabla, horizontal = false, apilada = false, nivelTitulo = 3 }) {
   const reducido = useMovimientoReducido();
   const [punto, setPunto] = useState(null);
   const datos = useMemo(() => ({
@@ -45,10 +45,11 @@ export function GraficaAccesible({ tipo = 'barras', titulo, resumen, etiquetas, 
     maintainAspectRatio: false,
     indexAxis: horizontal ? 'y' : 'x',
     animation: reducido ? false : { duration: 200 },
-    interaction: { mode: 'index', intersect: false },
+    // En barras horizontales las categorías van en el eje Y: el puntero se busca ahí.
+    interaction: { mode: 'index', intersect: false, axis: horizontal ? 'y' : 'x' },
     plugins: {
       legend: { display: conjuntos.length > 1, position: 'bottom' },
-      tooltip: { enabled: true, callbacks: { label: contexto => `${contexto.dataset.label}: ${formato ? formato(contexto.parsed.y ?? contexto.parsed.x ?? contexto.parsed) : contexto.parsed.y ?? contexto.parsed.x ?? contexto.parsed}` } },
+      tooltip: { enabled: true, callbacks: { label: contexto => `${contexto.dataset.label}: ${textoValor(contexto.parsed[horizontal ? 'x' : 'y'], formato)}` } },
     },
     scales: tipo === 'linea' ? {
       y: { beginAtZero: true }, x: { ticks: { maxRotation: 0, autoSkip: true } },
@@ -63,15 +64,17 @@ export function GraficaAccesible({ tipo = 'barras', titulo, resumen, etiquetas, 
       }
     },
   }), [apilada, conjuntos.length, formato, horizontal, reducido, tipo]);
+  const Titulo = `h${nivelTitulo}`;
   const Grafica = tipo === 'linea' ? Line : Bar;
   const textoPunto = punto
     ? `${etiquetas[punto.indice]}: ${conjuntos[punto.serie]?.etiqueta ?? ''} ${formato ? formato(conjuntos[punto.serie]?.valores[punto.indice]) : conjuntos[punto.serie]?.valores[punto.indice]}`
     : 'Enfoca una fila de la tabla para consultar su valor; también puedes explorar la gráfica con el puntero.';
 
   return <section className="space-y-3" aria-labelledby={`grafica-${slug(titulo)}`}>
-    <h3 id={`grafica-${slug(titulo)}`} className="text-lg font-semibold text-texto">{titulo}</h3>
+    <Titulo id={`grafica-${slug(titulo)}`} className="text-lg font-semibold text-texto">{titulo}</Titulo>
     <div role="img" aria-label={`${titulo}. ${resumen}`} className="h-64 rounded-lg border border-borde bg-superficie p-3 sm:h-80">
-      <Grafica data={datos} options={opciones} />
+      {/* El nombre lo da el contenedor: react-chartjs-2 pone role="img" al canvas sin nombre. */}
+      <Grafica data={datos} options={opciones} aria-hidden="true" />
     </div>
     <p className="sr-only" aria-live="polite">{textoPunto}</p>
     <details className="rounded-lg border border-borde bg-superficie p-3">
@@ -85,6 +88,12 @@ export function GraficaAccesible({ tipo = 'barras', titulo, resumen, etiquetas, 
       </div>
     </details>
   </section>;
+}
+
+/** Valor del tooltip: 0 es un dato; null es ausencia de dato. */
+function textoValor(valor, formato) {
+  if (valor == null) return 'Sin datos';
+  return formato ? formato(valor) : String(valor);
 }
 
 function slug(texto) { return String(texto).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''); }

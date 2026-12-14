@@ -3,7 +3,7 @@ import { Link } from 'react-router';
 import { Tarjeta, TarjetaIndicador } from '../../components/ui/index.js';
 import BadgeEstado from '../../components/ui/taller/BadgeEstado.jsx';
 import { formatearDias, formatearDinero, formatearVariacion, formatearFechaHora, formatearCalificacion, fechaIsoEnMexico } from '../../../utils/formatos.js';
-import { AccesoDashboard, EstadoOperacion, relativa, rolDeSesion, useCarga, valorFecha } from './comun.jsx';
+import { AccesoDashboard, EstadoOperacion, fecha, relativa, rolDeSesion, useCarga, valorFecha } from './comun.jsx';
 import { GraficaAccesible, COLORES } from './Graficas.jsx';
 
 export const INDICADORES_POR_ROL = {
@@ -65,7 +65,7 @@ export function DashboardInicio({ casosDeUso, sesion }) {
   const rol = rolDeSesion(sesion);
   const carga = useCarga(() => casosDeUso.dashboard.obtenerResumen({ periodo }), [casosDeUso, periodo]);
   return <AccesoDashboard sesion={sesion} permiso="dashboard:ver" roles={['administrador', 'recepcionista']}>
-    <main className="mx-auto w-full max-w-7xl space-y-6 p-4 md:p-6" aria-labelledby="inicio-titulo">
+    <section className="mx-auto w-full max-w-7xl space-y-6 p-4 md:p-6" aria-labelledby="inicio-titulo">
       <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div><p className="text-sm font-semibold uppercase tracking-wide text-primario">Resumen de operación</p><h1 id="inicio-titulo" className="text-3xl font-bold text-texto">Inicio</h1></div>
         <label className="grid gap-1 text-sm font-medium text-texto">Periodo de consulta
@@ -83,13 +83,13 @@ export function DashboardInicio({ casosDeUso, sesion }) {
             const href = destinoIndicador(indicador);
             const variacion = variacionIndicador(indicador);
             const tarjeta = <TarjetaIndicador etiqueta={indicador.etiqueta} valor={valorIndicador(indicador)} icono={icono} tono={tono} variacion={variacion} tendencia={SUBIR_ES_BUENO[indicador.id] === undefined ? 'neutral' : (indicador.variacion > 0) === SUBIR_ES_BUENO[indicador.id] ? 'buena' : indicador.variacion < 0 ? 'mala' : 'neutral'} descripcionVariacion={indicador.variacion == null ? (indicador.valor == null ? 'Sin datos disponibles' : '') : 'respecto al periodo anterior'} />;
-            return href ? <Link key={indicador.id} to={href} className="block rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco" aria-label={`${indicador.etiqueta}: ${valorIndicador(indicador)}. Abrir destino relacionado.`}>{tarjeta}</Link> : <div key={indicador.id}>{tarjeta}</div>;
+            return href ? <Link key={indicador.id} to={href} className="block rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco">{tarjeta}</Link> : <div key={indicador.id}>{tarjeta}</div>;
           })}
         </section>
         {rol === 'administrador' && carga.datos.series && (carga.datos.series.ordenesPorDia || carga.datos.series.ingresosPorDia || carga.datos.series.ordenesPorEstado) && <section className="grid grid-cols-1 gap-5 xl:grid-cols-2" aria-label="Gráficas de operación">
-          {carga.datos.series.ordenesPorDia && <GraficaAccesible titulo="Órdenes recibidas por día" resumen="Cantidad de órdenes recibidas cada día del periodo." tipo="linea" etiquetas={carga.datos.series.ordenesPorDia.map(x=>x.fecha)} conjuntos={[{etiqueta:'Órdenes',valores:carga.datos.series.ordenesPorDia.map(x=>x.valor),color:COLORES.azul}]} />}
-          {carga.datos.series.ingresosPorDia && <GraficaAccesible titulo="Ingresos por día" resumen="Importe de ingresos diarios en pesos mexicanos." etiquetas={carga.datos.series.ingresosPorDia.map(x=>x.fecha)} conjuntos={[{etiqueta:'Ingresos',valores:carga.datos.series.ingresosPorDia.map(x=>x.valor),color:COLORES.verde}]} formato={formatearDinero} />}
-          {carga.datos.series.ordenesPorEstado && <GraficaAccesible titulo="Órdenes por estado" resumen="Cantidad de órdenes agrupadas por estado actual, ordenadas de mayor a menor." horizontal etiquetas={[...carga.datos.series.ordenesPorEstado].sort((a,b)=>b.valor-a.valor).map(x=>x.etiqueta)} conjuntos={[{etiqueta:'Órdenes',valores:[...carga.datos.series.ordenesPorEstado].sort((a,b)=>b.valor-a.valor).map(x=>x.valor),colores:[...carga.datos.series.ordenesPorEstado].sort((a,b)=>b.valor-a.valor).map(x=>COLORES[x.estado]??COLORES.gris)}]} />}
+          {carga.datos.series.ordenesPorDia && <GraficaAccesible nivelTitulo={2} titulo="Órdenes recibidas por día" resumen="Cantidad de órdenes recibidas cada día del periodo." tipo="linea" etiquetas={carga.datos.series.ordenesPorDia.map(x=>fecha(x.fecha))} conjuntos={[{etiqueta:'Órdenes',valores:carga.datos.series.ordenesPorDia.map(x=>x.valor),color:COLORES.azul}]} />}
+          {carga.datos.series.ingresosPorDia && <GraficaAccesible nivelTitulo={2} titulo="Ingresos por día" resumen="Importe de ingresos diarios en pesos mexicanos." etiquetas={carga.datos.series.ingresosPorDia.map(x=>fecha(x.fecha))} conjuntos={[{etiqueta:'Ingresos',valores:carga.datos.series.ingresosPorDia.map(x=>x.valor),color:COLORES.verde}]} formato={formatearDinero} />}
+          {carga.datos.series.ordenesPorEstado && <GraficaAccesible nivelTitulo={2} titulo="Órdenes por estado" resumen="Cantidad de órdenes agrupadas por estado actual, ordenadas de mayor a menor." horizontal etiquetas={[...carga.datos.series.ordenesPorEstado].sort((a,b)=>b.valor-a.valor).map(x=>x.etiqueta)} conjuntos={[{etiqueta:'Órdenes',valores:[...carga.datos.series.ordenesPorEstado].sort((a,b)=>b.valor-a.valor).map(x=>x.valor),colores:[...carga.datos.series.ordenesPorEstado].sort((a,b)=>b.valor-a.valor).map(x=>COLORES[x.estado]??COLORES.gris)}]} />}
         </section>}
         {carga.datos.actividadReciente && <Tarjeta como="section" aria-labelledby="actividad-titulo" className="space-y-3">
           <h2 id="actividad-titulo" className="text-xl font-bold text-texto">Actividad reciente</h2>
@@ -99,7 +99,7 @@ export function DashboardInicio({ casosDeUso, sesion }) {
         </Tarjeta>}
         <p className="text-right text-sm text-texto-secundario">Actualizado: {formatearFechaHora(carga.datos.actualizadoEn)}</p>
       </>}
-    </main>
+    </section>
   </AccesoDashboard>;
 }
 
