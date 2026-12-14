@@ -54,8 +54,9 @@ export function GraficaAccesible({ tipo = 'barras', titulo, resumen, etiquetas, 
     scales: tipo === 'linea' ? {
       y: { beginAtZero: true }, x: { ticks: { maxRotation: 0, autoSkip: true } },
     } : {
-      x: { stacked: apilada, beginAtZero: horizontal ? undefined : true },
-      y: { stacked: apilada, beginAtZero: horizontal ? true : undefined },
+      // El eje de valores empieza en cero; el otro es el de categorías.
+      [horizontal ? 'x' : 'y']: { stacked: apilada, beginAtZero: true },
+      [horizontal ? 'y' : 'x']: { stacked: apilada },
     },
     onHover: (_evento, elementos) => {
       if (elementos?.length) {
@@ -72,7 +73,7 @@ export function GraficaAccesible({ tipo = 'barras', titulo, resumen, etiquetas, 
 
   return <section className="space-y-3" aria-labelledby={`grafica-${slug(titulo)}`}>
     <Titulo id={`grafica-${slug(titulo)}`} className="text-lg font-semibold text-texto">{titulo}</Titulo>
-    <div role="img" aria-label={`${titulo}. ${resumen}`} className="h-64 rounded-lg border border-borde bg-superficie p-3 sm:h-80">
+    <div role="img" aria-label={`${titulo}. ${resumen}`} className="h-64 rounded-lg border border-borde bg-superficie p-3 md:h-80">
       {/* El nombre lo da el contenedor: react-chartjs-2 pone role="img" al canvas sin nombre. */}
       <Grafica data={datos} options={opciones} aria-hidden="true" />
     </div>

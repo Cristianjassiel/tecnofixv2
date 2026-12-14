@@ -1,6 +1,6 @@
 # Plan de casos de navegador — Paso 6 (regresión contra la API real)
 
-**Preparó:** front-qa. **Ejecuta:** Cristian, en Chrome. **Fecha:** 14 de diciembre de 2026.
+**Preparó:** front-qa. **Ejecuta:** front-qa, de forma automática con Playwright para Python y Chromium, por decisión de Cristian. **Fecha:** 14 de diciembre de 2026.
 **Base:** `docs/frontend/documento-proyecto.md`, secciones 3 a 8 y 12.
 
 Haz los casos **en el orden en que aparecen**: unos dejan listos los datos de los siguientes. Los números no van seguidos porque se conservaron al reordenar por prioridad. En cada uno escribe **lo que viste**, no solo «bien». Sin eso, el caso queda pendiente. Si algo falla, anótalo, guarda una captura y sigue con el siguiente caso.
@@ -17,9 +17,13 @@ Haz los casos **en el orden en que aparecen**: unos dejan listos los datos de lo
 | **B5** | Lighthouse | 3 | 15 min |
 | **B6** | Diseño adaptable y teclado | 3 | 25 min |
 
+**Alcance del paso 6 (decisión de Cristian):** el bloque A completo y los casos 6-NV-16, 20, 21, 24, 28, 29, 30, 31 y 55. Los otros 40 casos, incluido Lighthouse, quedan **pendientes para el paso 7**.
+
 **El bloque A decide el veredicto si se acaba el tiempo.** El bloque B suma unas 3 h 30 min y va de más a menos importante: córtalo donde haga falta y lo que no alcances queda pendiente.
 
-**Ya anotado, no lo reportes otra vez:** el filtro Cliente de la lista de Equipos solo trae 100 clientes y al técnico le sale vacío (F6-20); en celulares grandes algunos elementos ocupan todo el ancho (F6-21); el ícono de «Revisa tu correo» (F6-23); el personal puede abrir `/mis-ordenes` escribiendo la dirección (F6-24).
+**Ya anotado, no lo reportes otra vez:** el filtro Cliente de la lista de Equipos solo trae 100 clientes y al técnico le sale vacío (F6-20); en celulares grandes algunos elementos ocupan todo el ancho (F6-21); el ícono de «Revisa tu correo» (F6-23); el personal puede abrir `/mis-ordenes` escribiendo la dirección (F6-24); el nombre de maria cortado a 360 px (F6-30); los botones y el ícono de «El enlace ya no sirve» (F6-32 y F6-33).
+
+**Estado:** los 24 casos del alcance ya se ejecutaron y están correctos; los resultados están en `reporte-f6.md`. Para los 40 restantes **conserva la base actual**: 6-NV-14, 50 y 56 a 58 usan las órdenes 1045 o 1046, que `preparar_demo` borra. Si la vuelves a preparar, repite primero 6-NV-1 y 6-NV-3 a 10. En la base actual cambiaron la contraseña de ricardo.campos y el color del Galaxy A14, que quedó en Rojo.
 
 ---
 
@@ -197,7 +201,7 @@ Al terminar el guion sigue la recuperación de contraseña. Hay un límite de **
 1. En cada pestaña (Órdenes por técnico, Tiempo promedio, Ingresos, Fallas frecuentes) pulsa **Descargar Excel** y **Descargar PDF**.
 2. Abre los 8 archivos y compara un número de cada uno con la tabla de la pantalla.
 
-**Esperado:** 8 archivos con nombre `tecnofix-<reporte>-<desde>_<hasta>`, que abren sin error, con acentos correctos y los mismos números y fechas que la pantalla.
+**Esperado:** 8 archivos con nombre `tecnofix-<reporte>-<periodo>` (por ejemplo `tecnofix-ingresos-2026-12.xlsx`), que abren sin error, con acentos correctos y los mismos números y fechas que la pantalla.
 **Lo que vi (di cuáles abriste):**
 
 ### 6-NV-13 — Ambas bitácoras (guion, paso 8)

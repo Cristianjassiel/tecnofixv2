@@ -120,7 +120,7 @@ export function useCarga(operacion, dependencias = []) {
 }
 
 export function RangoFechas({ desde, hasta, alCambiar, errores = {}, deshabilitado = false }) {
-  return <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+  return <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
     {["desde", "hasta"].map((campo) => <label key={campo} className="grid gap-1 text-sm font-medium text-texto">{campo === "desde" ? "Desde" : "Hasta"}<input className="min-h-11 rounded-md border border-borde-fuerte bg-superficie px-3 text-base font-normal focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco" type="date" value={campo === "desde" ? desde : hasta} max={hoyEnMexico()} disabled={deshabilitado} aria-invalid={Boolean(errores[campo])} aria-describedby={errores[campo] ? `${campo}-error` : undefined} onChange={(e) => alCambiar(campo, e.target.value)} />{errores[campo] && <span id={`${campo}-error`} className="font-normal text-peligro-fuerte">{errores[campo]}</span>}</label>)}
   </div>;
 }

@@ -1,6 +1,7 @@
 // Maneja las pantallas reales con los datos simulados: se escriben los filtros en
 // sus controles, se aplican y se revisa lo que se pide, lo que llega y lo que se ve.
 import { readFileSync } from "node:fs";
+import { BarController, BasicPlatform, Chart, LineController } from "chart.js";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -15,7 +16,10 @@ import { ETIQUETAS_ACCION_AUDITORIA } from "../../../utils/formatos.js";
 import { EstadoOperacion } from "./comun.jsx";
 import { COLORES, GraficaAccesible } from "./Graficas.jsx";
 
-const ganchos = vi.hoisted(() => ({ estados: [], indice: 0, operacion: null, carga: null, opciones: null }));
+// En la aplicación los registra react-chartjs-2, que aquí está simulado.
+Chart.register(BarController, LineController);
+
+const ganchos = vi.hoisted(() => ({ estados: [], indice: 0, operacion: null, carga: null, opciones: null, datos: null }));
 
 // Solo se guardan los estados de la pantalla, que se llama como función.
 vi.mock("react", async (importOriginal) => ({
@@ -36,8 +40,8 @@ vi.mock("./comun.jsx", async (importOriginal) => ({
 
 vi.mock("react-chartjs-2", () => ({
   // Como el componente real: role="img" y el resto de las propiedades al canvas.
-  Bar: ({ options, data: _datos, ...resto }) => { ganchos.opciones = options; return <canvas role="img" {...resto} />; },
-  Line: ({ options, data: _datos, ...resto }) => { ganchos.opciones = options; return <canvas role="img" {...resto} />; },
+  Bar: ({ options, data, ...resto }) => { ganchos.opciones = options; ganchos.datos = data; return <canvas role="img" {...resto} />; },
+  Line: ({ options, data, ...resto }) => { ganchos.opciones = options; ganchos.datos = data; return <canvas role="img" {...resto} />; },
 }));
 
 function textoDe(nodo) {
@@ -346,5 +350,105 @@ describe("fechas y accesibilidad de las pantallas", () => {
     const lienzos = (await htmlDeInicio()).match(/<canvas[^>]*>/g);
     expect(lienzos).toHaveLength(3);
     for (const lienzo of lienzos) expect(lienzo).toContain('aria-hidden="true"');
+  });
+});
+
+describe("escala de valores dibujada por Chart.js", () => {
+  // Contexto de dibujo mínimo: Chart.js calcula de verdad escalas y barras.
+  function dibujar(propiedades) {
+    ganchos.estados = [];
+    ganchos.indice = 0;
+    renderToStaticMarkup(<GraficaAccesible titulo="Prueba" resumen="Prueba." etiquetas={["a", "b", "c"]} {...propiedades} />);
+    const lienzo = { width: 600, height: 320, style: {} };
+    const contexto = new Proxy({ canvas: lienzo }, {
+      get: (objeto, clave) => (clave in objeto ? objeto[clave] : clave === "measureText" ? (texto) => ({ width: String(texto).length * 6 }) : () => {}),
+    });
+    lienzo.getContext = () => contexto;
+    const tipo = propiedades.tipo === "linea" ? "line" : "bar";
+    return new Chart(lienzo, {
+      type: tipo, data: ganchos.datos, platform: BasicPlatform,
+      options: { ...ganchos.opciones, responsive: false, animation: false },
+    });
+  }
+  const series = (...valores) => valores.map((v, i) => ({ etiqueta: `Serie ${i}`, valores: v, color: "#000" }));
+
+  it.each([
+    ["horizontal", { horizontal: true }, "x"],
+    ["horizontal apilada", { horizontal: true, apilada: true }, "x"],
+    ["vertical", {}, "y"],
+    ["vertical apilada", { apilada: true }, "y"],
+    ["línea", { tipo: "linea" }, "y"],
+  ])("%s: empieza en 0 y el valor 1 se ve", (_nombre, propiedades, eje) => {
+    const conjuntos = propiedades.apilada ? series([8, 3, 1], [4, 2, 1]) : series([8, 3, 1]);
+    const grafica = dibujar({ ...propiedades, conjuntos });
+    expect(grafica.scales[eje].min).toBe(0);
+    const punto = grafica.getDatasetMeta(0).data[2];
+    const largo = Math.abs(punto[eje] - grafica.scales[eje].getPixelForValue(0));
+    expect(largo).toBeGreaterThan(10);
+    if (propiedades.tipo !== "linea") expect(Math.abs(punto[eje] - punto.base)).toBeGreaterThan(10);
+    grafica.destroy();
+  });
+});
+
+describe("cortes y etiquetas de estado", () => {
+  it("el módulo solo usa los cortes que existen en tokens.css", () => {
+    const tokens = readFileSync(new URL("../../../styles/tokens.css", import.meta.url), "utf8");
+    const cortes = [...tokens.matchAll(/--breakpoint-(\w+):/g)].map((m) => m[1]);
+    for (const archivo of ["DashboardInicio", "Reportes", "BitacoraOrdenes", "BitacoraSeguridad", "Graficas", "comun"]) {
+      const codigo = readFileSync(new URL(`./${archivo}.jsx`, import.meta.url), "utf8");
+      for (const [, corte] of codigo.matchAll(/(?<=[\s"'`])(sm|md|lg|xl|2xl):[a-z]/g)) expect(cortes, archivo).toContain(corte);
+    }
+  });
+
+  it.each([["D3", BitacoraOrdenes], ["D4", BitacoraSeguridad]])("%s: los filtros se ajustan al ancho y no desbordan la página", (_id, Pantalla) => {
+    const [formulario] = buscar(abrir(Pantalla, { casosDeUso, sesion }).pintar(), (n) => n.type === "form");
+    const controles = buscar(formulario, (n) => ["label", "input", "select"].includes(n.type));
+    expect(controles).toHaveLength(10);
+    for (const control of controles) expect(control.props.className).toContain("min-w-0");
+  });
+
+  it("D1: «Órdenes por estado» nombra cada estado como el resto del sistema, no como la API", async () => {
+    const datos = await casosDeUso.dashboard.obtenerResumen({ periodo: "mes" });
+    datos.series.ordenesPorEstado = [
+      { estado: "revision", etiqueta: "En revisión", valor: 2 }, { estado: "terminado", etiqueta: "Terminado", valor: 3 },
+      { estado: "arreglando", etiqueta: "Arreglando", valor: 1 },
+    ];
+    ganchos.estados = [];
+    ganchos.indice = 0;
+    ganchos.carga = { estado: "listo", datos, error: null, cargar: vi.fn() };
+    const html = renderToStaticMarkup(<MemoryRouter><DashboardInicio casosDeUso={casosDeUso} sesion={sesion} /></MemoryRouter>);
+    expect(ganchos.datos.labels).toEqual(["Listo para entregar", "Esperando aprobación", "En reparación"]);
+    for (const etiqueta of ganchos.datos.labels) expect(html).toMatch(new RegExp(`<th scope="row"[^>]*>${etiqueta}</th>`));
+    expect(html).not.toMatch(/>(En revisión|Terminado|Arreglando)</);
+  });
+});
+
+describe("íconos disponibles en la fuente", () => {
+  const css = readFileSync(new URL("../../../styles/global.css", import.meta.url), "utf8");
+  const disponibles = /icon_names=([\w,]+)/.exec(css)[1].split(",");
+
+  it("D1: todas las tarjetas, también la de respaldo, usan íconos de icon_names", () => {
+    const codigo = readFileSync(new URL("./DashboardInicio.jsx", import.meta.url), "utf8");
+    const usados = [...codigo.matchAll(/\['(\w+)', '(?:info|exito|advertencia|peligro|primario)'\]/g)].map((m) => m[1]);
+    expect(usados).toHaveLength(15); // 14 indicadores y el de respaldo
+    expect(usados.filter((icono) => !disponibles.includes(icono))).toEqual([]);
+  });
+
+  it("D4: cada acción, también una desconocida, usa un ícono de icon_names", () => {
+    const pantalla = abrir(BitacoraSeguridad, { casosDeUso, sesion });
+    ganchos.carga = { estado: "listo", datos: { items: [], total: 0, pagina: 1, porPagina: 20 }, error: null, cargar: vi.fn() };
+    const [tabla] = buscar(pantalla.pintar(), (n) => Array.isArray(n.props.columnas));
+    const { celda } = tabla.props.columnas.find((c) => c.clave === "accion");
+    for (const accion of [...Object.keys(ICONOS_ACCION_AUDITORIA), "accion_desconocida"]) {
+      const [, icono] = /class="icono[^>]*>([^<]+)</.exec(renderToStaticMarkup(celda({ accion })));
+      expect(disponibles, accion).toContain(icono);
+    }
+  });
+
+  it("ninguna otra pantalla del módulo escribe un ícono fuera de la lista", () => {
+    for (const archivo of ["DashboardInicio", "Reportes", "BitacoraOrdenes", "BitacoraSeguridad", "Graficas", "comun"]) {
+      const codigo = readFileSync(new URL(`./${archivo}.jsx`, import.meta.url), "utf8");
+      for (const [, icono] of codigo.matchAll(/(?:<Icono nombre|icono)="(\w+)"/g)) expect(disponibles, archivo).toContain(icono);
+    }
   });
 });

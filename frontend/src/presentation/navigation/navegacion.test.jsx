@@ -336,3 +336,13 @@ describe("F6-19: el cliente no abre las rutas del personal", () => {
     }
   });
 });
+
+describe("F6-27: «Cerrar sesión» en el menú lateral de escritorio", () => {
+  it.each(["administrador", "recepcionista", "tecnico", "cliente"])("muestra el texto desde lg aunque el menú de tablet esté plegado (%s)", (rol) => {
+    const html = renderLayout(rol);
+    const lateral = html.slice(html.indexOf("<aside"), html.indexOf("</aside>"));
+    const textos = [...lateral.matchAll(/<span class="([^"]*)">Cerrar sesión<\/span>/g)];
+    expect(textos).toHaveLength(1);
+    expect(textos[0][1].split(" ")).toEqual(["sr-only", "lg:not-sr-only"]);
+  });
+});

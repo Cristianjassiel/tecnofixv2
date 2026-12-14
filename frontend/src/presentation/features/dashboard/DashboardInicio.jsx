@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import { Tarjeta, TarjetaIndicador } from '../../components/ui/index.js';
 import BadgeEstado from '../../components/ui/taller/BadgeEstado.jsx';
-import { formatearDias, formatearDinero, formatearVariacion, formatearFechaHora, formatearCalificacion, fechaIsoEnMexico } from '../../../utils/formatos.js';
+import { etiquetaEstadoOrden, formatearDias, formatearDinero, formatearVariacion, formatearFechaHora, formatearCalificacion, fechaIsoEnMexico } from '../../../utils/formatos.js';
 import { AccesoDashboard, EstadoOperacion, fecha, relativa, rolDeSesion, useCarga, valorFecha } from './comun.jsx';
 import { GraficaAccesible, COLORES } from './Graficas.jsx';
 
@@ -21,7 +21,7 @@ export const INDICADORES_SIN_VARIACION = Object.freeze([
 const ICONOS = {
   ordenesAbiertas: ['receipt_long', 'info'], ingresos: ['payments', 'exito'], tiempoPromedio: ['schedule', 'info'],
   calificacionPromedio: ['star', 'exito'], cotizacionesPendientes: ['request_quote', 'advertencia'],
-  listasParaEntregar: ['task_alt', 'exito'], fechaVencida: ['event_busy', 'peligro'], recibidasHoy: ['today', 'info'],
+  listasParaEntregar: ['task_alt', 'exito'], fechaVencida: ['event_busy', 'peligro'], recibidasHoy: ['move_to_inbox', 'info'],
   cobradoHoy: ['payments', 'exito'], misAbiertas: ['receipt_long', 'info'], misUrgentes: ['priority_high', 'peligro'],
   porDiagnosticar: ['troubleshoot', 'advertencia'], enReparacion: ['build', 'primario'], terminadasEnPeriodo: ['task_alt', 'exito'],
 };
@@ -66,7 +66,7 @@ export function DashboardInicio({ casosDeUso, sesion }) {
   const carga = useCarga(() => casosDeUso.dashboard.obtenerResumen({ periodo }), [casosDeUso, periodo]);
   return <AccesoDashboard sesion={sesion} permiso="dashboard:ver" roles={['administrador', 'recepcionista']}>
     <section className="mx-auto w-full max-w-7xl space-y-6 p-4 md:p-6" aria-labelledby="inicio-titulo">
-      <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+      <header className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
         <div><p className="text-sm font-semibold uppercase tracking-wide text-primario">Resumen de operación</p><h1 id="inicio-titulo" className="text-3xl font-bold text-texto">Inicio</h1></div>
         <label className="grid gap-1 text-sm font-medium text-texto">Periodo de consulta
           <select className="min-h-11 rounded-md border border-borde-fuerte bg-superficie px-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco" value={periodo} onChange={e => setPeriodo(e.target.value)}>
@@ -77,24 +77,24 @@ export function DashboardInicio({ casosDeUso, sesion }) {
       <EstadoOperacion estado={carga.estado} error={carga.error} reintentar={carga.cargar} />
       {carga.estado === 'listo' && carga.datos && <>
         {(!Array.isArray(carga.datos.indicadores) || carga.datos.indicadores.length !== INDICADORES_POR_ROL[rol]?.length || !Array.isArray(carga.datos.actividadReciente) || !carga.datos.series || (rol === 'administrador' && (!carga.datos.series.ordenesPorDia || !carga.datos.series.ingresosPorDia || !carga.datos.series.ordenesPorEstado)) || (rol !== 'administrador' && !carga.datos.series.ordenesPorEstado)) && <p role="status" className="rounded-md border border-advertencia bg-advertencia-suave p-3 text-advertencia-fuerte">La respuesta del backend está incompleta. Se muestran los valores disponibles y los datos faltantes aparecen como «Sin datos».</p>}
-        <section aria-label="Indicadores" className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
+        <section aria-label="Indicadores" className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
           {indicadoresDe(carga.datos, rol).map((indicador) => {
-            const [icono, tono] = ICONOS[indicador.id] ?? ['analytics', 'primario'];
+            const [icono, tono] = ICONOS[indicador.id] ?? ['bar_chart', 'primario'];
             const href = destinoIndicador(indicador);
             const variacion = variacionIndicador(indicador);
-            const tarjeta = <TarjetaIndicador etiqueta={indicador.etiqueta} valor={valorIndicador(indicador)} icono={icono} tono={tono} variacion={variacion} tendencia={SUBIR_ES_BUENO[indicador.id] === undefined ? 'neutral' : (indicador.variacion > 0) === SUBIR_ES_BUENO[indicador.id] ? 'buena' : indicador.variacion < 0 ? 'mala' : 'neutral'} descripcionVariacion={indicador.variacion == null ? (indicador.valor == null ? 'Sin datos disponibles' : '') : 'respecto al periodo anterior'} />;
+            const tarjeta = <TarjetaIndicador className="h-full" etiqueta={indicador.etiqueta} valor={valorIndicador(indicador)} icono={icono} tono={tono} variacion={variacion} tendencia={SUBIR_ES_BUENO[indicador.id] === undefined ? 'neutral' : (indicador.variacion > 0) === SUBIR_ES_BUENO[indicador.id] ? 'buena' : indicador.variacion < 0 ? 'mala' : 'neutral'} descripcionVariacion={indicador.variacion == null ? (indicador.valor == null ? 'Sin datos disponibles' : '') : 'respecto al periodo anterior'} />;
             return href ? <Link key={indicador.id} to={href} className="block rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco">{tarjeta}</Link> : <div key={indicador.id}>{tarjeta}</div>;
           })}
         </section>
-        {rol === 'administrador' && carga.datos.series && (carga.datos.series.ordenesPorDia || carga.datos.series.ingresosPorDia || carga.datos.series.ordenesPorEstado) && <section className="grid grid-cols-1 gap-5 xl:grid-cols-2" aria-label="Gráficas de operación">
+        {rol === 'administrador' && carga.datos.series && (carga.datos.series.ordenesPorDia || carga.datos.series.ingresosPorDia || carga.datos.series.ordenesPorEstado) && <section className="grid grid-cols-1 gap-5 lg:grid-cols-2" aria-label="Gráficas de operación">
           {carga.datos.series.ordenesPorDia && <GraficaAccesible nivelTitulo={2} titulo="Órdenes recibidas por día" resumen="Cantidad de órdenes recibidas cada día del periodo." tipo="linea" etiquetas={carga.datos.series.ordenesPorDia.map(x=>fecha(x.fecha))} conjuntos={[{etiqueta:'Órdenes',valores:carga.datos.series.ordenesPorDia.map(x=>x.valor),color:COLORES.azul}]} />}
           {carga.datos.series.ingresosPorDia && <GraficaAccesible nivelTitulo={2} titulo="Ingresos por día" resumen="Importe de ingresos diarios en pesos mexicanos." etiquetas={carga.datos.series.ingresosPorDia.map(x=>fecha(x.fecha))} conjuntos={[{etiqueta:'Ingresos',valores:carga.datos.series.ingresosPorDia.map(x=>x.valor),color:COLORES.verde}]} formato={formatearDinero} />}
-          {carga.datos.series.ordenesPorEstado && <GraficaAccesible nivelTitulo={2} titulo="Órdenes por estado" resumen="Cantidad de órdenes agrupadas por estado actual, ordenadas de mayor a menor." horizontal etiquetas={[...carga.datos.series.ordenesPorEstado].sort((a,b)=>b.valor-a.valor).map(x=>x.etiqueta)} conjuntos={[{etiqueta:'Órdenes',valores:[...carga.datos.series.ordenesPorEstado].sort((a,b)=>b.valor-a.valor).map(x=>x.valor),colores:[...carga.datos.series.ordenesPorEstado].sort((a,b)=>b.valor-a.valor).map(x=>COLORES[x.estado]??COLORES.gris)}]} />}
+          {carga.datos.series.ordenesPorEstado && <GraficaAccesible nivelTitulo={2} titulo="Órdenes por estado" resumen="Cantidad de órdenes agrupadas por estado actual, ordenadas de mayor a menor." horizontal etiquetas={[...carga.datos.series.ordenesPorEstado].sort((a,b)=>b.valor-a.valor).map(x=>etiquetaEstadoOrden(x.estado))} conjuntos={[{etiqueta:'Órdenes',valores:[...carga.datos.series.ordenesPorEstado].sort((a,b)=>b.valor-a.valor).map(x=>x.valor),colores:[...carga.datos.series.ordenesPorEstado].sort((a,b)=>b.valor-a.valor).map(x=>COLORES[x.estado]??COLORES.gris)}]} />}
         </section>}
         {carga.datos.actividadReciente && <Tarjeta como="section" aria-labelledby="actividad-titulo" className="space-y-3">
           <h2 id="actividad-titulo" className="text-xl font-bold text-texto">Actividad reciente</h2>
           {!carga.datos.actividadReciente.length ? <p className="text-texto-secundario">Todavía no hay actividad registrada.</p> : <ol className="divide-y divide-borde">
-            {carga.datos.actividadReciente.map((evento, i) => <li key={`${evento.folio}-${evento.fecha}-${i}`} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between"><div className="flex min-w-0 flex-wrap items-center gap-2"><Link className="font-semibold text-primario underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco" to={`/ordenes/${evento.folio}`}>Orden #{evento.folio}</Link><BadgeEstado estado={evento.estadoNuevo} /><span className="text-sm text-texto-secundario">por {evento.usuario ?? '—'}</span></div><time className="shrink-0 text-sm text-texto-secundario" dateTime={typeof evento.fecha === 'string' && evento.fecha.includes('T') ? evento.fecha : undefined} title={formatearFechaHora(valorFecha(evento.fecha))}>{relativa(evento.fecha)}</time></li>)}
+            {carga.datos.actividadReciente.map((evento, i) => <li key={`${evento.folio}-${evento.fecha}-${i}`} className="flex flex-col gap-2 py-3 md:flex-row md:items-center md:justify-between"><div className="flex min-w-0 flex-wrap items-center gap-2"><Link className="font-semibold text-primario underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foco" to={`/ordenes/${evento.folio}`}>Orden #{evento.folio}</Link><BadgeEstado estado={evento.estadoNuevo} /><span className="text-sm text-texto-secundario">por {evento.usuario ?? '—'}</span></div><time className="shrink-0 text-sm text-texto-secundario" dateTime={typeof evento.fecha === 'string' && evento.fecha.includes('T') ? evento.fecha : undefined} title={formatearFechaHora(valorFecha(evento.fecha))}>{relativa(evento.fecha)}</time></li>)}
           </ol>}
         </Tarjeta>}
         <p className="text-right text-sm text-texto-secundario">Actualizado: {formatearFechaHora(carga.datos.actualizadoEn)}</p>

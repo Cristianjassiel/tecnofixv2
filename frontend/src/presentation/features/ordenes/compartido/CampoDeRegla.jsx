@@ -23,6 +23,17 @@ import { esObligatorio } from "../../../../domain/rules/validar.js";
 
 const TIPO_DE_ENTRADA = { texto: "text", correo: "email", contrasena: "password" };
 
+/**
+ * ¿El campo perdió el foco porque se cerró su modal? Al cerrarse, el <dialog> le
+ * quita el foco al campo: la persona no salió de él y no hay nada que validar.
+ * Pasa al cancelar y, en desarrollo, también al abrir: StrictMode monta dos veces
+ * y el Modal se abre, se cierra y se vuelve a abrir (F6-28).
+ */
+function seCerroSuModal(evento) {
+  const dialogo = evento.currentTarget.closest("dialog");
+  return Boolean(dialogo) && !dialogo.open;
+}
+
 export default function CampoDeRegla({ forma, definicion, opciones, deshabilitado = false, ...extra }) {
   const { campo, control, etiqueta, placeholder, ayuda, maximo, minimo } = definicion;
   const valor = forma.valores[campo];
@@ -38,6 +49,10 @@ export default function CampoDeRegla({ forma, definicion, opciones, deshabilitad
     disabled: deshabilitado,
   };
 
+  const alSalir = (evento) => {
+    if (!seCerroSuModal(evento)) forma.salir(campo);
+  };
+
   switch (control) {
     case "area":
       return (
@@ -48,7 +63,7 @@ export default function CampoDeRegla({ forma, definicion, opciones, deshabilitad
           maxLength={maximo}
           placeholder={placeholder}
           onChange={(evento) => forma.cambiar(campo, evento.target.value)}
-          onBlur={() => forma.salir(campo)}
+          onBlur={alSalir}
         />
       );
 
@@ -63,7 +78,7 @@ export default function CampoDeRegla({ forma, definicion, opciones, deshabilitad
           value={valor ?? ""}
           placeholder={placeholder}
           onChange={(evento) => forma.cambiar(campo, evento.target.value)}
-          onBlur={() => forma.salir(campo)}
+          onBlur={alSalir}
         />
       );
 
@@ -77,7 +92,7 @@ export default function CampoDeRegla({ forma, definicion, opciones, deshabilitad
           max={maximo === "hoy" ? forma.hoy : undefined}
           value={valor ?? ""}
           onChange={(evento) => forma.cambiar(campo, evento.target.value)}
-          onBlur={() => forma.salir(campo)}
+          onBlur={alSalir}
         />
       );
 
@@ -122,7 +137,7 @@ export default function CampoDeRegla({ forma, definicion, opciones, deshabilitad
           textoVacio={placeholder ?? "Selecciona una opción"}
           value={valor === null || valor === undefined ? "" : String(valor)}
           onChange={(evento) => forma.cambiar(campo, evento.target.value)}
-          onBlur={() => forma.salir(campo)}
+          onBlur={alSalir}
         />
       );
 
@@ -174,7 +189,7 @@ export default function CampoDeRegla({ forma, definicion, opciones, deshabilitad
           value={valor ?? ""}
           placeholder={placeholder}
           onChange={(evento) => forma.cambiar(campo, evento.target.value)}
-          onBlur={() => forma.salir(campo)}
+          onBlur={alSalir}
         />
       );
   }
