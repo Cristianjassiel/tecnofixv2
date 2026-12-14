@@ -294,7 +294,11 @@ MENSAJE_IMAGEN_INVALIDA = "Sube una foto JPG o PNG."
 class EvidenciaSubirSerializer(serializers.Serializer):
     # ``FileField`` y no ``ImageField``: así el tamaño se revisa antes de que
     # Pillow abra el archivo, y Pillow revisa el formato en ``validate_imagen``.
-    imagen = serializers.FileField(help_text="JPG o PNG de máximo 5 MB.")
+    imagen = serializers.FileField(
+        help_text="JPG o PNG de máximo 5 MB.",
+        # La traducción de DRF dice «vació».
+        error_messages={"empty": "El archivo enviado está vacío."},
+    )
     momento = serializers.ChoiceField(choices=OPCIONES_MOMENTO_EVIDENCIA)
 
     def validate_imagen(self, archivo):

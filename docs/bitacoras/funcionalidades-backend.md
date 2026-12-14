@@ -511,3 +511,103 @@ Las pruebas `qa15`, `qa16`, `qa18` y `qa20` de `backend/tests/` llevan `expected
 
 ### Cierre
 **Vuelta cerrada.** Bryan revisa y hace el commit en `backend-funcionalidades`, la sube y avisa a Cristian para que quite las marcas `expectedFailure` y fusione. QA-19 no tiene prueba en la suite de QA: tiene las suyas en `apps/cuentas/tests/test_panel.py`. El documento técnico (8.3, 8.6, 11.2 y la tabla de defectos) todavía marca QA-15, 16, 18, 19 y 20 como abiertos: le toca a quien lleva el documento.
+
+## Sesión del 14 de diciembre de 2026: QA-21 y QA-24 de la pasada final
+
+**Sesión ejecutada por Cristian, como encargado, no por Bryan.** Por tiempos se corrigen ya los defectos abiertos de esta área en la pasada final (`docs/qa/backend/reporte-b5.md`). Rama `qa-21-24`, desde main.
+
+### Puerta
+Abierta. main y `origin/main` están en `881ce87`, con el paso 7 fusionado, y la rama sale de ahí sin cambios. No se abre ningún paso nuevo: es una vuelta de corrección. La base de datos de desarrollo está sana.
+
+### Asignación
+| Defecto | Gravedad | Agente | Esperado |
+| --- | --- | --- | --- |
+| QA-21 | Medio, confirmado por **Cristian** | `back-autenticacion` | Contar y decidir es atómico en los límites `login` (10 por minuto) y `recuperar` (5 por hora) |
+| QA-24 | Bajo | `back-flujo-ordenes` | «El archivo enviado está vacío.» |
+
+Después, `back-qa-seguridad` comprueba los dos. Es del área de plataforma: se lanza desde esta sesión porque **Cristian** lo pidió de forma expresa.
+
+### Decisiones
+| Asunto | Decisión | Quién decidió |
+| --- | --- | --- |
+| QA-21 | Sin dependencias ni contenedores nuevos (nada de Redis). Debe servir con PostgreSQL y con el plan B en SQLite. El agente elige el mecanismo; una opción válida es una transacción con `pg_advisory_xact_lock` por clave | Cristian |
+| `DEFAULT_THROTTLE_CLASSES` en `config/settings/base.py` | Autorizado el cambio de una línea, por `back-arquitecto`, solo si hace falta | Cristian |
+| Prueba de QA-21 | Peticiones simultáneas con hilos contra PostgreSQL, que falle sin el arreglo | Cristian |
+| Alcance de QA-21 | Los límites `login` y `recuperar`, que son los del defecto. Los generales (`anon` y `user`) tienen la misma carrera: el agente dice en su reporte si conviene tocarlos, sin hacerlo por su cuenta | Orquestador, por lo que dice el reporte de QA |
+| Entorno | No se borra ningún volumen ni se toca el frontend | Cristian |
+
+### Agentes lanzados
+1. `back-autenticacion` (QA-21) y `back-flujo-ordenes` (QA-24), en paralelo, cada uno con su propia base de pruebas.
+
+### Entregas y revisión
+- **`back-flujo-ordenes` (QA-24): aceptado.** El campo `imagen` de las evidencias lleva su propio mensaje para el archivo vacío. Es el único campo de archivo de la API. Prueba nueva por el endpoint, que según el agente falla sin el arreglo. Reporta 130 pruebas de `apps.ordenes` sin fallas, Ruff limpio y contrato idéntico. Leí las diferencias: solo tocó `serializers.py` y su prueba. Sin dudas.
+- **`back-autenticacion` (QA-21): aceptado.** Clase propia `LimiteDeAlcanceExacto` (`apps/cuentas/limites.py`), que usan `login` y `recuperar`: la cuenta de DRF corre dentro de una transacción corta. En PostgreSQL, con `pg_advisory_xact_lock` por clave; en SQLite, la transacción empieza con una escritura para que las demás esperen, porque sin ningún turno el defecto seguía. No hizo falta cambiar `config/`, así que `back-arquitecto` no se lanzó.
+  - Según el agente, sin el arreglo pasan 30 de 30 accesos y 20 de 20 recuperaciones en 10 corridas; con él, siempre 10 y 5 en 20 corridas. En SQLite, sin errores 500.
+  - 3 pruebas nuevas en `test_limites_simultaneos.py`. Leí el código y las pruebas: el candado dura hasta el commit y se suelta antes de revisar la contraseña.
+- **Comprobación del orquestador con las dos entregas:** suite completa contra PostgreSQL, **832 pruebas, 0 fallas**. `ruff check` y `ruff format --check` limpios. Contrato regenerado con `--validate --fail-on-warn`, idéntico a `openapi.yaml`.
+
+### Dudas
+| De | Duda | Respuesta | Quién decidió |
+| --- | --- | --- | --- |
+| autenticación | En SQLite (plan B), de los accesos correctos que llegan en el mismo instante, algunos reciben 429 por el contador de 8.3. Ya pasaba antes de QA-21. Causa probable: `cache.add` devuelve falso si la base está ocupada. No queda ningún bloqueo guardado | Sin corregir por ahora | **Pendiente: Cristian** |
+| autenticación | Los límites generales `anon` y `user` tienen la misma carrera | El agente recomienda no tocarlos: no protegen contraseñas ni correos, y habría un candado en casi todas las peticiones. Quedan igual | **Pendiente de confirmar: Cristian** |
+| autenticación | Si la petición ya trae sesión, `login` y `recuperar` cuentan por usuario y no por IP, como hace DRF. 8.3 dice «por IP». Ya era así | Sin cambiar. QA lo comprueba | **Pendiente: Cristian** |
+| autenticación | Con más de 10,000 entradas en la caché, dos limpiezas simultáneas podrían bloquearse entre sí y dar un 500 aislado. Es un análisis, no se probó | Se anota | **Pendiente: Cristian** |
+
+### Agentes lanzados (segundo tiempo)
+2. `back-qa-seguridad`: comprueba QA-21 y QA-24 y actualiza `reporte-b5.md`.
+
+### Comprobación de `back-qa-seguridad`
+**Entrega aceptada. Veredicto: aprobado**, sin defectos críticos ni altos. Actualizó `docs/qa/backend/reporte-b5.md`; leí las diferencias y cumplen lo pedido. No repetí sus pruebas contra el 8080.
+
+| Defecto | Estado final | Evidencia de QA |
+| --- | --- | --- |
+| QA-21 (medio, confirmado por Cristian) | **Corregido y comprobado** | En el 8080 recién construido, con 15 y 30 accesos a la vez pasan 10 (antes 15 y 21); con 20 recuperaciones a la vez pasan 5 (antes 8). Sin errores 500 ni candados colgados. El bloqueo de 5 por usuario y 20 por IP sigue exacto |
+| QA-22 y QA-23 (bajos) | **Cerrados por la guía**; el comportamiento no cambió | Comprobados en el 8080, incluido quitar el bloqueo por IP, que faltaba |
+| QA-24 (bajo) | **Corregido y comprobado** | 0 bytes: 400 con el mensaje exacto. Una foto válida entra |
+| **QA-25 (medio, por confirmar), nuevo** | **Abierto, sin corregir.** Dueño: `back-autenticacion` | Con sesión iniciada, `login` y `recuperar` cuentan por usuario y no por IP, como pide 8.3 para `login`. Ya era así antes. Con 10 cuentas, 110 accesos en 16 segundos desde una IP. No permite probar más contraseñas |
+
+- Suite completa de QA contra PostgreSQL: 832 pruebas, 0 fallas. Las pruebas simultáneas de QA-21 y la de QA-24 fallan sin el arreglo.
+- QA usó una copia del repositorio y el puerto 18025 para su bandeja, para no detener el Mailpit de desarrollo.
+
+### Pendiente
+| Asunto | Quién decide |
+| --- | --- |
+| QA-25: ¿se queda en medio? Si fuera alto, el veredicto pasa a no aprobado | **Cristian** |
+| QA-25: ¿se corrige el código (contar siempre por IP) o se ajusta 8.3? Hay que definir también `recuperar`: los documentos solo dicen «5 por hora» | **Cristian** |
+| SQLite (plan B): 429 a algunos accesos correctos simultáneos. QA no probó el plan B | **Cristian** |
+| Dejar igual los límites generales `anon` y `user`, y el caso de más de 10,000 entradas en la caché | **Cristian** |
+
+### Cierre
+**Vuelta cerrada: QA-21 y QA-24 corregidos y comprobados.** Falta la revisión de Cristian, su commit en `qa-21-24` y la fusión en main; Bryan debe enterarse de esta sesión. No se borró ningún volumen ni se tocó el frontend. `tecnofix-qa` quedó apagado; la base y el Mailpit de desarrollo, sanos. Sin commits ni push.
+
+### Continuación: decisiones de Cristian y QA-25 (misma sesión, ejecutada por Cristian)
+| Asunto | Decisión de **Cristian** |
+| --- | --- |
+| QA-25 | Se corrige ya. `login` y `recuperar` cuentan siempre por IP, con o sin sesión; `recuperar`, 5 por hora por IP. Lo hace `back-autenticacion` en `LimiteDeAlcanceExacto`, con una prueba que falle sin el arreglo |
+| Verificación de QA-25 | Suite completa contra PostgreSQL, Ruff y contrato. No se reconstruye el 8080. `back-qa-seguridad` actualiza `reporte-b5.md` |
+| 429 de más en SQLite | Límite conocido del plan B. `back-despliegue` lo anota en una línea de `deploy/README.md`; lo lanza esta sesión porque Cristian lo pidió |
+| Límites generales `anon` y `user` | Se quedan igual |
+| Más de 10,000 entradas en la caché | **Límite conocido:** dos limpiezas simultáneas podrían bloquearse entre sí y dar un 500 aislado. Es un análisis, no se probó |
+
+Con esto quedan resueltas todas las dudas marcadas «Pendiente: Cristian» de esta sesión.
+
+**Agentes lanzados:** `back-autenticacion` (QA-25) y `back-despliegue` (guía), en paralelo; después, `back-qa-seguridad`.
+
+- **`back-despliegue` (guía): aceptado.** Agregó una línea en la sección 3 de `deploy/README.md`, con el límite conocido del plan B. Leí la diferencia: no cambió nada más en `deploy/`.
+- **`back-autenticacion` (QA-25): aceptado.** `LimiteDeAlcanceExacto` define su propia clave con la IP de DRF (respeta `NUM_PROXIES`), igual con y sin sesión; `login` y `recuperar` siguen aparte. 6 pruebas nuevas en `test_limites_por_ip.py`, que según el agente fallan las 6 sin el arreglo. No tocó `config/` ni el contrato. Leí el código y las pruebas.
+  - Aviso del agente: en la revisión todos comparten la misma IP, así que los 10 accesos por minuto y las 5 recuperaciones por hora son para todo el grupo, aunque alguien ya tenga sesión.
+- **Comprobación del orquestador:** suite completa contra PostgreSQL, **838 pruebas, 0 fallas**. Ruff limpio (171 archivos) y contrato idéntico a `openapi.yaml`.
+- **Siguiente:** `back-qa-seguridad` comprueba QA-25 y actualiza `reporte-b5.md`.
+
+### Segunda comprobación de `back-qa-seguridad`
+**Entrega aceptada. Veredicto: aprobado, sin ningún defecto del backend abierto** (QA-21 a QA-25 cerrados) y sin defectos nuevos. Leí el reporte actualizado.
+- QA-25 se comprobó con la suite contra PostgreSQL, no en el 8080, como decidió Cristian: 838 pruebas, 0 fallas; Ruff limpio y contrato idéntico.
+- En copias fuera del repositorio, sin el arreglo fallan las 6 pruebas de QA-25 y con él pasan. QA probó además accesos simultáneos con sesión: pasan 10 de 30 y 5 de 20.
+
+### Pendiente
+- **Documentos, a cargo de Cristian:** el documento técnico y `docs/backend/contratos.md` dicen «5 por hora» para `recuperar`; falta anotar que es por IP. También se pueden anotar ahí los límites conocidos: SQLite y más de 10,000 entradas en la caché.
+- Bryan debe enterarse de esta sesión.
+
+### Cierre definitivo
+**Vuelta cerrada: QA-21, QA-24 y QA-25 corregidos y comprobados.** Espera la revisión de Cristian, su commit en `qa-21-24` y la fusión en main. No se borró ningún volumen ni se tocó el frontend. Sin commits ni push. Sesión cerrada.

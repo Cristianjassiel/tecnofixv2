@@ -16,7 +16,6 @@ from rest_framework.decorators import action
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.settings import api_settings
-from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 from apps.core.esquema import (
@@ -29,6 +28,7 @@ from apps.core.esquema import (
 from . import selectors, services
 from . import serializers as s
 from .filtros import FiltroAuditoria, FiltroUsuarios
+from .limites import LimiteDeAlcanceExacto
 from .permisos import SesionConRol, TienePermiso
 
 
@@ -36,7 +36,7 @@ class ConLimiteDeAlcance:
     """Agrega el límite propio de la vista (``throttle_scope``) a los generales."""
 
     def get_throttles(self):
-        clases = [*api_settings.DEFAULT_THROTTLE_CLASSES, ScopedRateThrottle]
+        clases = [*api_settings.DEFAULT_THROTTLE_CLASSES, LimiteDeAlcanceExacto]
         return [clase() for clase in clases]
 
 

@@ -4,8 +4,9 @@ Todos los comandos se ejecutan en la raíz del repositorio. Están escritos para
 
 | Quiero… | Sección |
 |---|---|
+| Levantar el sistema completo en mi computadora | [Aquí abajo](#levantar-la-aplicación-en-tu-computadora) |
 | Programar, con la base y el correo en contenedores | [1](#1-desarrollo) |
-| Levantar el sistema completo para la revisión | [2](#2-revisión) |
+| Preparar la revisión y quitar bloqueos | [2](#2-revisión) |
 | Levantarlo sin contenedores, porque fallaron | [3](#3-plan-b-sin-contenedores) |
 | Dar la demo | [4](#4-guion-de-la-demo) |
 | Crear o quitar cuentas desde el servidor | [5](#5-cuentas-desde-el-servidor) |
@@ -13,11 +14,148 @@ Todos los comandos se ejecutan en la raíz del repositorio. Están escritos para
 | Saber qué revisa GitHub en cada subida | [7](#7-revisión-automática) |
 | Arreglar algo | [8](#8-si-algo-falla) |
 
-**Preparación de Fedora (una sola vez).** `podman compose` necesita un proveedor de Compose instalado (por ejemplo, Docker Compose) y el socket de Podman de tu usuario encendido:
+## Levantar la aplicación en tu computadora
+
+Cada integrante la levanta en su propia computadora, desde una **copia nueva** del repositorio. Tu carpeta para programar y su base de datos no se tocan.
+
+- [Fedora con Podman](#fedora-con-podman)
+- [Windows con Docker Desktop](#windows-con-docker-desktop)
+
+### Fedora con Podman
+
+**Necesitas** internet, Git, Python 3, Podman y un proveedor de Compose (por ejemplo, `sudo dnf install docker-compose`). Enciende una sola vez el socket de Podman de tu usuario:
 
 ```bash
 systemctl --user enable --now podman.socket
 ```
+
+1. **Clona en una carpeta nueva,** fuera de la que usas para programar:
+
+   ```bash
+   git clone https://github.com/Cristianjassiel/tecnofixv2.git tecnofix-revision
+   cd tecnofix-revision
+   ```
+
+2. **Prepara los secretos.** Crea `deploy/.env` con una clave y una contraseña aleatorias, sin mostrarlas. Si el archivo ya existe, no lo cambia:
+
+   ```bash
+   bash deploy/preparar-revision.sh
+   ```
+
+3. **Apaga el Mailpit de desarrollo,** que usa el mismo puerto 8025. Si responde «no such container», no lo tienes: sigue con el paso 4.
+
+   ```bash
+   podman stop tecnofix-mailpit-1
+   ```
+
+4. **Levanta todo.** La primera vez descarga las imágenes y tarda unos minutos:
+
+   ```bash
+   podman compose -f deploy/compose.yaml up -d --build
+   ```
+
+5. **Carga los datos de demostración.** Borra todo lo que haya en la base de esta copia:
+
+   ```bash
+   podman compose -f deploy/compose.yaml exec api python manage.py preparar_demo --no-input
+   ```
+
+6. **Quita los bloqueos** de inicios de sesión anteriores ([qué borra](#quitar-los-bloqueos)):
+
+   ```bash
+   podman compose -f deploy/compose.yaml exec api python manage.py shell -v 0 -c "from django.core.cache import cache; cache.clear()"
+   ```
+
+7. **Abre `http://localhost:8080`.** Entra como `ana`, `luis`, `maria` o `roberto`, con la contraseña `demo1234`.
+
+**Otro día,** levanta sin reconstruir, desde la misma carpeta. Si entretanto programaste, repite antes el paso 3:
+
+```bash
+podman compose -f deploy/compose.yaml up -d
+```
+
+**Para detener** sin perder nada:
+
+```bash
+podman compose -f deploy/compose.yaml stop
+```
+
+### Windows con Docker Desktop
+
+> **Sin probar en Windows.** Estos pasos y `preparar-revision.ps1` se escribieron y revisaron en Fedora, donde los contenedores sí se probaron con Docker. Si algo falla, revisa la [sección 8](#8-si-algo-falla) y avisa al equipo.
+
+**Necesitas** internet, Git para Windows y Docker Desktop actualizado, con WSL 2 y contenedores de Linux (es como se instala normalmente). Abre Docker Desktop, espera a que termine de arrancar y usa PowerShell. Este comando debe mostrar una versión de «Server»:
+
+```powershell
+docker version
+```
+
+1. **Clona en una carpeta nueva,** fuera de la que usas para programar:
+
+   ```powershell
+   git clone https://github.com/Cristianjassiel/tecnofixv2.git tecnofix-revision
+   cd tecnofix-revision
+   ```
+
+2. **Prepara los secretos.** Crea `deploy\.env` con una clave y una contraseña aleatorias, sin mostrarlas. Si el archivo ya existe, no lo cambia:
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File deploy\preparar-revision.ps1
+   ```
+
+   `Bypass` solo vale para ese comando: no cambia la configuración de Windows.
+
+3. **Apaga el Mailpit de desarrollo,** que usa el mismo puerto 8025. Si responde «No such container», no lo tienes: sigue con el paso 4.
+
+   ```powershell
+   docker stop tecnofix-mailpit-1
+   ```
+
+4. **Levanta todo.** La primera vez descarga las imágenes y tarda unos minutos:
+
+   ```powershell
+   docker compose -f deploy/compose.yaml up -d --build
+   ```
+
+5. **Carga los datos de demostración.** Borra todo lo que haya en la base de esta copia:
+
+   ```powershell
+   docker compose -f deploy/compose.yaml exec api python manage.py preparar_demo --no-input
+   ```
+
+6. **Quita los bloqueos** de inicios de sesión anteriores ([qué borra](#quitar-los-bloqueos)):
+
+   ```powershell
+   docker compose -f deploy/compose.yaml exec api python manage.py shell -v 0 -c "from django.core.cache import cache; cache.clear()"
+   ```
+
+7. **Abre `http://localhost:8080`.** Entra como `ana`, `luis`, `maria` o `roberto`, con la contraseña `demo1234`.
+
+**Otro día,** abre Docker Desktop y levanta sin reconstruir, desde la misma carpeta. Si entretanto programaste, repite antes el paso 3:
+
+```powershell
+docker compose -f deploy/compose.yaml up -d
+```
+
+**Para detener** sin perder nada:
+
+```powershell
+docker compose -f deploy/compose.yaml stop
+```
+
+### Direcciones
+
+| Dirección | Qué es |
+|---|---|
+| `http://localhost:8080` | La aplicación |
+| `http://localhost:8025` | Bandeja de los correos de recuperar contraseña |
+| `http://localhost:8080/django-admin/` | Panel de administración (pide un superusuario, sección 5) |
+
+**Entra siempre por `localhost`, no por `http://127.0.0.1:8080`.** Ahí la página abre, pero nadie puede iniciar sesión (sección 8).
+
+Solo se abren esos dos puertos, y solo en la propia computadora. La base, el SMTP y la API no se publican.
+
+**Si `main` cambió,** baja los cambios con `git pull` y repite el paso 4. Tus datos y tu `deploy/.env` se conservan.
 
 ## 1. Desarrollo
 
@@ -56,47 +194,15 @@ Un `deploy/.env` anterior a la revisión, sin `MODO_DESPLIEGUE`, sigue sirviendo
 
 ## 2. Revisión
 
+Cada integrante tiene la aplicación en su propia computadora. No hay una sola «computadora de la revisión».
+
 ### Un día antes
 
-1. **Parte de una copia nueva del repositorio,** en otra carpeta. Así tu `deploy/.env` de desarrollo no se toca.
+1. [Levanta la aplicación](#levantar-la-aplicación-en-tu-computadora) completa, con todos sus pasos. Así las imágenes quedan descargadas y construidas.
+2. Recorre el guion completo (sección 4).
+3. Prueba una vez el plan B (sección 3), para que sus dependencias queden instaladas.
 
-2. **Genera los secretos.** Crea `deploy/.env` con una clave y una contraseña aleatorias, sin mostrarlas. Si el archivo ya existe, no lo cambia:
-
-   ```bash
-   bash deploy/preparar-revision.sh
-   ```
-
-3. **Detén los contenedores de desarrollo,** desde la carpeta donde programas. La revisión usa el mismo puerto 8025:
-
-   ```bash
-   podman compose -f deploy/compose.yaml stop
-   ```
-
-4. **Levanta todo,** de vuelta en la copia nueva. La primera vez descarga las imágenes y tarda unos minutos:
-
-   ```bash
-   podman compose -f deploy/compose.yaml up -d --build
-   ```
-
-5. **Carga los datos de demostración.** Borra todo lo que haya en la base de la revisión:
-
-   ```bash
-   podman compose -f deploy/compose.yaml exec api python manage.py preparar_demo --no-input
-   ```
-
-6. **Recorre el guion completo** (sección 4) y prueba una vez el plan B (sección 3), para que sus dependencias queden instaladas.
-
-| Dirección | Qué es |
-|---|---|
-| `http://localhost:8080` | La aplicación |
-| `http://localhost:8025` | Bandeja de los correos de recuperar contraseña |
-| `http://localhost:8080/django-admin/` | Panel de administración (pide un superusuario, sección 5) |
-
-**Entra siempre por `localhost`, no por `http://127.0.0.1:8080`.** Ahí la página abre, pero nadie puede iniciar sesión (sección 8).
-
-Solo se abren esos dos puertos, y solo en la propia computadora. La base, el SMTP y la API no se publican.
-
-### Entre el ensayo y la demo: quitar los bloqueos
+### Quitar los bloqueos
 
 `preparar_demo` no quita los bloqueos ni los límites que dejó el ensayo:
 
@@ -106,37 +212,17 @@ Solo se abren esos dos puertos, y solo en la propia computadora. La base, el SMT
 | Bloqueo por 20 contraseñas incorrectas desde la misma dirección | **A todas las cuentas,** porque en la revisión todas comparten la dirección | 15 minutos |
 | Límite de 5 solicitudes de recuperar contraseña | A todos | Una hora |
 
-Espera ese tiempo o quítalos con este comando, en la copia de la revisión. Conviene correrlo siempre después de ensayar y antes de la demo:
-
-```bash
-podman compose -f deploy/compose.yaml exec api python manage.py shell -v 0 -c "from django.core.cache import cache; cache.clear()"
-```
+Espera ese tiempo o quítalos con el comando del paso 6 de tu sistema. Conviene correrlo siempre después de ensayar y antes de la demo.
 
 Borra **todos** los bloqueos y contadores de intentos y de peticiones, de todas las cuentas. No borra órdenes, cuentas, sesiones ni la bitácora. Como apaga por un momento la protección contra quien esté probando contraseñas, córrelo solo en la revisión.
 
 ### El día de la revisión
 
-Con las imágenes ya construidas, levanta sin `--build` y vuelve a cargar los datos, para que las fechas de los casos sean las de ese día. Después, quita los bloqueos del ensayo:
-
-```bash
-podman compose -f deploy/compose.yaml up -d
-podman compose -f deploy/compose.yaml exec api python manage.py preparar_demo --no-input
-podman compose -f deploy/compose.yaml exec api python manage.py shell -v 0 -c "from django.core.cache import cache; cache.clear()"
-```
+Levanta sin reconstruir, como se indica en «Otro día», y repite los pasos 5 y 6. Así las fechas de los casos son las de ese día y no quedan bloqueos del ensayo.
 
 Ten internet de todos modos: la letra y los íconos vienen de Google Fonts. Sin conexión todo funciona, pero los íconos se ven como palabras.
 
-### Al terminar
-
-En la copia de la revisión, detén todo; en tu carpeta de desarrollo, vuelve a levantar lo tuyo:
-
-```bash
-podman compose -f deploy/compose.yaml stop
-```
-
-```bash
-podman compose -f deploy/compose.yaml up -d db mailpit
-```
+Al terminar, detén la revisión. Para volver a programar, levanta tu desarrollo en su carpeta (sección 1).
 
 ### Desarrollo y revisión en la misma computadora
 
@@ -153,15 +239,9 @@ Solo chocan en el 8025: por eso se detiene el Mailpit de desarrollo antes de emp
 
 La API no arranca con un `deploy/.env` de desarrollo. Es a propósito: usaría la base de quien programa, y `preparar_demo` la borraría.
 
-**En Windows** no está el script de los secretos. Copia `deploy\.env.example` como `deploy\.env`, cambia `MODO_DESPLIEGUE` a `revision`, quita el `#` de `COMPOSE_PROJECT_NAME` y de `SECRET_KEY`, y pon en `SECRET_KEY` y en `DB_PASSWORD` dos valores distintos de este comando:
-
-```powershell
-docker run --rm docker.io/library/python:3.13-slim python -c "import secrets; print(secrets.token_urlsafe(48))"
-```
-
 ## 3. Plan B sin contenedores
 
-Por si Podman falla. Necesita Python 3.12 o 3.13, Node.js 22.22 o posterior y los puertos 8000 y 5173 libres:
+Por si Podman o Docker fallan. Necesita Python 3.12 o 3.13, Node.js 22.22 o posterior y los puertos 8000 y 5173 libres:
 
 ```bash
 bash deploy/iniciar.sh
@@ -180,6 +260,7 @@ Instala lo que falte, crea los datos de demostración en SQLite y levanta el bac
 - **No toca PostgreSQL,** aunque `backend/.env` apunte ahí, ni los entornos virtuales de `backend/`: usa el suyo, en `deploy/plan-b/`.
 - **La primera vez necesita internet.** Después, ya no.
 - El panel de administración queda en `http://localhost:8000/django-admin/`.
+- **Límite conocido:** si muchas personas inician sesión bien en el mismo instante, alguna puede ver «Demasiados intentos», aunque no se haya equivocado. La pantalla puede pedir que espere 15 minutos, pero la cuenta no queda bloqueada: basta con volver a intentarlo.
 
 **Windows.** El script es `deploy/iniciar.ps1`. Se escribió y se revisó en Fedora; **todavía no se ha ejecutado en Windows.** El plan B obligatorio es el de Linux.
 
@@ -203,7 +284,7 @@ Dura unos 5 minutos. Todas las cuentas usan la contraseña `demo1234`.
 | 6 | Reportes | Personal: `roberto` | **Reportes** → **Ingresos** → **Descargar PDF** | El cobro de la #1003 ya está contado; gráfica, tabla y archivo |
 | 7 | Auditoría | Personal: `roberto` | **Bitácora de seguridad** | Los accesos de toda la demo y el reporte que se acaba de exportar, con su fecha y su IP |
 
-**En el paso 7,** debajo de los accesos de la demo salen los eventos de ejemplo que carga `preparar_demo`. Se reconocen por la IP 192.168.1.20, e incluyen un «Cuenta bloqueada» de `ana.ramirez`: no es un problema de la demo. Los accesos de la demo muestran todos la misma IP, una interna de la red de Podman, porque así llega a Nginx todo lo que entra desde esta computadora.
+**En el paso 7,** debajo de los accesos de la demo salen los eventos de ejemplo que carga `preparar_demo`. Se reconocen por la IP 192.168.1.20, e incluyen un «Cuenta bloqueada» de `ana.ramirez`: no es un problema de la demo. Los accesos de la demo muestran todos la misma IP, una interna de la red de contenedores, porque así llega a Nginx todo lo que entra desde esta computadora.
 
 **Si sobra tiempo o preguntan:**
 
@@ -269,13 +350,15 @@ Cada parte se revisa desde que su carpeta tiene un archivo en el repositorio. An
 
 Para ver qué pasa: `podman ps` (todos deben decir «healthy») y `podman compose -f deploy/compose.yaml logs api`, o `web`, `db` y `mailpit`.
 
-- **«Falta deploy/.env…»**: no existe el archivo. Para programar, cópialo del ejemplo (sección 1); para la revisión, corre `preparar-revision.sh` (sección 2).
-- **«address already in use» en el 8025**: sigue encendido el Mailpit de desarrollo. Detenlo (sección 2, paso 3) y repite el comando.
+- **«Falta deploy/.env…»**: no existe el archivo. Para programar, cópialo del ejemplo (sección 1); para la revisión, prepara los secretos (paso 2 de [tu sistema](#levantar-la-aplicación-en-tu-computadora)).
+- **«address already in use» o «ports are not available» en el 8025**: sigue encendido el Mailpit de desarrollo. Apágalo (paso 3) y repite el comando.
+- **Lo mismo en el 8080**: otro programa usa ese puerto. Ciérralo y repite el comando.
+- **En Windows, Docker responde que no encuentra `dockerDesktopLinuxEngine` o que el «daemon» no está corriendo**: Docker Desktop está cerrado. Ábrelo, espera a que arranque y repite el comando.
 - **«Tu sesión de seguridad caducó. Recarga la página.» al iniciar sesión, y recargar no lo arregla**: entraste por `http://127.0.0.1:8080`. El sistema solo acepta inicios de sesión desde `http://localhost:8080`.
 - **«Demasiados intentos» al iniciar sesión o al recuperar la contraseña**: espera, o quita los bloqueos (sección 2).
 - **El puerto 5432 está ocupado**: otro PostgreSQL lo está usando. Detenlo antes de levantar el de desarrollo.
 - **La API no arranca y su registro dice que `deploy/.env` no es el de la revisión**: estás en la carpeta de desarrollo. Usa la copia nueva. Si ya corriste el comando ahí, quita lo que quedó con `podman compose -f deploy/compose.yaml rm -sf api web`; la base no se toca.
-- **«password authentication failed»**: PostgreSQL solo lee la contraseña al crear la base, y `deploy/.env` cambió después. Recupera el archivo anterior. Si era la base de la revisión y no importa perderla, `down --volumes` en **esa** carpeta la borra y el siguiente `up` la crea de nuevo.
-- **No encuentra `podman.sock`**: el socket de Podman está apagado. Repite la preparación de Fedora.
+- **«password authentication failed»**: PostgreSQL solo lee la contraseña al crear la base, y `deploy/.env` cambió después. También pasa si clonaste otra vez y generaste secretos nuevos: todas las copias de la revisión usan la misma base. Recupera el archivo anterior. Si era la base de la revisión y no importa perderla, `down --volumes` en **esa** carpeta la borra y el siguiente `up` la crea de nuevo.
+- **No encuentra `podman.sock`**: el socket de Podman está apagado. Enciéndelo como se indica en [Fedora con Podman](#fedora-con-podman).
 - **Reiniciaste la computadora y no están arriba**: repite el comando de levantar.
 - **Nada de esto funcionó y la revisión es ahora**: plan B (sección 3).

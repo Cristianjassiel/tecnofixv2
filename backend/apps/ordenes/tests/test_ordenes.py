@@ -678,6 +678,16 @@ class PruebaDeEvidencias(PruebaDeOrdenes):
         self.assertEqual(respuesta.status_code, 400)
         self.assertIn("5 MB", respuesta.json()["errores"]["imagen"])
 
+    def test_rechaza_un_archivo_vacio_con_el_mensaje_exacto(self):
+        orden = self.orden()
+        respuesta = self.subir(orden, SimpleUploadedFile("foto.png", b"", "image/png"))
+        self.assertEqual(respuesta.status_code, 400)
+        self.assertEqual(
+            respuesta.json()["errores"],
+            {"imagen": "El archivo enviado está vacío."},
+        )
+        self.assertFalse(EvidenciaFoto.objects.filter(orden=orden).exists())
+
     def test_momento_invalido_responde_400(self):
         respuesta = self.subir(self.orden(), archivo_de_imagen(), momento="despues")
         self.assertEqual(respuesta.status_code, 400)
