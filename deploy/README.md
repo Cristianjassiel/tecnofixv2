@@ -180,6 +180,7 @@ Instala lo que falte, crea los datos de demostración en SQLite y levanta el bac
 - **No toca PostgreSQL,** aunque `backend/.env` apunte ahí, ni los entornos virtuales de `backend/`: usa el suyo, en `deploy/plan-b/`.
 - **La primera vez necesita internet.** Después, ya no.
 - El panel de administración queda en `http://localhost:8000/django-admin/`.
+- **Límite conocido:** si muchas personas inician sesión bien en el mismo instante, alguna puede ver «Demasiados intentos», aunque no se haya equivocado. La pantalla puede pedir que espere 15 minutos, pero la cuenta no queda bloqueada: basta con volver a intentarlo.
 
 **Windows.** El script es `deploy/iniciar.ps1`. Se escribió y se revisó en Fedora; **todavía no se ha ejecutado en Windows.** El plan B obligatorio es el de Linux.
 
