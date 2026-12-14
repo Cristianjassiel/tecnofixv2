@@ -7,8 +7,8 @@
 // 3. Datos de la orden (6.8).
 // 4. Al guardar, va directo al ticket (F4) con el botón «Imprimir».
 //
-// «Nuevo cliente» y «Nuevo equipo» esperan los formularios de front-crud:
-// ver nueva/altasDesdeNuevaOrden.jsx (punto de integración pendiente).
+// «Nuevo cliente» y «Nuevo equipo» abren los modales de nueva/altasDesdeNuevaOrden.jsx
+// y solo se ofrecen con los permisos clientes:crear y equipos:crear.
 
 import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router";
@@ -34,12 +34,7 @@ import { OPCIONES, opcionDeTecnico } from "../compartido/presentacion.js";
 import { useCarga } from "../compartido/useCarga.js";
 import { useSesion } from "../../autenticacion/sesion/ProveedorDeSesion.jsx";
 import { useFormularioDeRegla } from "../compartido/useFormularioDeRegla.js";
-import {
-  ALTA_DE_CLIENTE_DISPONIBLE,
-  ALTA_DE_EQUIPO_DISPONIBLE,
-  ModalNuevoCliente,
-  ModalNuevoEquipo,
-} from "./altasDesdeNuevaOrden.jsx";
+import { ModalNuevoCliente, ModalNuevoEquipo } from "./altasDesdeNuevaOrden.jsx";
 
 const definicion = (campo) => campoDe(FORMULARIO_NUEVA_ORDEN, campo);
 
@@ -53,6 +48,20 @@ export function opcionDeEquipo(equipo) {
   return { valor: String(equipo.id), etiqueta: `${equipo.marca} ${equipo.modelo} · ${equipo.numeroSerie}` };
 }
 
+/**
+ * Opciones del selector de equipo: solo equipos del cliente elegido. El recién
+ * creado aparece desde que la API lo devuelve, sin esperar a que la lista se
+ * recargue, para que pueda quedar seleccionado.
+ * @param {{valor: number}|null} cliente  Opción elegida.
+ * @param {Object[]} lista        Equipos que devolvió la API.
+ * @param {Object|null} reciente  Equipo creado desde «Nuevo equipo».
+ */
+export function opcionesDeEquipo(cliente, lista, reciente) {
+  if (!cliente) return [];
+  const todos = reciente && !lista.some((equipo) => equipo.id === reciente.id) ? [...lista, reciente] : lista;
+  return todos.filter((equipo) => equipo.cliente.id === cliente.valor).map(opcionDeEquipo);
+}
+
 export default function PaginaNuevaOrden() {
   const { clientes, equipos, catalogo, usuarios, ordenes } = useCasosDeUso();
   const navegar = useNavigate();
@@ -61,10 +70,14 @@ export default function PaginaNuevaOrden() {
   const [errorCliente, setErrorCliente] = useState(null);
   const [enviando, setEnviando] = useState(false);
   const [altaAbierta, setAltaAbierta] = useState(null); // "cliente" | "equipo" | null
+  const [equipoReciente, setEquipoReciente] = useState(null);
 
   const accesorios = useCarga(() => catalogo.listarAccesorios(), []);
   // El técnico se asigna solo si la sesión tiene tecnicos:ver (permisos.md).
-  const verTecnicos = useSesion().puede("tecnicos:ver");
+  const { puede } = useSesion();
+  const verTecnicos = puede("tecnicos:ver");
+  const puedeCrearClientes = puede("clientes:crear");
+  const puedeCrearEquipos = puede("equipos:crear");
   const tecnicos = useCarga(
     () => (verTecnicos ? usuarios.listarTecnicos({ porPagina: 100 }) : Promise.resolve(null)),
     [verTecnicos],
@@ -107,8 +120,8 @@ export default function PaginaNuevaOrden() {
     }
   }
 
-  const listaDeEquipos = equiposDelCliente.datos?.items ?? [];
-  const clienteSinEquipos = cliente && equiposDelCliente.estado === "listo" && listaDeEquipos.length === 0;
+  const opcionesEquipo = opcionesDeEquipo(cliente, equiposDelCliente.datos?.items ?? [], equipoReciente);
+  const clienteSinEquipos = cliente && equiposDelCliente.estado === "listo" && opcionesEquipo.length === 0;
   const errores = useMemo(() => ({ ...forma.errores, cliente: errorCliente ?? undefined }), [forma.errores, errorCliente]);
 
   return (
@@ -133,7 +146,7 @@ export default function PaginaNuevaOrden() {
               error={errorCliente ?? undefined}
               textoSinResultados="No encontramos clientes con ese nombre o teléfono."
               accionExtra={
-                ALTA_DE_CLIENTE_DISPONIBLE
+                puedeCrearClientes
                   ? { etiqueta: "Nuevo cliente", icono: "person_add", alActivar: () => setAltaAbierta("cliente") }
                   : undefined
               }
@@ -142,7 +155,7 @@ export default function PaginaNuevaOrden() {
             <CampoDeRegla
               forma={forma}
               definicion={definicion("equipo")}
-              opciones={listaDeEquipos.map(opcionDeEquipo)}
+              opciones={opcionesEquipo}
               deshabilitado={!cliente || equiposDelCliente.estado === "cargando"}
               ayuda={
                 !cliente
@@ -157,11 +170,11 @@ export default function PaginaNuevaOrden() {
 
             {clienteSinEquipos && (
               <Aviso variante="info" titulo="Este cliente no tiene equipos registrados">
-                {ALTA_DE_EQUIPO_DISPONIBLE ? "Regístralo con «Nuevo equipo»." : "Registra primero su equipo en Equipos."}
+                {puedeCrearEquipos ? "Regístralo con «Nuevo equipo»." : "Hay que registrar su equipo antes de crear la orden."}
               </Aviso>
             )}
 
-            {cliente && ALTA_DE_EQUIPO_DISPONIBLE && (
+            {cliente && puedeCrearEquipos && (
               <Boton variante="secundario" icono="add_circle" anchoAutomatico onClick={() => setAltaAbierta("equipo")} className="self-start">
                 Nuevo equipo
               </Boton>
@@ -205,24 +218,29 @@ export default function PaginaNuevaOrden() {
         </AccionesFormulario>
       </Formulario>
 
-      <ModalNuevoCliente
-        abierto={altaAbierta === "cliente"}
-        alCerrar={() => setAltaAbierta(null)}
-        alGuardar={(nuevo) => {
-          setAltaAbierta(null);
-          elegirCliente(opcionDeCliente(nuevo));
-        }}
-      />
-      <ModalNuevoEquipo
-        abierto={altaAbierta === "equipo"}
-        idCliente={cliente?.valor}
-        alCerrar={() => setAltaAbierta(null)}
-        alGuardar={async (nuevo) => {
-          setAltaAbierta(null);
-          await equiposDelCliente.recargar();
-          forma.cambiar("equipo", String(nuevo.id));
-        }}
-      />
+      {puedeCrearClientes && (
+        <ModalNuevoCliente
+          abierto={altaAbierta === "cliente"}
+          alCerrar={() => setAltaAbierta(null)}
+          alGuardar={(nuevo) => {
+            setAltaAbierta(null);
+            elegirCliente(opcionDeCliente(nuevo));
+          }}
+        />
+      )}
+      {puedeCrearEquipos && (
+        <ModalNuevoEquipo
+          abierto={altaAbierta === "equipo"}
+          cliente={cliente}
+          alCerrar={() => setAltaAbierta(null)}
+          alGuardar={(nuevo) => {
+            setAltaAbierta(null);
+            setEquipoReciente(nuevo);
+            forma.cambiar("equipo", String(nuevo.id));
+            equiposDelCliente.recargar();
+          }}
+        />
+      )}
     </div>
   );
 }

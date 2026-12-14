@@ -1,53 +1,156 @@
-// ============================================================================
-// PUNTO DE INTEGRACIÓN CON FRONT-CRUD — PENDIENTE
-// ============================================================================
-// «Nuevo cliente» y «Nuevo equipo» de F1 (documento del frontend 4.7, F1) usan los
-// formularios reutilizables que publica front-crud (tablas 6.4 y 6.5). Flujo de
-// órdenes NO los construye (ficha del agente): solo los mete en un modal y decide
-// qué cliente o equipo queda seleccionado al guardar.
+// «Nuevo cliente» y «Nuevo equipo» desde la nueva orden (F1).
+// Dueño: front-flujo-ordenes. Documento del frontend 4.7 (F1), 6.4 y 6.5.
 //
-// Al paso 3 todavía no están en main. Mientras FORMULARIO_DE_CLIENTE y
-// FORMULARIO_DE_EQUIPO sean null, F1 no muestra «Nuevo cliente» ni «Nuevo
-// equipo» y funciona con clientes y equipos ya registrados.
+// Los campos los dibuja front-crud (FormularioClienteCrud y FormularioEquipoCrud),
+// que no valida ni guarda. Aquí se guardan los valores, se validan con las reglas
+// del dominio, se crea el registro con los casos de uso y se entrega a F1, que
+// decide qué queda seleccionado.
 //
-// Para conectarlos, cuando CRUD los publique, basta con importar sus componentes
-// aquí y asignarlos a las dos constantes. Contrato que se le propone a CRUD
-// (pendiente de confirmar con el orquestador):
-//   <FormularioCliente alGuardar={(cliente) => …} alCancelar={() => …} />
-//   <FormularioEquipo clienteFijo={idDelCliente} alGuardar={(equipo) => …} alCancelar={() => …} />
-// «alGuardar» recibe el Cliente o el Equipo que devolvió la API al crearlo.
-// Si CRUD publica otra forma, solo cambia este archivo.
-// ============================================================================
+// Los formularios de front-crud no avisan cuando la persona sale de un campo: se
+// valida al enviar y, desde ahí, cada campo con error se revisa mientras se corrige.
 
-import { Modal } from "../../../components/ui/index.js";
+import { useRef, useState } from "react";
 
-/** Formulario reutilizable de cliente de front-crud (6.4). Pendiente: null. */
-export const FORMULARIO_DE_CLIENTE = null;
+import { useCasosDeUso } from "../../../../composicion/ProveedorDeCasosDeUso.jsx";
+import { FORMULARIO_CLIENTE, FORMULARIO_EQUIPO } from "../../../../domain/rules/formularios.js";
+import { validarFormulario, valoresIniciales } from "../../../../domain/rules/validar.js";
+import { FormularioClienteCrud, FormularioEquipoCrud, erroresPorCampoCrud, prepararDatosCrud } from "../../crud/index.js";
+import { mensajeDeError } from "../compartido/errores.js";
+import ModalDeFormulario from "../compartido/ModalDeFormulario.jsx";
+import { useFormularioDeRegla } from "../compartido/useFormularioDeRegla.js";
 
-/** Formulario reutilizable de equipo de front-crud (6.5). Pendiente: null. */
-export const FORMULARIO_DE_EQUIPO = null;
+/** Qué regla, qué recurso de front-crud y qué caso de uso usa cada alta. */
+export const ALTAS = Object.freeze({
+  cliente: Object.freeze({
+    recurso: "clientes",
+    formulario: FORMULARIO_CLIENTE,
+    crear: (casosDeUso, datos) => casosDeUso.clientes.crearCliente(datos),
+  }),
+  equipo: Object.freeze({
+    recurso: "equipos",
+    formulario: FORMULARIO_EQUIPO,
+    crear: (casosDeUso, datos) => casosDeUso.equipos.crearEquipo(datos),
+  }),
+});
 
-export const ALTA_DE_CLIENTE_DISPONIBLE = FORMULARIO_DE_CLIENTE !== null;
-export const ALTA_DE_EQUIPO_DISPONIBLE = FORMULARIO_DE_EQUIPO !== null;
+/**
+ * Valida y crea el registro. No lanza: devuelve el registro creado o los errores
+ * que se muestran en el formulario.
+ * @param {{recurso: string, formulario: Object, crear: Function}} alta  Una de ALTAS.
+ * @param {Object} casosDeUso
+ * @param {Object} valores  Lo que capturó la persona.
+ * @returns {Promise<{registro: Object|null, errores: Object, errorGeneral: string|null}>}
+ */
+export async function registrarAlta(alta, casosDeUso, valores) {
+  const { valido, errores, datos } = validarFormulario(alta.formulario, valores);
+  if (!valido) return { registro: null, errores, errorGeneral: null };
+  try {
+    const registro = await alta.crear(casosDeUso, prepararDatosCrud(alta.recurso, datos, "crear"));
+    return { registro, errores: {}, errorGeneral: null };
+  } catch (error) {
+    return { registro: null, errores: erroresPorCampoCrud(error), errorGeneral: mensajeDeError(error) };
+  }
+}
 
-/** Modal «Nuevo cliente»: al guardar, F1 lo deja seleccionado. */
+/** Cliente elegido en F1 ({ valor, etiqueta, detalle }) con la forma que espera front-crud. */
+export function clienteParaCrud(opcion) {
+  return { id: opcion.valor, nombreCompleto: opcion.etiqueta, telefono: opcion.detalle };
+}
+
+/** Los valores del equipo, siempre con el cliente elegido en F1: ningún otro se puede enviar. */
+export function conClienteFijo(valores, cliente) {
+  return { ...valores, cliente: cliente?.valor ?? "" };
+}
+
+/**
+ * Estado y envío de un modal de alta. Al cerrar o al guardar se limpia, para que
+ * la próxima vez abra vacío. «completar» agrega los valores que no captura la persona.
+ */
+function useAlta(alta, { alGuardar, alCerrar, completar = (valores) => valores }) {
+  const casosDeUso = useCasosDeUso();
+  const forma = useFormularioDeRegla(alta.formulario, valoresIniciales(alta.formulario));
+  const [enviando, setEnviando] = useState(false);
+  const enCurso = useRef(false); // Impide un segundo envío aun antes de volver a dibujar.
+
+  function cerrar() {
+    if (enCurso.current) return;
+    forma.reiniciar(valoresIniciales(alta.formulario));
+    alCerrar();
+  }
+
+  async function enviar() {
+    if (enCurso.current) return;
+    enCurso.current = true;
+    setEnviando(true);
+    const { registro, errores, errorGeneral } = await registrarAlta(alta, casosDeUso, completar(forma.valores));
+    enCurso.current = false;
+    setEnviando(false);
+    if (!registro) {
+      forma.ponerErroresDelServidor(errores, errorGeneral);
+      return;
+    }
+    forma.reiniciar(valoresIniciales(alta.formulario));
+    alGuardar(registro);
+  }
+
+  return { forma, enviando, enviar, cerrar };
+}
+
+/** Modal «Nuevo cliente». «alGuardar» recibe el Cliente que devolvió la API. */
 export function ModalNuevoCliente({ abierto, alGuardar, alCerrar }) {
-  const FormularioCliente = FORMULARIO_DE_CLIENTE;
-  if (!FormularioCliente || !abierto) return null;
+  const { forma, enviando, enviar, cerrar } = useAlta(ALTAS.cliente, { alGuardar, alCerrar });
   return (
-    <Modal abierto={abierto} alCerrar={alCerrar} titulo="Nuevo cliente" tamano="lg">
-      <FormularioCliente alGuardar={alGuardar} alCancelar={alCerrar} />
-    </Modal>
+    <ModalDeFormulario
+      abierto={abierto}
+      alCerrar={cerrar}
+      titulo="Nuevo cliente"
+      tamano="lg"
+      forma={forma}
+      enviando={enviando}
+      alEnviar={enviar}
+      textoEnviar="Guardar cliente"
+      tituloError="No se pudo guardar el cliente"
+    >
+      <FormularioClienteCrud valores={forma.valores} alCambiar={forma.cambiar} errores={forma.errores} modo="crear" />
+    </ModalDeFormulario>
   );
 }
 
-/** Modal «Nuevo equipo», con el cliente ya fijado: al guardar, F1 lo deja seleccionado. */
-export function ModalNuevoEquipo({ abierto, idCliente, alGuardar, alCerrar }) {
-  const FormularioEquipo = FORMULARIO_DE_EQUIPO;
-  if (!FormularioEquipo || !abierto) return null;
+/**
+ * Modal «Nuevo equipo», con el cliente ya fijado. El selector de front-crud recibe
+ * solo a ese cliente y sus cambios se ignoran, así que no se puede dejar vacío.
+ * @param {Object} props
+ * @param {{valor: number, etiqueta: string, detalle: string}|null} props.cliente  Opción elegida en F1.
+ * @param {(equipo: Object) => void} props.alGuardar  Recibe el Equipo que devolvió la API.
+ */
+export function ModalNuevoEquipo({ abierto, cliente, alGuardar, alCerrar }) {
+  const { forma, enviando, enviar, cerrar } = useAlta(ALTAS.equipo, {
+    alGuardar,
+    alCerrar,
+    completar: (valores) => conClienteFijo(valores, cliente),
+  });
   return (
-    <Modal abierto={abierto} alCerrar={alCerrar} titulo="Nuevo equipo" tamano="lg">
-      <FormularioEquipo clienteFijo={idCliente} alGuardar={alGuardar} alCancelar={alCerrar} />
-    </Modal>
+    <ModalDeFormulario
+      abierto={abierto && Boolean(cliente)}
+      alCerrar={cerrar}
+      titulo="Nuevo equipo"
+      descripcion={cliente ? `Se registra a nombre de ${cliente.etiqueta}.` : undefined}
+      tamano="lg"
+      forma={forma}
+      enviando={enviando}
+      alEnviar={enviar}
+      textoEnviar="Guardar equipo"
+      tituloError="No se pudo guardar el equipo"
+    >
+      <FormularioEquipoCrud
+        valores={conClienteFijo(forma.valores, cliente)}
+        alCambiar={(campo, valor) => {
+          if (campo !== "cliente") forma.cambiar(campo, valor);
+        }}
+        errores={forma.errores}
+        clientes={cliente ? [clienteParaCrud(cliente)] : []}
+        modo="crear"
+      />
+    </ModalDeFormulario>
   );
 }

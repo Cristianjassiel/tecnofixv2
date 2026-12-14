@@ -56,7 +56,7 @@ function campoTelefono(obligatorio, ayuda) {
     inputMode: "tel",
     obligatorio,
     minimo: 10,
-    maximo: 10,
+    maximo: 15,
     normalizar: ["recortar", "soloDigitos"],
     patron: PATRON_TELEFONO,
     mensajePatron: MENSAJES.telefono(),

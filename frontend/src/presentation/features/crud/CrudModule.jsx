@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useCasosDeUso } from "../../../composicion/ProveedorDeCasosDeUso.jsx";
 import { puede } from "../../../domain/auth/permisos.js";
-import { ROLES, TIPOS_EQUIPO } from "../../../domain/entidades/opciones.js";
+import { ROLES, TIPOS_EQUIPO, ESPECIALIDADES } from "../../../domain/entidades/opciones.js";
 import {
   FORMULARIO_CLIENTE,
   FORMULARIO_EQUIPO,
@@ -30,6 +30,8 @@ import { formatearDinero, formatearFechaCorta } from "../../../utils/formatos.js
 const POR_PAGINA = 20;
 const ETIQUETAS_ROL = Object.fromEntries(ROLES.map(({ valor, etiqueta }) => [valor, etiqueta]));
 const ETIQUETAS_TIPO = Object.fromEntries(TIPOS_EQUIPO.map(({ valor, etiqueta }) => [valor, etiqueta]));
+const ETIQUETAS_ESPECIALIDAD = Object.fromEntries(ESPECIALIDADES.map(({ valor, etiqueta }) => [valor, etiqueta]));
+const ETIQUETAS_POR_VALOR = { ...ETIQUETAS_ROL, ...ETIQUETAS_TIPO, ...ETIQUETAS_ESPECIALIDAD };
 
 const RECURSOS = {
   clientes: {
@@ -94,8 +96,14 @@ export function FormularioRecursoCrud({ recurso, valores = {}, alCambiar, errore
     const props = { etiqueta: def.etiqueta, obligatorio: Boolean(def.obligatorio || def.obligatorioSi?.(valores)), ayuda: def.ayuda, error: errores[campo] };
     if (def.control === "area") return <div key={campo} className="flex flex-col gap-1"><label className="text-sm font-medium" htmlFor={`crud-${recurso}-${campo}`}>{def.etiqueta}</label><textarea id={`crud-${recurso}-${campo}`} value={value} onChange={onChange} maxLength={def.maximo} aria-invalid={errores[campo] ? "true" : undefined} className="min-h-24 rounded-md border border-borde bg-superficie px-3 py-2" />{errores[campo] && <p className="text-sm text-peligro">{errores[campo]}</p>}</div>;
     if (def.control === "selector" || def.control === "opciones") {
-      const opciones = campo === "cliente" ? clientes.map((c) => ({ valor: String(c.id), etiqueta: `${c.nombreCompleto} · ${c.telefono ?? ""}` })) : (def.opciones ?? []);
-      return <Selector key={campo} {...props} opciones={opciones.map((o) => ({ valor: String(o.valor), etiqueta: o.etiqueta }))} textoVacio="Selecciona una opción" value={value == null ? "" : String(value)} onChange={onChange} />;
+      const opcionesRaw = campo === "cliente"
+        ? clientes.map((c) => ({ valor: String(c.id), etiqueta: `${c.nombreCompleto} · ${c.telefono ?? ""}` }))
+        : (def.opciones ?? []);
+      const opcionesConEtiqueta = opcionesRaw.map((o) => {
+        if (typeof o === "string") return { valor: o, etiqueta: ETIQUETAS_POR_VALOR[o] ?? o };
+        return { valor: String(o.valor), etiqueta: o.etiqueta };
+      });
+      return <Selector key={campo} {...props} opciones={opcionesConEtiqueta} textoVacio="Selecciona una opción" value={value == null ? "" : String(value)} onChange={onChange} />;
     }
     if (def.control === "casilla") {
       const ControlCasilla = def.interruptor ? Interruptor : Casilla;

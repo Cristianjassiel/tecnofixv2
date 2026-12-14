@@ -165,6 +165,55 @@ describe("límites de formularios de las secciones 6.4 a 6.7", () => {
     const clienteConCuenta = validarFormulario(FORMULARIO_USUARIO, { nombre: "Ana", apellidos: "Prueba", usuario: "ana.prueba", correo: "ana@example.mx", telefono: "", rol: "cliente", cliente: "1", contrasena: "A1234567" });
     expect(clienteConCuenta.valido).toBe(true);
   });
+
+  it("acepta teléfono con espacios y guiones y valida los 10 dígitos tras normalizar", () => {
+    const validoCliente = validarFormulario(FORMULARIO_CLIENTE, { nombreCompleto: "Prueba Cliente", telefono: "418 123 4567", correo: "cliente@example.mx" });
+    expect(validoCliente.valido).toBe(true);
+    expect(validoCliente.datos.telefono).toBe("4181234567");
+
+    const validoUsuario = validarFormulario(FORMULARIO_USUARIO, { nombre: "Prueba", apellidos: "Usuario", usuario: "prueba.usuario", correo: "prueba@example.mx", telefono: "418-123-4567", rol: "recepcionista", contrasena: "A1234567" });
+    expect(validoUsuario.valido).toBe(true);
+    expect(validoUsuario.datos.telefono).toBe("4181234567");
+
+    const invalido = validarFormulario(FORMULARIO_CLIENTE, { nombreCompleto: "X", telefono: "123", correo: "c@example.mx" });
+    expect(invalido.valido).toBe(false);
+    expect(invalido.errores).toHaveProperty("telefono");
+  });
+});
+
+describe("selectores de CRUD con valor y etiqueta", () => {
+  it("muestra tipo de equipo con valor y etiqueta en el formulario de equipo", () => {
+    const html = mostrar(<FormularioRecursoCrud recurso="equipos" valores={{ cliente: "1", tipo: "celular", marca: "Samsung", modelo: "A54", numeroSerie: "R58T0040213", color: "Negro" }} />);
+    expect(html).toContain("Celular");
+    expect(html).toContain("Laptop");
+    expect(html).toContain("Tablet");
+    expect(html).not.toContain("undefined");
+  });
+
+  it("muestra tipo de equipo con valor y etiqueta en el formulario de servicio", () => {
+    const html = mostrar(<FormularioRecursoCrud recurso="servicios" valores={{ nombre: "Cambio de pantalla", tipoEquipo: "celular", precioRefaccion: 850, precioManoObra: 400, activo: true }} />);
+    expect(html).toContain("Celular");
+    expect(html).toContain("Laptop");
+    expect(html).toContain("Tablet");
+    expect(html).not.toContain("undefined");
+  });
+
+  it("muestra rol con valor y etiqueta en el formulario de usuario", () => {
+    const html = mostrar(<FormularioRecursoCrud recurso="usuarios" valores={{ nombre: "Ana", apellidos: "Prueba", usuario: "ana.prueba", correo: "ana@example.mx", telefono: "", rol: "recepcionista", contrasena: "demo1234" }} />);
+    expect(html).toContain("Cliente");
+    expect(html).toContain("Recepcionista");
+    expect(html).toContain("Técnico");
+    expect(html).toContain("Administrador");
+    expect(html).not.toContain("undefined");
+  });
+
+  it("muestra especialidad con valor y etiqueta en el formulario de usuario técnico", () => {
+    const html = mostrar(<FormularioRecursoCrud recurso="usuarios" valores={{ nombre: "Luis", apellidos: "Pérez Gómez", usuario: "luis.perez", correo: "luis@example.mx", telefono: "", rol: "tecnico", especialidad: "celulares", contrasena: "demo1234" }} />);
+    expect(html).toContain("Celulares");
+    expect(html).toContain("Laptops y tablets");
+    expect(html).toContain("General");
+    expect(html).not.toContain("undefined");
+  });
 });
 
 describe("permisos y acciones presentadas", () => {
