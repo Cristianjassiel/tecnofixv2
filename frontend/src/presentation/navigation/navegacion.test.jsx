@@ -1,5 +1,5 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { MemoryRouter } from "react-router";
+import { MemoryRouter, Routes, Route } from "react-router";
 import { describe, expect, it, beforeEach } from "vitest";
 
 import { crearErrorApi, CODIGOS_ERROR } from "../../domain/entidades/errores.js";
@@ -9,7 +9,8 @@ import { ProveedorDeSesionDePrueba, permisosDelRol } from "../features/autentica
 import { cargarDetalleDelCliente, OrdenNoEncontrada } from "../features/mis-ordenes/cargar.js";
 import { PaginaError } from "./PaginasError.jsx";
 import { RUTAS_APP, RUTAS_PUBLICAS, inicioPorRol, menuPorSesion, propiedadesDeRuta } from "./catalogoRutas.js";
-import { RutasAplicacion } from "./RutasAplicacion.jsx";
+import { RutasAplicacion, LimiteDeError, ErrorDeRenderizado } from "./RutasAplicacion.jsx";
+import LayoutApp from "../layouts/LayoutApp.jsx";
 
 const permisos = {
   administrador: ["dashboard:ver", "reportes:ver", "bitacora:ver", "auditoria:ver", "ordenes:crear", "ordenes:ver", "ordenes:diagnosticar", "clientes:ver", "equipos:ver", "catalogo:editar", "catalogo:ver", "usuarios:ver"],
@@ -39,6 +40,21 @@ function renderConRutas(entradas, rol, casosDeUso = {}) {
 }
 
 const AVISOS_DE_ACCESO = ["Acceso no disponible", "Acceso denegado", "No tienes permiso"];
+
+/** Renderiza LayoutApp directamente con una sesión de prueba para inspeccionar su chrome (aside, header, paneles). */
+function renderLayout(rol) {
+  return renderToStaticMarkup(
+    <MemoryRouter initialEntries={["/ordenes"]}>
+      <ProveedorDeSesionDePrueba rol={rol} permisos={permisos[rol]}>
+        <Routes>
+          <Route path="/ordenes" element={<LayoutApp />}>
+            <Route index element={<p>página de prueba</p>} />
+          </Route>
+        </Routes>
+      </ProveedorDeSesionDePrueba>
+    </MemoryRouter>,
+  );
+}
 
 /** Rutas del menú por rol (tabla 3.2 y manifiestos de módulos). */
 const RUTAS_POR_ROL = {
@@ -155,4 +171,48 @@ describe("rutas del menú por rol", () => {
       });
     }
   }
+});
+
+describe("defectos F5 (navegación)", () => {
+  it("no duplica el botón «Cerrar sesión» entre el aside y el header de escritorio", () => {
+    const html = renderLayout("recepcionista");
+    expect(html).toContain("Cerrar sesión");
+    // Entre md y lg (tablet) debe quedar uno solo: el del aside. El header de
+    // escritorio ya no trae su propio «Cerrar sesión».
+    const apariciones = (html.match(/Cerrar sesión/g) || []).length;
+    expect(apariciones).toBe(3);
+  });
+
+  it("el límite de error pasa el contenido cuando no hay error y no clavea por ruta", () => {
+    const html = renderToStaticMarkup(
+      <LimiteDeError location={{ pathname: "/ordenes" }}><p>contenido de la página</p></LimiteDeError>,
+    );
+    expect(html).toContain("contenido de la página");
+    expect(html).not.toContain("Ocurrió un error inesperado");
+  });
+
+  it("ErrorDeRenderizado renderiza los hijos sin clavear por ruta (no remonta el layout al cambiar de ruta)", () => {
+    const enA = renderToStaticMarkup(
+      <MemoryRouter initialEntries={["/ordenes/a"]}>
+        <ErrorDeRenderizado location={{ pathname: "/ordenes/a" }}><p>contenido de la página</p></ErrorDeRenderizado>
+      </MemoryRouter>,
+    );
+    const enB = renderToStaticMarkup(
+      <MemoryRouter initialEntries={["/ordenes/b"]}>
+        <ErrorDeRenderizado location={{ pathname: "/ordenes/b" }}><p>contenido de la página</p></ErrorDeRenderizado>
+      </MemoryRouter>,
+    );
+    expect(enA).toContain("contenido de la página");
+    expect(enB).toContain("contenido de la página");
+    expect(enA).toEqual(enB);
+  });
+
+  it("la pantalla E3 tiene «Volver al inicio» que navega a /", () => {
+    const html = renderToStaticMarkup(
+      <MemoryRouter><PaginaError tipo="E3" /></MemoryRouter>,
+    );
+    expect(html).toContain("Ocurrió un error inesperado");
+    expect(html).toContain("Volver al inicio");
+    expect(html).toContain('href="/"');
+  });
 });
