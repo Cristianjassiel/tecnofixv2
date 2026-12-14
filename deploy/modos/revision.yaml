@@ -1,0 +1,5 @@
+# Modo de revisión: la base y el SMTP no se publican; solo la API los alcanza por
+# la red interna. Lo incluye deploy/compose.yaml; no se usa solo.
+services:
+  db: {}
+  mailpit: {}

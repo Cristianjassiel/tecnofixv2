@@ -1,22 +1,28 @@
-# TecnoFix Dolores: base de datos y buzón de correo de desarrollo.
-# Se levanta desde la raíz del repositorio (guía en deploy/README.md):
-#   podman compose -f deploy/compose.yaml up -d db mailpit
-#   docker compose -f deploy/compose.yaml up -d db mailpit
-# Los valores salen de deploy/.env, que se copia de deploy/.env.example.
+# TecnoFix Dolores: los contenedores de desarrollo y los de la revisión.
+# Todo se corre desde la raíz del repositorio (guía en deploy/README.md). Con
+# Docker son los mismos comandos con `docker` en lugar de `podman`.
+#
+#   Desarrollo: podman compose -f deploy/compose.yaml up -d db mailpit
+#   Revisión:   podman compose -f deploy/compose.yaml up -d --build
+#
+# Los valores salen de deploy/.env. MODO_DESPLIEGUE elige el archivo de
+# deploy/modos/ que decide qué puertos internos se publican: «desarrollo» (si
+# falta la variable) abre la base y el SMTP solo en la propia computadora;
+# «revision» no los abre. COMPOSE_PROJECT_NAME, si está, reemplaza a `name`.
 
 name: tecnofix
 
 services:
   db:
+    extends:
+      file: modos/${MODO_DESPLIEGUE:-desarrollo}.yaml
+      service: db
     image: docker.io/library/postgres:16-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_DB: ${DB_NAME:?Falta DB_NAME. Copia deploy/.env.example como deploy/.env}
-      POSTGRES_USER: ${DB_USER:?Falta DB_USER. Copia deploy/.env.example como deploy/.env}
-      POSTGRES_PASSWORD: ${DB_PASSWORD:?Falta DB_PASSWORD. Copia deploy/.env.example como deploy/.env}
-    ports:
-      # Solo en la propia computadora. Sin 127.0.0.1 quedaría abierta a la red.
-      - "127.0.0.1:5432:5432"
+      POSTGRES_DB: ${DB_NAME:?Falta deploy/.env. Sigue la preparación de deploy/README.md}
+      POSTGRES_USER: ${DB_USER:?Falta DB_USER en deploy/.env. Sigue deploy/README.md}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Falta DB_PASSWORD en deploy/.env. Sigue deploy/README.md}
     volumes:
       - datos_db:/var/lib/postgresql/data
     healthcheck:
@@ -29,10 +35,12 @@ services:
       start_period: 30s
 
   mailpit:
-    image: docker.io/axllent/mailpit
+    extends:
+      file: modos/${MODO_DESPLIEGUE:-desarrollo}.yaml
+      service: mailpit
+    image: docker.io/axllent/mailpit:v1.34.1
     restart: unless-stopped
     ports:
-      - "127.0.0.1:1025:1025" # SMTP: aquí manda Django los correos
       - "127.0.0.1:8025:8025" # Bandeja web
     healthcheck:
       test: ["CMD", "/mailpit", "readyz"]
@@ -41,5 +49,77 @@ services:
       retries: 10
       start_period: 10s
 
+  api:
+    image: localhost/tecnofix-api
+    build:
+      context: ..
+      dockerfile: deploy/Containerfile.api
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      mailpit:
+        condition: service_healthy
+    # Sin `ports`: a Gunicorn solo se llega por Nginx. Quien llegara directo
+    # podría inventar X-Forwarded-For.
+    environment:
+      MODO_DESPLIEGUE: ${MODO_DESPLIEGUE:-desarrollo}
+      DJANGO_SETTINGS_MODULE: config.settings.prod
+      # Vacía si deploy/.env es el de desarrollo; entrada-api.sh la exige.
+      SECRET_KEY: ${SECRET_KEY:-}
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS:-localhost,127.0.0.1}
+      CSRF_TRUSTED_ORIGINS: ${CSRF_TRUSTED_ORIGINS:-http://localhost:8080}
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:8080}
+      HTTPS: ${HTTPS:-0}
+      DB_ENGINE: postgres
+      DB_NAME: ${DB_NAME}
+      DB_USER: ${DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD}
+      DB_HOST: db
+      DB_PORT: "5432"
+      EMAIL_BACKEND: django.core.mail.backends.smtp.EmailBackend
+      EMAIL_HOST: mailpit
+      EMAIL_PORT: "1025"
+      # Encendida solo aquí: nginx.conf sobrescribe la cabecera.
+      CONFIAR_EN_X_FORWARDED_FOR: "1"
+    volumes:
+      - media:/app/media
+      - static:/app/staticfiles
+    healthcheck:
+      # urlopen falla con cualquier respuesta que no sea correcta (503 incluido).
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/salud/', timeout=4)"
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+
+  web:
+    image: localhost/tecnofix-web
+    build:
+      context: ..
+      dockerfile: deploy/Containerfile.web
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      # Solo en la propia computadora: la revisión es local y por HTTP.
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - media:/srv/tecnofix/media:ro
+      - static:/srv/tecnofix/static:ro
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
 volumes:
   datos_db:
+  media:
+  static:
